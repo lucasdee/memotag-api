@@ -1,6 +1,6 @@
-# insane-node-rest-api
+# memotag-api
 
-A compact, fully-typed REST API starter using Node.js, TypeScript, Express, Prisma (MySQL/MariaDB), and tsoa for OpenAPI generation.
+The REST API behind Memotag: memos written in markdown, tagged, and shared between users with a role per memo. Node.js, TypeScript, Express, Prisma (MySQL/MariaDB) and tsoa for OpenAPI.
 
 ## Features
 
@@ -233,7 +233,7 @@ The generated spec is available at `src/docs/swagger.json`, and the running app 
 
 ## API Types
 
-`generated/api.ts` holds TypeScript types (and a fetch client) for the API, generated from `src/docs/swagger.json`. It is committed because [insane-react-pwa](https://github.com/lucasdee/insane-react-pwa) takes its API types from it. After regenerating the spec, regenerate this file too (this is also part of `build`) and commit it. CI fails if it is out of date.
+`generated/api.ts` holds TypeScript types (and a fetch client) for the API, generated from `src/docs/swagger.json`. It is committed because [memotag-pwa](https://github.com/lucasdee/memotag-pwa) takes its API types from it. After regenerating the spec, regenerate this file too (this is also part of `build`) and commit it. CI fails if it is out of date.
 
 ```bash
 npm run types:generate
