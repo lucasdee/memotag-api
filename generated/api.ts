@@ -540,13 +540,13 @@ export class HttpClient<SecurityDataType = unknown> {
 }
 
 /**
- * @title insane-node-rest-api
+ * @title memotag-api
  * @version 1.0.0
  * @license MIT
  * @baseUrl /
  * @contact lucasdee
  *
- * A compact, fully-typed REST API starter using Node.js, TypeScript, Express, Prisma (MySQL/MariaDB), and tsoa for OpenAPI generation.
+ * The REST API behind Memotag: memos written in markdown, tagged, and shared between users with a role per memo. Node.js, TypeScript, Express, Prisma (MySQL/MariaDB) and tsoa for OpenAPI.
  */
 export class Api<
   SecurityDataType extends unknown,

@@ -4,7 +4,7 @@ Guidance for Claude Code (and anyone else) working in this repository. The [READ
 
 ## What this is
 
-A REST API for **memos**: users write memos, tag them, and share them with other users, each with a role on that memo (`USER`, `MOD`, `ADMIN`). It has JWT auth with rotating refresh tokens. It is the backend of [insane-react-pwa](https://github.com/lucasdee/insane-react-pwa), usually checked out next to this repo (`../insane-react-pwa`).
+A REST API for **memos**: users write memos, tag them, and share them with other users, each with a role on that memo (`USER`, `MOD`, `ADMIN`). It has JWT auth with rotating refresh tokens. It is the backend of [memotag-pwa](https://github.com/lucasdee/memotag-pwa), usually checked out next to this repo (`../memotag-pwa`).
 
 Stack: Node ≥ 26, TypeScript 6, Express 5, tsoa 7 (RC) for routes, validation and the OpenAPI spec, Prisma 7 with the MariaDB driver adapter (MySQL/MariaDB), Vitest 5, ESLint 10 and Prettier. The output is CommonJS (`module: nodenext`, no `"type": "module"`).
 
@@ -96,7 +96,7 @@ Requests flow **controller → service → repository → Prisma**. Keep each la
 2. Document the status codes with `@SuccessResponse` and `@Response`; they end up in the spec and the PWA's types.
 3. Regenerate and **commit** all three: `npm run tsoa:spec && npm run tsoa:routes && npm run types:generate`. CI fails if `src/docs/swagger.json`, `src/routes/routes.ts` or `generated/api.ts` differ from what the build generates. Prettier ignores them, so don't format them by hand.
 4. Update the README's endpoint section.
-5. The PWA copies `generated/api.ts` with `npm run types:sync` (in `../insane-react-pwa`), and its CI runs its E2E suite against this repo's `main`. A breaking response change needs a matching PWA change.
+5. The PWA copies `generated/api.ts` with `npm run types:sync` (in `../memotag-pwa`), and its CI runs its E2E suite against this repo's `main`. A breaking response change needs a matching PWA change.
 
 ## Changing the database (Prisma)
 
