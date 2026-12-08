@@ -20,7 +20,6 @@ const testEnv = {
   DATABASE_NAME: 'test',
   DATABASE_HOST: 'localhost',
   DATABASE_PORT: '3306',
-  SHADOW_DATABASE_NAME: 'test_shadow',
   // All requests in a test come from the same IP. rate-limit.test.ts turns it back on.
   RATE_LIMIT_ENABLED: 'false',
 };
@@ -32,8 +31,6 @@ const testDbEnv = {
   DATABASE_USER: 'root',
   DATABASE_PASSWORD: 'test',
   DATABASE_NAME: 'memotag_test',
-  // Required by the config, but only `prisma migrate dev` uses it.
-  SHADOW_DATABASE_NAME: 'memotag_test_shadow',
 };
 
 const DB_TESTS = 'src/__test__/**/*.db.test.ts';
