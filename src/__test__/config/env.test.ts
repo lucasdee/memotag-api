@@ -13,7 +13,6 @@ const REQUIRED = [
   'DATABASE_PASSWORD',
   'DATABASE_HOST',
   'DATABASE_NAME',
-  'SHADOW_DATABASE_NAME',
   'DATABASE_PORT',
 ];
 
@@ -88,6 +87,22 @@ describe('env', () => {
       }
     },
   );
+
+  // Only `prisma migrate dev` uses it, so a server or a deployment that runs
+  // `prisma migrate deploy` must not need it.
+  describe('SHADOW_DATABASE_NAME', () => {
+    it('is optional', async () => {
+      vi.stubEnv('SHADOW_DATABASE_NAME', '');
+
+      expect((await loadEnv()).db.shadowName).toBeUndefined();
+    });
+
+    it('is read when set', async () => {
+      vi.stubEnv('SHADOW_DATABASE_NAME', 'main_shadow');
+
+      expect((await loadEnv()).db.shadowName).toBe('main_shadow');
+    });
+  });
 
   it('defaults NODE_ENV to development', async () => {
     vi.stubEnv('NODE_ENV', '');
@@ -240,7 +255,7 @@ describe('env', () => {
       nodeEnv: 'test',
       corsOrigin: 'http://localhost:3000',
       jwt: { secret: 'test-secret', refreshSecret: 'test-refresh-secret' },
-      db: { host: 'localhost', name: 'test', shadowName: 'test_shadow' },
+      db: { host: 'localhost', name: 'test' },
     });
   });
 });

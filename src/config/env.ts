@@ -88,9 +88,11 @@ export const env = {
     host: required('DATABASE_HOST'),
     port: requiredPort('DATABASE_PORT'),
     name: required('DATABASE_NAME'),
-    // Not used by the app itself: prisma.config.ts builds the shadow database URL from
-    // it, which `prisma migrate dev` needs.
-    shadowName: required('SHADOW_DATABASE_NAME'),
+    // Not used by the app itself, and optional, so deployments that only run the server or
+    // `prisma migrate deploy` don't need it: prisma.config.ts builds the shadow database URL
+    // for `prisma migrate dev` from it. Unset, `prisma migrate dev` creates a temporary
+    // shadow database itself, which needs a user allowed to create databases.
+    shadowName: read('SHADOW_DATABASE_NAME'),
   },
   trustProxy: parseTrustProxy(read('TRUST_PROXY')),
   // Access log file, rotated daily (see app.ts). A relative directory is resolved

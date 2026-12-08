@@ -17,7 +17,7 @@ The REST API behind Memotag: memos written in markdown, tagged, and shared betwe
 ## Prerequisites
 
 - Node.js >= 26
-- A MySQL or MariaDB instance with two databases (main & shadow) accessible from your environment
+- A MySQL or MariaDB instance with a database accessible from your environment, plus a shadow database for development (see [Database Migrations](#database-migrations))
 - npm (or a compatible package manager)
 - Docker, for the database tests (see [Testing](#testing)). The other tests run without it.
 
@@ -33,21 +33,20 @@ Every setting is checked at startup. A missing or malformed value stops the app 
 
 **Required**
 
-| Variable                              | Example                 | Description                                                                                                      |
-| ------------------------------------- | ----------------------- | ---------------------------------------------------------------------------------------------------------------- |
-| `PORT`                                | `3000`                  | Port the API listens on (1–65535).                                                                               |
-| `CORS_ORIGIN`                         | `http://localhost:5173` | Origin of the frontend that calls the API, here a Vite dev server. Only one origin is allowed.                   |
-| `JWT_SECRET`                          |                         | Signs access tokens.                                                                                             |
-| `JWT_REFRESH_SECRET`                  |                         | Signs refresh tokens.                                                                                            |
-| `JWT_REFRESH_HASH_SECRET`             |                         | Key for the HMAC of refresh tokens, which is what the database stores.                                           |
-| `JWT_ACCESS_TOKEN_EXPIRES_IN_MINUTES` | `5`                     | Access token lifetime, a positive integer.                                                                       |
-| `JWT_REFRESH_TOKEN_EXPIRES_IN_DAYS`   | `7`                     | Refresh token lifetime, a positive integer.                                                                      |
-| `DATABASE_USER`                       | `db_user`               | Database user.                                                                                                   |
-| `DATABASE_PASSWORD`                   | `db_password`           | Database password.                                                                                               |
-| `DATABASE_HOST`                       | `localhost`             | Database host.                                                                                                   |
-| `DATABASE_PORT`                       | `3306`                  | Database port (1–65535).                                                                                         |
-| `DATABASE_NAME`                       | `db_name`               | Main database.                                                                                                   |
-| `SHADOW_DATABASE_NAME`                | `shadow_db_name`        | Shadow database, used by `prisma migrate dev` to detect schema drift. Required, although the app doesn't use it. |
+| Variable                              | Example                 | Description                                                                                    |
+| ------------------------------------- | ----------------------- | ---------------------------------------------------------------------------------------------- |
+| `PORT`                                | `3000`                  | Port the API listens on (1–65535).                                                             |
+| `CORS_ORIGIN`                         | `http://localhost:5173` | Origin of the frontend that calls the API, here a Vite dev server. Only one origin is allowed. |
+| `JWT_SECRET`                          |                         | Signs access tokens.                                                                           |
+| `JWT_REFRESH_SECRET`                  |                         | Signs refresh tokens.                                                                          |
+| `JWT_REFRESH_HASH_SECRET`             |                         | Key for the HMAC of refresh tokens, which is what the database stores.                         |
+| `JWT_ACCESS_TOKEN_EXPIRES_IN_MINUTES` | `5`                     | Access token lifetime, a positive integer.                                                     |
+| `JWT_REFRESH_TOKEN_EXPIRES_IN_DAYS`   | `7`                     | Refresh token lifetime, a positive integer.                                                    |
+| `DATABASE_USER`                       | `db_user`               | Database user.                                                                                 |
+| `DATABASE_PASSWORD`                   | `db_password`           | Database password.                                                                             |
+| `DATABASE_HOST`                       | `localhost`             | Database host.                                                                                 |
+| `DATABASE_PORT`                       | `3306`                  | Database port (1–65535).                                                                       |
+| `DATABASE_NAME`                       | `db_name`               | Main database.                                                                                 |
 
 Use three different long random values for the JWT secrets, for example from `openssl rand -hex 32`. `JWT_SECRET` and `JWT_REFRESH_SECRET` in particular must differ: with the same secret, a refresh token would also pass as an access token.
 
@@ -64,6 +63,7 @@ Use three different long random values for the JWT secrets, for example from `op
 | `RATE_LIMIT_LOGIN_MAX`    | `10`                       | Login requests per client IP per 15 minutes.                                                                   |
 | `RATE_LIMIT_REGISTER_MAX` | `5`                        | Register requests per client IP per hour.                                                                      |
 | `RATE_LIMIT_REFRESH_MAX`  | `60`                       | Refresh requests per client IP per 15 minutes.                                                                 |
+| `SHADOW_DATABASE_NAME`    | unset: a temporary one     | Shadow database for `prisma migrate dev` (see [Database Migrations](#database-migrations)).                    |
 
 The `*_ENABLED` settings accept exactly `true` or `false`.
 
@@ -115,11 +115,13 @@ Migrations live in `prisma/migrations` and are committed. Apply them to a new or
 npx prisma migrate deploy
 ```
 
-After changing `prisma/schema.prisma`, create and apply a new migration during development (this uses the shadow database), then commit it:
+After changing `prisma/schema.prisma`, create and apply a new migration during development, then commit it:
 
 ```bash
 npx prisma migrate dev --name <describe-the-change>
 ```
+
+`prisma migrate dev` checks for schema drift in a shadow database. Set `SHADOW_DATABASE_NAME` to an empty database it may use; unset, Prisma creates and drops a temporary one, which needs a database user allowed to create databases (often not the case on shared hosting). `prisma migrate deploy` needs no shadow database, so servers and deployments can leave it unset.
 
 Never edit a migration that has already been applied somewhere: Prisma stores a checksum of each one and reports a mismatch.
 

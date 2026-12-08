@@ -100,7 +100,7 @@ Requests flow **controller → service → repository → Prisma**. Keep each la
 
 ## Changing the database (Prisma)
 
-- Edit `prisma/schema.prisma`, then `npx prisma migrate dev --name <change>`, which needs the shadow database. Commit the migration with the schema.
+- Edit `prisma/schema.prisma`, then `npx prisma migrate dev --name <change>`, which needs a shadow database (`SHADOW_DATABASE_NAME`, or a temporary one Prisma creates). Commit the migration with the schema.
 - Never edit a migration that has been applied anywhere; Prisma checksums them. CI's `migrations` job applies them all to an empty MariaDB and fails if the result differs from `schema.prisma`.
 - `prisma.config.ts` imports `src/config/env.ts`, so even the Prisma CLI needs every required env var.
 - Run `npm run prisma:generate` after pulling a schema change; the client in `src/generated/` isn't committed.

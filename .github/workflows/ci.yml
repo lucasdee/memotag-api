@@ -34,7 +34,6 @@ jobs:
       DATABASE_NAME: ci
       DATABASE_HOST: localhost
       DATABASE_PORT: '3306'
-      SHADOW_DATABASE_NAME: ci_shadow
 
     steps:
       - uses: actions/checkout@v7
@@ -111,8 +110,6 @@ jobs:
       DATABASE_NAME: ci
       DATABASE_HOST: 127.0.0.1
       DATABASE_PORT: '3306'
-      # Required by the config, but only `prisma migrate dev` uses it.
-      SHADOW_DATABASE_NAME: ci_shadow
 
     steps:
       - uses: actions/checkout@v7
