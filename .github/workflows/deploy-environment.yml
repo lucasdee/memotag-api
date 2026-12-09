@@ -6,9 +6,8 @@ name: Deploy to an environment
 # GitHub Environment, so its secrets, variables and protection rules (approval for
 # production) apply here.
 #
-# Only credentials are secrets (passwords, users, JWT secrets, the SSH key). Hosts, ports,
-# names and paths are variables: they stay readable in the log, whereas the log masks a
-# secret's value wherever it appears, so a short one such as a port garbles unrelated lines.
+# Ports are variables, never secrets: the log masks a secret's value wherever it appears, so
+# a short one such as 21, 22 or 3306 garbles unrelated lines (migration names, for one).
 on:
   workflow_call:
     inputs:
@@ -82,8 +81,8 @@ jobs:
         env:
           DATABASE_USER: ${{ secrets.DATABASE_USER }}
           DATABASE_PASSWORD: ${{ secrets.DATABASE_PASSWORD }}
-          DATABASE_NAME: ${{ vars.DATABASE_NAME }}
-          DATABASE_HOST: ${{ vars.DATABASE_HOST }}
+          DATABASE_NAME: ${{ secrets.DATABASE_NAME }}
+          DATABASE_HOST: ${{ secrets.DATABASE_HOST }}
           DATABASE_PORT: ${{ vars.DATABASE_PORT }}
         run: npx prisma migrate deploy
 
@@ -109,8 +108,8 @@ jobs:
           JWT_REFRESH_TOKEN_EXPIRES_IN_DAYS: ${{ vars.JWT_REFRESH_TOKEN_EXPIRES_IN_DAYS }}
           DATABASE_USER: ${{ secrets.DATABASE_USER }}
           DATABASE_PASSWORD: ${{ secrets.DATABASE_PASSWORD }}
-          DATABASE_NAME: ${{ vars.DATABASE_NAME }}
-          DATABASE_HOST: ${{ vars.DATABASE_HOST }}
+          DATABASE_NAME: ${{ secrets.DATABASE_NAME }}
+          DATABASE_HOST: ${{ secrets.DATABASE_HOST }}
           DATABASE_PORT: ${{ vars.DATABASE_PORT }}
         run: |
           names=(NODE_ENV PORT CORS_ORIGIN TRUST_PROXY
@@ -149,11 +148,11 @@ jobs:
       - name: Upload the release
         working-directory: ${{ runner.temp }}/release
         env:
-          FTP_HOST: ${{ vars.FTP_HOST }}
+          FTP_HOST: ${{ secrets.FTP_HOST }}
           FTP_PORT: ${{ vars.FTP_PORT }}
           FTP_USER: ${{ secrets.FTP_USER }}
           LFTP_PASSWORD: ${{ secrets.FTP_PASS }}
-          DEPLOY_PATH: ${{ vars.DEPLOY_PATH }}
+          DEPLOY_PATH: ${{ secrets.DEPLOY_PATH }}
         run: |
           lftp <<EOF
           set cmd:fail-exit yes
@@ -178,9 +177,9 @@ jobs:
       - name: Install the dependencies and restart
         timeout-minutes: 10
         env:
-          SSH_HOST: ${{ vars.SSH_HOST }}
+          SSH_HOST: ${{ secrets.SSH_HOST }}
           SSH_PORT: ${{ vars.SSH_PORT }}
-          SSH_USER: ${{ vars.SSH_USER }}
+          SSH_USER: ${{ secrets.SSH_USER }}
           SSH_KEY: ${{ secrets.SSH_KEY }}
           SSH_KNOWN_HOSTS: ${{ vars.SSH_KNOWN_HOSTS }}
         run: |
