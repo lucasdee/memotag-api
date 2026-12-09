@@ -1,0 +1,223 @@
+name: Deploy to an environment
+
+# Deploys the release that deploy.yml built to one environment on the MyDevil server: applies
+# the migrations, writes .env, uploads the release over FTPS, has the server install the
+# dependencies and restart over SSH, then checks that the API answers. The job names the
+# GitHub Environment, so its secrets, variables and protection rules (approval for
+# production) apply here.
+on:
+  workflow_call:
+    inputs:
+      environment:
+        description: The GitHub Environment to deploy to (test or production).
+        required: true
+        type: string
+      sha:
+        description: The commit the release was built from.
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: ${{ inputs.environment }}
+
+    # One deployment per environment at a time, never cancelled halfway through an upload.
+    # Per environment, so a newer test deployment doesn't wait for an older run's production
+    # approval. A newer run waiting here replaces an older one that is still waiting.
+    concurrency:
+      group: deploy-${{ inputs.environment }}
+      cancel-in-progress: false
+
+    # src/config/env.ts refuses to load without these, and prisma.config.ts loads it, so the
+    # Prisma CLI needs them too. Placeholders, apart from the database settings the migration
+    # step sets: the migrations need nothing else, so the JWT secrets stay out of them.
+    env:
+      DEPLOY_ENVIRONMENT: ${{ inputs.environment }}
+      PORT: '3000'
+      CORS_ORIGIN: http://localhost:3000
+      JWT_SECRET: migrate-secret
+      JWT_REFRESH_SECRET: migrate-refresh-secret
+      JWT_REFRESH_HASH_SECRET: migrate-refresh-hash-secret
+      JWT_ACCESS_TOKEN_EXPIRES_IN_MINUTES: '5'
+      JWT_REFRESH_TOKEN_EXPIRES_IN_DAYS: '7'
+      DATABASE_USER: placeholder
+      DATABASE_PASSWORD: placeholder
+      DATABASE_NAME: placeholder
+      DATABASE_HOST: localhost
+      DATABASE_PORT: '3306'
+
+    steps:
+      # The migrations and prisma.config.ts of the commit being deployed.
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.sha }}
+          persist-credentials: false
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          cache: npm
+
+      # The Prisma CLI is a production dependency; its install script fetches the schema
+      # engine the migrations run on.
+      - name: Install the Prisma CLI
+        run: npm ci --omit=dev
+
+      # On the runner, before the upload: the server keeps running the previous release until
+      # the restart, so migrations must be backward compatible (expand now, remove later).
+      - name: Apply the database migrations
+        env:
+          DATABASE_USER: ${{ secrets.DATABASE_USER }}
+          DATABASE_PASSWORD: ${{ secrets.DATABASE_PASSWORD }}
+          DATABASE_NAME: ${{ secrets.DATABASE_NAME }}
+          DATABASE_HOST: ${{ secrets.DATABASE_HOST }}
+          DATABASE_PORT: ${{ secrets.DATABASE_PORT }}
+        run: npx prisma migrate deploy
+
+      - name: Get the release
+        uses: actions/download-artifact@v8
+        with:
+          name: release
+          path: ${{ runner.temp }}/release
+
+      # The API reads its settings from .env when it starts; the build contains none of them.
+      # Written here and uploaded with the release, never kept as an artifact or printed.
+      - name: Write the runtime settings
+        working-directory: ${{ runner.temp }}/release
+        env:
+          NODE_ENV: ${{ vars.NODE_ENV }}
+          PORT: ${{ vars.PORT }}
+          CORS_ORIGIN: ${{ vars.CORS_ORIGIN }}
+          TRUST_PROXY: '1'
+          JWT_SECRET: ${{ secrets.JWT_SECRET }}
+          JWT_REFRESH_SECRET: ${{ secrets.JWT_REFRESH_SECRET }}
+          JWT_REFRESH_HASH_SECRET: ${{ secrets.JWT_REFRESH_HASH_SECRET }}
+          JWT_ACCESS_TOKEN_EXPIRES_IN_MINUTES: ${{ vars.JWT_ACCESS_TOKEN_EXPIRES_IN_MINUTES }}
+          JWT_REFRESH_TOKEN_EXPIRES_IN_DAYS: ${{ vars.JWT_REFRESH_TOKEN_EXPIRES_IN_DAYS }}
+          DATABASE_USER: ${{ secrets.DATABASE_USER }}
+          DATABASE_PASSWORD: ${{ secrets.DATABASE_PASSWORD }}
+          DATABASE_NAME: ${{ secrets.DATABASE_NAME }}
+          DATABASE_HOST: ${{ secrets.DATABASE_HOST }}
+          DATABASE_PORT: ${{ secrets.DATABASE_PORT }}
+        run: |
+          names=(NODE_ENV PORT CORS_ORIGIN TRUST_PROXY
+            JWT_SECRET JWT_REFRESH_SECRET JWT_REFRESH_HASH_SECRET
+            JWT_ACCESS_TOKEN_EXPIRES_IN_MINUTES JWT_REFRESH_TOKEN_EXPIRES_IN_DAYS
+            DATABASE_USER DATABASE_PASSWORD DATABASE_NAME DATABASE_HOST DATABASE_PORT)
+          umask 077
+          : > .env
+          for name in "${names[@]}"; do
+            value=${!name}
+            # Caught here rather than by a server that refuses to start after the upload.
+            if [ -z "$value" ]; then
+              echo "::error::$name is not set in the $DEPLOY_ENVIRONMENT environment."
+              exit 1
+            fi
+            # Each value is written in double quotes. dotenv would end the value at a double
+            # quote, turn \n into a line break, and a line break would end the line.
+            case $value in
+              *'"'* | *\\* | *$'\n'* | *$'\r'*)
+                echo "::error::$name contains a double quote, a backslash or a line break, which .env can't hold."
+                exit 1
+                ;;
+            esac
+            printf '%s="%s"\n' "$name" "$value" >> .env
+          done
+          echo "Wrote ${#names[@]} settings to .env."
+
+      - name: Install lftp
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq lftp > /dev/null
+
+      # Explicit FTPS with a verified certificate. Only the release's own files: node_modules/
+      # is the server's (step below), and logs/ and tmp/ are never touched. --delete removes
+      # compiled files that no longer exist, inside dist/ only.
+      - name: Upload the release
+        working-directory: ${{ runner.temp }}/release
+        env:
+          FTP_HOST: ${{ secrets.FTP_HOST }}
+          FTP_PORT: ${{ secrets.FTP_PORT }}
+          FTP_USER: ${{ secrets.FTP_USER }}
+          LFTP_PASSWORD: ${{ secrets.FTP_PASS }}
+          DEPLOY_PATH: ${{ secrets.DEPLOY_PATH }}
+        run: |
+          lftp <<EOF
+          set cmd:fail-exit yes
+          set ftp:ssl-force yes
+          set ftp:ssl-protect-data yes
+          set ssl:verify-certificate yes
+          set net:timeout 30
+          set net:max-retries 3
+          set net:reconnect-interval-base 5
+          open --env-password -u "$FTP_USER" -p "$FTP_PORT" "$FTP_HOST"
+          cd "$DEPLOY_PATH"
+          mirror --reverse --delete --no-perms --parallel=4 dist dist
+          mput app.js package.json package-lock.json
+          put .env
+          chmod 600 .env || echo "The FTP server refused chmod: .env keeps its default permissions."
+          bye
+          EOF
+
+      # The server restricts the key to one command, which installs the production
+      # dependencies, restarts the app and disconnects, so nothing is sent. Its exit code may
+      # not report a failed install, so success is MyDevil's confirmation in the output.
+      - name: Install the dependencies and restart
+        timeout-minutes: 10
+        env:
+          SSH_HOST: ${{ secrets.SSH_HOST }}
+          SSH_PORT: ${{ secrets.SSH_PORT }}
+          SSH_USER: ${{ secrets.SSH_USER }}
+          SSH_KEY: ${{ secrets.SSH_KEY }}
+          SSH_KNOWN_HOSTS: ${{ vars.SSH_KNOWN_HOSTS }}
+        run: |
+          key="$RUNNER_TEMP/deploy_key"
+          known_hosts="$RUNNER_TEMP/known_hosts"
+          trap 'rm -f "$key"' EXIT
+          # Secrets pasted on Windows may carry CRLF line endings, which ssh rejects.
+          (umask 077 && printf '%s\n' "$SSH_KEY" | tr -d '\r' > "$key")
+          printf '%s\n' "$SSH_KNOWN_HOSTS" | tr -d '\r' > "$known_hosts"
+          # The pinned host key only: an impostor could otherwise print the confirmation.
+          set +e
+          output=$(ssh -T -i "$key" -p "$SSH_PORT" \
+            -o BatchMode=yes -o IdentitiesOnly=yes \
+            -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$known_hosts" \
+            -o GlobalKnownHostsFile=/dev/null \
+            -o ConnectTimeout=30 -o ServerAliveInterval=15 \
+            "$SSH_USER@$SSH_HOST" < /dev/null 2>&1)
+          status=$?
+          set -e
+          echo "$output"
+          # "[Ok] Aplikacja WWW zrestartowana prawidłowo": "web application restarted
+          # successfully". Matched without the last word, whose "ł" depends on the encoding.
+          if ! grep -qF '[Ok] Aplikacja WWW zrestartowana' <<< "$output"; then
+            echo "::error::The server didn't confirm the install and restart (ssh exit code $status). On 'Host key verification failed', SSH_KNOWN_HOSTS doesn't match SSH_HOST, or SSH_PORT, if not 22, which known_hosts writes as [host]:port."
+            exit 1
+          fi
+
+      # /health/ready also queries the database, so it shows that .env works too.
+      - name: Check that the API is up
+        env:
+          API_BASE_URL: ${{ vars.API_BASE_URL }}
+        run: |
+          url="${API_BASE_URL%/}/health/ready"
+          for attempt in $(seq 1 12); do
+            status=$(curl --silent --output /dev/null --write-out '%{http_code}' --max-time 10 "$url" || true)
+            if [ "$status" = 200 ]; then
+              echo "$url answered 200."
+              exit 0
+            fi
+            echo "Attempt $attempt: $url answered $status."
+            sleep 5
+          done
+          echo "::error::$url didn't answer 200 within a minute."
+          exit 1

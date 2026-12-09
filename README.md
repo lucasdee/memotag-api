@@ -141,6 +141,18 @@ Start the compiled app:
 npm run start
 ```
 
+### Deployment
+
+`.github/workflows/deploy.yml` deploys `main` to two GitHub Environments, `test` and `production`, on a host that runs the app with Phusion Passenger (`app.js`). It starts after every successful CI run of a push to `main`, builds once, deploys to `test`, and then, after approval in the `production` environment, deploys the same build to production. Each deployment (`deploy-environment.yml`):
+
+1. applies the migrations with `prisma migrate deploy` from the runner, so migrations must be backward compatible: the previous release runs until the restart;
+2. writes `.env` from the environment's secrets and variables;
+3. uploads `dist/`, `app.js`, `package.json`, `package-lock.json` and `.env` over explicit FTPS, never `node_modules/`;
+4. connects over SSH with a key the server restricts to one command, which installs the production dependencies and restarts the app;
+5. checks that `/health/ready` answers 200 at `API_BASE_URL`.
+
+To redeploy or roll back, run the workflow by hand (Actions → Deploy → Run workflow) with the commit to deploy; it must be on `main`. Migrations aren't rolled back.
+
 ## Authentication & Rate Limiting
 
 - `POST /auth/register` creates a user and returns 201. Usernames are case-sensitive: `Alice` and `alice` are different users. They are stored in Unicode NFC, so the two encodings of an accented letter count as one name. Email addresses are stored lowercased (and in NFC), so they are unique regardless of case.
