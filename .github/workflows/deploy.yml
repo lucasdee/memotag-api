@@ -110,9 +110,13 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+  # A called workflow gets no secrets unless they are passed, not even those of the
+  # environment its job names: without inherit, every secret there is empty. The repository
+  # has no secrets of its own, so this passes on nothing else.
   deploy-test:
     needs: build
     uses: ./.github/workflows/deploy-environment.yml
+    secrets: inherit
     with:
       environment: test
       sha: ${{ needs.build.outputs.sha }}
@@ -122,6 +126,7 @@ jobs:
   deploy-production:
     needs: [build, deploy-test]
     uses: ./.github/workflows/deploy-environment.yml
+    secrets: inherit
     with:
       environment: production
       sha: ${{ needs.build.outputs.sha }}

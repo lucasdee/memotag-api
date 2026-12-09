@@ -198,9 +198,11 @@ jobs:
           set -e
           echo "$output"
           # "[Ok] Aplikacja WWW zrestartowana prawidłowo": "web application restarted
-          # successfully". Matched without the last word, whose "ł" depends on the encoding.
-          if ! grep -qF '[Ok] Aplikacja WWW zrestartowana' <<< "$output"; then
-            echo "::error::The server didn't confirm the install and restart (ssh exit code $status). On 'Host key verification failed', SSH_KNOWN_HOSTS doesn't match SSH_HOST, or SSH_PORT, if not 22, which known_hosts writes as [host]:port."
+          # successfully". The server colours "[Ok]" with terminal escape codes, which are
+          # removed first. Matched without the last word, whose "ł" depends on the encoding.
+          plain=$(sed 's/\x1b\[[0-9;]*m//g' <<< "$output")
+          if ! grep -qF '[Ok] Aplikacja WWW zrestartowana' <<< "$plain"; then
+            echo "::error::The server didn't confirm the install and restart (ssh exit code $status). On 'Host key verification failed', SSH_KNOWN_HOSTS doesn't match SSH_HOST, or a non-default SSH_PORT, which known_hosts writes as [host]:port."
             exit 1
           fi
 
