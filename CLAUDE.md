@@ -112,7 +112,8 @@ Requests flow **controller → service → repository → Prisma**. Keep each la
 
 1. `env.ts`, using the `required*`/`optional*` helpers (an empty value counts as unset),
 2. `.env.example` and the README's table,
-3. if it is required: `testEnv` in `vitest.config.mts`, and the `env:` blocks of **both** jobs in `.github/workflows/ci.yml`.
+3. if it is required: `testEnv` in `vitest.config.mts`, the `env:` blocks of **both** jobs in `.github/workflows/ci.yml`, the placeholders in the `build` job of `deploy.yml` and the `deploy` job of `deploy-environment.yml`,
+4. if the server needs it: the `.env` step of `deploy-environment.yml`, and the `test` and `production` GitHub Environments.
 
 ## Tests
 
@@ -136,3 +137,4 @@ Requests flow **controller → service → repository → Prisma**. Keep each la
 - Conventional commit subjects with an optional scope: `feat(memos): …`, `fix(users): …`, `test: …`, `chore(deps): …`. The body explains the problem and why this fix, in prose.
 - Push the branch, then print a concise PR description (a title, plus a short body: what changed and why, and how it was tested) as raw Markdown in a code block, for the owner to paste into the PR. Then stop: the owner opens and merges the PR. Start the next change only after the merge.
 - CI (`.github/workflows/ci.yml`) runs on PRs and on pushes to `main`: `npm audit --audit-level=high`, build, the generated-files diff, lint, format, the test type check, tests with coverage, and the migrations job.
+- Every merge to `main` that passes CI is deployed (`.github/workflows/deploy.yml`, see the README's Deployment section): to `test` at once, to `production` after approval. Its migrations run before the restart, so they must work with the previous release still running. A new runtime setting must also be added to the `.env` step of `deploy-environment.yml` and to both GitHub Environments.
