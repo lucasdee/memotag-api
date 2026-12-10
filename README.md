@@ -125,6 +125,20 @@ npx prisma migrate dev --name <describe-the-change>
 
 Never edit a migration that has already been applied somewhere: Prisma stores a checksum of each one and reports a mismatch.
 
+### Copying a database
+
+`scripts/clone-db.mjs` replaces everything in one database with a copy of another, for example to try a change locally against production data. Each database is given by an env file with the `DATABASE_*` variables above:
+
+```bash
+node scripts/clone-db.mjs --from .env.prod --to .env
+```
+
+- It copies users (with their password hashes, so everyone can log in with their own password), memos, tags, assignments and tag links, keeping their ids, uuids and timestamps. It doesn't copy refresh tokens, and deletes the target's, so everyone signs in again there.
+- Both databases must have the same migrations applied (run `npx prisma migrate deploy` against the target first); the script checks this and copies rows, not the schema.
+- It asks you to type the target database's name before deleting anything (`--yes` skips this), and refuses when both files lead to the same database.
+- The source is read from one consistent snapshot, and the target is written in one transaction, so a failure leaves it as it was. Stop an API that uses the target while the script runs.
+- It is meant to run on your machine only, and isn't part of the release that deployments upload. The target then holds real users' emails and password hashes: treat it like the source.
+
 The `users` table uses the `utf8mb4_bin` collation, so it compares text byte for byte and usernames are case-sensitive. The migration `20261202120000_users_table_binary` sets it for the whole table, because `schema.prisma` can't declare a collation. When you change a `User` field, the migration that `prisma migrate dev` generates names no collation, so the column keeps the table's, and you don't need to edit it. What must ignore case does so in code: emails are stored lowercased, user search names `utf8mb4_unicode_ci` in its query, and user uuids are lowercased before lookups. A test in `user.repository.db.test.ts` checks that every text column of `users` is `utf8mb4_bin`.
 
 ## Production
