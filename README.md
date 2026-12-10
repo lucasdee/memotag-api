@@ -135,7 +135,7 @@ node scripts/clone-db.mjs --from .env.prod --to .env
 
 - It copies users (with their password hashes, so everyone can log in with their own password), memos, tags, assignments and tag links, keeping their ids, uuids and timestamps. It doesn't copy refresh tokens, and deletes the target's, so everyone signs in again there.
 - Both databases must have the same migrations applied (run `npx prisma migrate deploy` against the target first); the script checks this and copies rows, not the schema.
-- It asks you to type the target database's name before deleting anything (`--yes` skips this), and refuses when the target's env file sets `NODE_ENV=production` or both files lead to the same database.
+- It asks you to type the target database's name before deleting anything (`--yes` skips this), and refuses when both files lead to the same database.
 - The source is read from one consistent snapshot, and the target is written in one transaction, so a failure leaves it as it was. Stop an API that uses the target while the script runs.
 - It is meant to run on your machine only, and isn't part of the release that deployments upload. The target then holds real users' emails and password hashes: treat it like the source.
 

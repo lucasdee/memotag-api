@@ -11,8 +11,7 @@
  * Refresh tokens are not copied. The target's own are deleted, since its users are replaced and
  * a kept token could sign in as whoever now has that user id. Everyone signs in again there.
  *
- * This is a local tool: it is not part of the release that deployments upload, and it refuses to
- * write to a database whose env file says NODE_ENV=production.
+ * This is a local tool: it is not part of the release that deployments upload.
  */
 import { readFileSync } from 'node:fs';
 import { createInterface } from 'node:readline/promises';
@@ -57,7 +56,6 @@ const readDatabaseConfig = (file) => {
   }
   return {
     file,
-    production: vars.NODE_ENV === 'production',
     host: required('DATABASE_HOST'),
     port,
     user: required('DATABASE_USER'),
@@ -226,11 +224,6 @@ const main = async () => {
 
   const sourceConfig = readDatabaseConfig(args.from);
   const targetConfig = readDatabaseConfig(args.to);
-  if (targetConfig.production) {
-    throw new Error(
-      `${args.to} sets NODE_ENV=production. This script only writes to non-production databases.`,
-    );
-  }
 
   const source = { config: sourceConfig, conn: await connect(sourceConfig) };
   let target;
