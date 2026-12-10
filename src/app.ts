@@ -31,7 +31,10 @@ app.use('/health', healthRouter);
 
 app.use(cors({ origin: env.corsOrigin, credentials: true }));
 app.use(cookieParser());
-app.use(express.json());
+// Big enough for the largest valid memo. JSON.stringify writes control characters and lone
+// surrogates as 6-byte \u escapes, so 21845 characters of content can take 131070 bytes, past
+// the 100 KB default, and the request would fail with 413 instead of being saved.
+app.use(express.json({ limit: '160kb' }));
 // Colored, short request lines on the console while developing. Production relies on
 // the access log file, and tests stay quiet.
 if (env.nodeEnv !== 'production' && env.nodeEnv !== 'test') {

@@ -133,7 +133,7 @@ export interface MemoCreateRequest {
   title: string;
   /**
    * @minLength 3
-   * @maxLength 16383
+   * @maxLength 21845
    * @example "This is the content of my first memo."
    */
   content: string;
@@ -187,7 +187,7 @@ export interface MemoUpdateRequest {
   title?: string;
   /**
    * @minLength 3
-   * @maxLength 16383
+   * @maxLength 21845
    * @example "This is the edited content of my memo."
    */
   content?: string;

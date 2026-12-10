@@ -53,18 +53,33 @@ describe('values at their maximum lengths', () => {
     const res = await request(app)
       .post('/memos/create')
       .set('Authorization', bearer(author.id))
-      .send({ title: 't'.repeat(128), content: 'c'.repeat(16_383) });
+      .send({ title: 't'.repeat(128), content: 'c'.repeat(21_845) });
 
     expect(res.status).toBe(201);
-    expect(res.body.content).toHaveLength(16_383);
+    expect(res.body.content).toHaveLength(21_845);
   });
 
-  it('stores content at its limit in the widest characters in a TEXT column', async () => {
+  it('stores content at its limit in the widest characters in its TEXT column', async () => {
     // The limit counts UTF-16 code units, and none takes more than 3 bytes in utf8mb4 ('€';
-    // an emoji is 2 units and 4 bytes), so the most content can need is 16383 * 3 bytes,
-    // which fits in TEXT's 65535.
+    // an emoji is 2 units and 4 bytes), so content at the limit needs at most 21845 * 3 =
+    // 65535 bytes: exactly what TEXT holds.
     const author = await seedUser();
-    const content = '€'.repeat(16_383);
+    const content = '€'.repeat(21_845);
+
+    const res = await request(app)
+      .post('/memos/create')
+      .set('Authorization', bearer(author.id))
+      .send({ title: 'Title', content });
+
+    expect(res.status).toBe(201);
+    expect(res.body.content).toBe(content);
+  });
+
+  it('accepts content at its limit whose JSON escapes take 6 bytes a character', async () => {
+    // JSON.stringify writes control characters as \u0001, so this body is about 131 KB:
+    // past Express's default limit of 100 KB, which would answer 413.
+    const author = await seedUser();
+    const content = '\u0001'.repeat(21_845);
 
     const res = await request(app)
       .post('/memos/create')
