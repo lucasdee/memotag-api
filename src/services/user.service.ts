@@ -5,6 +5,7 @@ import crypto from 'crypto';
 import jwt, { JwtPayload } from 'jsonwebtoken';
 import { userRepository } from '../repositories/user.repository';
 import { tokenRepository } from '../repositories/token.repository';
+import { settingsRepository } from '../repositories/settings.repository';
 import { LoginRequest, RegisterRequest } from '../dtos/auth.dto';
 import { AuthError, ConflictError, ForbiddenError, NotFoundError } from '../errors';
 import { AuthTokens } from './types';
@@ -97,11 +98,18 @@ const createTokens = async (userId: number, familyId: string): Promise<AuthToken
 };
 
 export class UserService {
+  /**
+   * Creates an account, unless an admin has turned registration off (ForbiddenError, 403).
+   * Invalid input is still reported as such, but a closed registration costs no password hash.
+   */
   async register(request: RegisterRequest): Promise<User> {
     const { password, displayName } = request;
     const username = normalizeNewUsername(request.username);
     const email = normalizeNewEmail(request.email);
     assertPasswordFitsBcrypt(password);
+
+    const { registrationEnabled } = await settingsRepository.getSettings();
+    if (!registrationEnabled) throw new ForbiddenError('Registration is turned off');
 
     if (await userRepository.existsByUsername(username)) {
       throw new ConflictError('Username is already taken');

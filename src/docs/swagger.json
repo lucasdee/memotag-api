@@ -112,6 +112,33 @@
 				"type": "object",
 				"additionalProperties": false
 			},
+			"SystemSettings": {
+				"description": "The settings of the whole system. Anyone may read them; only admins change them.",
+				"properties": {
+					"registrationEnabled": {
+						"type": "boolean",
+						"description": "Whether `POST /auth/register` creates accounts. When it doesn't, it answers 403.",
+						"example": true
+					}
+				},
+				"required": [
+					"registrationEnabled"
+				],
+				"type": "object",
+				"additionalProperties": false
+			},
+			"SystemSettingsUpdateRequest": {
+				"description": "Changes system settings. Settings left out stay as they are.",
+				"properties": {
+					"registrationEnabled": {
+						"type": "boolean",
+						"description": "Whether `POST /auth/register` creates accounts.",
+						"example": false
+					}
+				},
+				"type": "object",
+				"additionalProperties": false
+			},
 			"Memo": {
 				"properties": {
 					"uuid": {
@@ -658,6 +685,67 @@
 				"parameters": []
 			}
 		},
+		"/settings": {
+			"get": {
+				"operationId": "GetSettings",
+				"responses": {
+					"200": {
+						"description": "Ok",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/SystemSettings"
+								}
+							}
+						}
+					}
+				},
+				"description": "Returns the system settings. Needs no access token, so that clients can tell before\nanyone logs in whether registration is open.",
+				"tags": [
+					"Settings"
+				],
+				"security": [],
+				"parameters": []
+			},
+			"patch": {
+				"operationId": "UpdateSettings",
+				"responses": {
+					"200": {
+						"description": "Ok",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/SystemSettings"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Only admins can change the system settings"
+					}
+				},
+				"description": "Changes the system settings and returns them all. Settings left out stay as they are.\nOnly users whose global role is ADMIN can do this.",
+				"tags": [
+					"Settings"
+				],
+				"security": [
+					{
+						"jwt": []
+					}
+				],
+				"parameters": [],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/SystemSettingsUpdateRequest"
+							}
+						}
+					}
+				}
+			}
+		},
 		"/memos": {
 			"get": {
 				"operationId": "ListMyMemos",
@@ -1013,6 +1101,9 @@
 								}
 							}
 						}
+					},
+					"403": {
+						"description": "Registration is turned off"
 					},
 					"409": {
 						"description": "Username is already taken"

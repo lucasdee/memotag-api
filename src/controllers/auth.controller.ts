@@ -25,6 +25,7 @@ export class AuthController extends Controller {
   @Post('register')
   @SuccessResponse(201, 'Created')
   @Middlewares(registerRateLimit)
+  @Response(403, 'Registration is turned off')
   @Response(409, 'Username is already taken')
   @Response(429, 'Too many requests, please try again later')
   public async register(@Body() body: RegisterRequest): Promise<User> {

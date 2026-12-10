@@ -10,6 +10,7 @@ import {
 } from '../../services/user.service';
 import { userRepository } from '../../repositories/user.repository';
 import { tokenRepository } from '../../repositories/token.repository';
+import { settingsRepository } from '../../repositories/settings.repository';
 import { AuthError, ConflictError, ForbiddenError, NotFoundError } from '../../errors';
 import { hashRefreshToken, refreshTokenFor } from '../helpers/tokens';
 
@@ -36,8 +37,13 @@ vi.mock('../../repositories/token.repository', () => ({
   },
 }));
 
+vi.mock('../../repositories/settings.repository', () => ({
+  settingsRepository: { getSettings: vi.fn() },
+}));
+
 const users = vi.mocked(userRepository);
 const tokens = vi.mocked(tokenRepository);
+const settings = vi.mocked(settingsRepository);
 
 const NOW = new Date('2026-01-01T12:00:00.000Z');
 const MINUTE = 60 * 1000;
@@ -61,6 +67,7 @@ const storedToken = (
 
 beforeEach(() => {
   vi.resetAllMocks();
+  settings.getSettings.mockResolvedValue({ registrationEnabled: true });
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(NOW);
 });
@@ -120,6 +127,30 @@ describe('UserService.register', () => {
 
     expect(users.existsByUsername).toHaveBeenCalledWith('Ren\u00e9');
     expect(users.createUser.mock.calls[0][0].username).toBe('Ren\u00e9');
+  });
+
+  it('refuses with a ForbiddenError when registration is turned off, before hashing', async () => {
+    settings.getSettings.mockResolvedValue({ registrationEnabled: false });
+    const hash = vi.spyOn(bcrypt, 'hash');
+
+    try {
+      await expect(userService.register(input)).rejects.toThrow(
+        new ForbiddenError('Registration is turned off'),
+      );
+      expect(hash).not.toHaveBeenCalled();
+      expect(users.existsByUsername).not.toHaveBeenCalled();
+      expect(users.createUser).not.toHaveBeenCalled();
+    } finally {
+      hash.mockRestore();
+    }
+  });
+
+  it('still reports invalid input when registration is turned off', async () => {
+    settings.getSettings.mockResolvedValue({ registrationEnabled: false });
+
+    await expect(userService.register({ ...input, password: '\u0142'.repeat(37) })).rejects.toThrow(
+      ValidateError,
+    );
   });
 });
 

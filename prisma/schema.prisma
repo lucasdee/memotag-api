@@ -101,3 +101,13 @@ model MemoOnTag {
   // Finds a tag's memos when filtering by tag; the primary key covers memo -> tags.
   @@index([tagId])
 }
+
+// Settings for the whole system, which admins change through PATCH /settings. They are kept in
+// one row, id 1, created by the first change: until then every setting has its default.
+model SystemSettings {
+  @@map("system_settings")
+  id                  Int      @id @db.UnsignedTinyInt
+  // Whether POST /auth/register creates accounts. When it is off, only existing users can log in.
+  registrationEnabled Boolean  @default(true)
+  updatedAt           DateTime @updatedAt
+}

@@ -61,6 +61,8 @@ const { fakePrisma, users } = vi.hoisted(() => {
     refreshToken: {
       create: async ({ data }: { data: object }) => ({ id: 1n, createdAt: new Date(), ...data }),
     },
+    // No settings row: every setting has its default, so registration is open.
+    systemSettings: { findUnique: async () => null },
   };
 
   return { fakePrisma, users };

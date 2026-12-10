@@ -1,0 +1,62 @@
+import { describe, it, expect } from 'vitest';
+import request from 'supertest';
+import bcrypt from 'bcryptjs';
+import app from '../../app';
+import { bearer } from '../helpers/tokens';
+import { prisma, seedUser, snapshotDb } from '../helpers/test-db';
+
+const register = (username: string) =>
+  request(app)
+    .post('/auth/register')
+    .send({ username, password: 'secret123', email: `${username}@example.com` });
+
+describe('registration switch', () => {
+  it('an admin turns registration off and on again', async () => {
+    const admin = await seedUser({
+      username: 'admin',
+      role: 'ADMIN',
+      password: await bcrypt.hash('secret123', 4),
+    });
+
+    expect((await request(app).get('/settings')).body).toEqual({ registrationEnabled: true });
+
+    const off = await request(app)
+      .patch('/settings')
+      .set('Authorization', bearer(admin.id))
+      .send({ registrationEnabled: false });
+    expect(off.status).toBe(200);
+    expect(off.body).toEqual({ registrationEnabled: false });
+    expect((await request(app).get('/settings')).body).toEqual({ registrationEnabled: false });
+
+    const refused = await register('alice');
+    expect(refused.status).toBe(403);
+    expect(refused.body).toEqual({ message: 'Registration is turned off' });
+    expect(await prisma.user.count({ where: { username: 'alice' } })).toBe(0);
+
+    // Existing users still log in while registration is off.
+    const login = await request(app)
+      .post('/auth/login')
+      .send({ username: 'admin', password: 'secret123' });
+    expect(login.status).toBe(200);
+
+    await request(app)
+      .patch('/settings')
+      .set('Authorization', bearer(admin.id))
+      .send({ registrationEnabled: true });
+
+    expect((await register('alice')).status).toBe(201);
+  });
+
+  it.each(['USER', 'MOD'] as const)('a global %s cannot change the settings', async (role) => {
+    const user = await seedUser({ role });
+    const before = await snapshotDb();
+
+    const res = await request(app)
+      .patch('/settings')
+      .set('Authorization', bearer(user.id))
+      .send({ registrationEnabled: false });
+
+    expect(res.status).toBe(403);
+    expect(await snapshotDb()).toEqual(before);
+  });
+});
