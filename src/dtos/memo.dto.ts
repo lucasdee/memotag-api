@@ -107,7 +107,7 @@ export class MemoCreateRequest {
   /**
    * @isString Please provide valid content
    * @minLength 3 Please provide content that is at least 3 characters long
-   * @maxLength 10000 Please provide content that is at most 10000 characters long
+   * @maxLength 16383 Please provide content that is at most 16383 characters long
    */
   @Example('This is the content of my first memo.')
   content!: string;
@@ -133,7 +133,7 @@ export class MemoUpdateRequest {
   /**
    * @isString Please provide valid content
    * @minLength 3 Please provide content that is at least 3 characters long
-   * @maxLength 10000 Please provide content that is at most 10000 characters long
+   * @maxLength 16383 Please provide content that is at most 16383 characters long
    */
   @Example('This is the edited content of my memo.')
   content?: string;

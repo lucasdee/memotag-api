@@ -53,10 +53,26 @@ describe('values at their maximum lengths', () => {
     const res = await request(app)
       .post('/memos/create')
       .set('Authorization', bearer(author.id))
-      .send({ title: 't'.repeat(128), content: 'c'.repeat(10_000) });
+      .send({ title: 't'.repeat(128), content: 'c'.repeat(16_383) });
 
     expect(res.status).toBe(201);
-    expect(res.body.content).toHaveLength(10_000);
+    expect(res.body.content).toHaveLength(16_383);
+  });
+
+  it('stores content at its limit in the widest characters in a TEXT column', async () => {
+    // The limit counts UTF-16 code units, and none takes more than 3 bytes in utf8mb4 ('€';
+    // an emoji is 2 units and 4 bytes), so the most content can need is 16383 * 3 bytes,
+    // which fits in TEXT's 65535.
+    const author = await seedUser();
+    const content = '€'.repeat(16_383);
+
+    const res = await request(app)
+      .post('/memos/create')
+      .set('Authorization', bearer(author.id))
+      .send({ title: 'Title', content });
+
+    expect(res.status).toBe(201);
+    expect(res.body.content).toBe(content);
   });
 
   it('accepts a memo with 10 tags of 32 characters', async () => {

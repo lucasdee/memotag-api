@@ -243,7 +243,7 @@
 						"type": "string",
 						"example": "This is the content of my first memo.",
 						"minLength": 3,
-						"maxLength": 10000
+						"maxLength": 16383
 					},
 					"tags": {
 						"items": {
@@ -338,7 +338,7 @@
 						"type": "string",
 						"example": "This is the edited content of my memo.",
 						"minLength": 3,
-						"maxLength": 10000
+						"maxLength": 16383
 					},
 					"tags": {
 						"items": {
