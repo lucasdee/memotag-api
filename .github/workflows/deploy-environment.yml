@@ -1,6 +1,6 @@
 name: Deploy to an environment
 
-# Deploys the release that deploy.yml built to one environment on the MyDevil server: applies
+# Deploys the release that deploy.yml built to one environment on the hosting server: applies
 # the migrations, writes .env, uploads the release over FTPS, has the server install the
 # dependencies and restart over SSH, then checks that the API answers. The job names the
 # GitHub Environment, so its secrets, variables and protection rules (approval for
@@ -173,7 +173,7 @@ jobs:
 
       # The server restricts the key to one command, which installs the production
       # dependencies, restarts the app and disconnects, so nothing is sent. Its exit code may
-      # not report a failed install, so success is MyDevil's confirmation in the output.
+      # not report a failed install, so success is the host's confirmation in the output.
       - name: Install the dependencies and restart
         timeout-minutes: 10
         env:

@@ -44,7 +44,7 @@ src/
   generated/prisma/  generated Prisma client, gitignored
 generated/api.ts     TS types + fetch client generated from swagger.json, committed for the PWA
 prisma/              schema.prisma and committed migrations
-app.js               Phusion Passenger entry (shared hosting such as MyDevil): require('./dist/server.js')
+app.js               Phusion Passenger entry (shared hosting): require('./dist/server.js')
 ```
 
 Requests flow **controller → service → repository → Prisma**. Keep each layer to its job:
