@@ -10,6 +10,7 @@ const { prisma } = vi.hoisted(() => ({
     user: { findUnique: vi.fn(), create: vi.fn() },
     memo: { findUnique: vi.fn() },
     memoOnUser: { create: vi.fn() },
+    systemSettings: { findUnique: vi.fn() },
   },
 }));
 
