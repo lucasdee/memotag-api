@@ -56,22 +56,22 @@ export type PublicMemoAssignment = MemoOnUserGetPayload<{
 }>;
 
 /** A memo's internal id, its author's id and the given user's role on it, if they have one. */
-export type MemoAccess = { id: number; authorId: number; users: { role: Role }[] };
+type MemoAccess = { id: number; authorId: number; users: { role: Role }[] };
 
 /** An assignment as permission checks need it, with internal ids. */
 export type AssignmentAccess = { userId: number; assignedById: number; role: Role };
 
 /** Fields of a memo to change. Undefined ones are left as they are. */
-export type MemoChanges = { title?: string; content?: string; tagNames?: string[] };
+type MemoChanges = { title?: string; content?: string; tagNames?: string[] };
 
 /**
  * Restricts a memo list to memos carrying the given tags: `all` of them, or `any`
  * one of them. Tag names must already be normalized.
  */
-export type TagFilter = { tags: string[]; match: 'all' | 'any' };
+type TagFilter = { tags: string[]; match: 'all' | 'any' };
 
 /** A tag on the user's memos, with how many of them carry it. */
-export type UserTagCount = { name: string; _count: { memos: number } };
+type UserTagCount = { name: string; _count: { memos: number } };
 
 /**
  * Creates the tags that don't exist yet, with `client` (a transaction's, or the default).
@@ -104,7 +104,7 @@ const tagWhere = (filter?: TagFilter): MemoOnUserWhereInput => {
   return { memo: { AND: filter.tags.map((name) => ({ tags: { some: { tag: { name } } } })) } };
 };
 
-export class MemoRepository {
+class MemoRepository {
   async listUserMemos(userId: number, filter?: TagFilter): Promise<PublicMemoOnUserWithMemo[]> {
     return prisma.memoOnUser.findMany({
       where: { userId, ...tagWhere(filter) },

@@ -3,13 +3,13 @@ import { randomUUID } from 'crypto';
 import request from 'supertest';
 import app from '../../app';
 import type { User } from '../../generated/prisma/client';
+import type { Role } from '../../generated/prisma/enums';
 import {
   deleteAssignment,
   prisma,
   seedUser,
   snapshotDb,
   updateAssignment,
-  type Role,
 } from '../helpers/test-db';
 import { bearer } from '../helpers/tokens';
 

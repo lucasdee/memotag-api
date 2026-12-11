@@ -1,6 +1,6 @@
 import type { Server } from 'http';
 
-export interface ShutdownOptions {
+interface ShutdownOptions {
   server: Pick<Server, 'close'>;
   /** Closes the database pool once no request needs it any more. */
   disconnect: () => Promise<void>;

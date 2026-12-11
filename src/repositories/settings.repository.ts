@@ -6,11 +6,11 @@ import { SystemSettingsGetPayload, SystemSettingsSelect } from '../generated/pri
  * Allowlist of the system settings returned to API clients.
  * New columns stay private until they are explicitly added here.
  */
-export const publicSettingsSelect = {
+const publicSettingsSelect = {
   registrationEnabled: true,
 } satisfies SystemSettingsSelect;
 
-export type PublicSettings = SystemSettingsGetPayload<{ select: typeof publicSettingsSelect }>;
+type PublicSettings = SystemSettingsGetPayload<{ select: typeof publicSettingsSelect }>;
 
 /** The settings are a single row with this id. */
 const SETTINGS_ID = 1;
@@ -18,7 +18,7 @@ const SETTINGS_ID = 1;
 /** The settings until an admin changes one; they match the column defaults in schema.prisma. */
 export const DEFAULT_SETTINGS: PublicSettings = { registrationEnabled: true };
 
-export class SettingsRepository {
+class SettingsRepository {
   /** The current settings, or the defaults while no admin has changed any. */
   async getSettings(): Promise<PublicSettings> {
     const settings = await prisma.systemSettings.findUnique({

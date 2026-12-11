@@ -4,7 +4,7 @@ import { SystemSettings, SystemSettingsUpdateRequest } from '../dtos/settings.dt
 import { ForbiddenError } from '../errors';
 import { Role } from '../generated/prisma/enums';
 
-export class SettingsService {
+class SettingsService {
   /** The system settings, which anyone may read. */
   async getSettings(): Promise<SystemSettings> {
     return settingsRepository.getSettings();

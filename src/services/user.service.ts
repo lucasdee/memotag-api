@@ -27,7 +27,7 @@ const {
 /** How many users a search returns when the caller doesn't say. */
 export const USER_SEARCH_DEFAULT_LIMIT = 20;
 
-export type UserSearchParams = { search?: string; limit?: number; offset?: number };
+type UserSearchParams = { search?: string; limit?: number; offset?: number };
 
 /** bcrypt cost for stored passwords. */
 export const BCRYPT_COST = 12;
@@ -98,7 +98,7 @@ const createTokens = async (userId: number, familyId: string): Promise<AuthToken
   };
 };
 
-export class UserService {
+class UserService {
   /**
    * Creates an account, unless an admin has turned registration off (ForbiddenError, 403).
    * Invalid input is still reported as such, but a closed registration costs no password hash.

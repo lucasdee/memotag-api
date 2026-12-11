@@ -1,7 +1,7 @@
 import { prisma } from '../config/db';
 import type { RefreshToken } from '../generated/prisma/client';
 
-export class TokenRepository {
+class TokenRepository {
   async saveRefreshToken(
     userId: number,
     tokenHash: string,
@@ -52,12 +52,6 @@ export class TokenRepository {
   async revokeTokenFamily(familyId: string): Promise<{ count: number }> {
     return prisma.refreshToken.deleteMany({
       where: { familyId },
-    });
-  }
-
-  async revokeAllUserRefreshTokens(userId: number): Promise<{ count: number }> {
-    return prisma.refreshToken.deleteMany({
-      where: { userId },
     });
   }
 

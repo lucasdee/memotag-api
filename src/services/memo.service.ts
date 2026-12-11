@@ -96,7 +96,7 @@ const canRemoveAssignment = (
 
 const NOT_ASSIGNED = 'The user is not assigned to the memo';
 
-export class MemoService {
+class MemoService {
   /**
    * Looks up the caller's access to a memo. Callers who are neither assigned to it nor
    * its author get the same answer as for a missing memo, so the API doesn't reveal
@@ -163,11 +163,6 @@ export class MemoService {
     }
   }
 
-  /**
-   * Changes a memo's title, content and tags; fields left out stay as they are, and
-   * given tags replace all current ones. Only the memo's author, MODs and ADMINs may
-   * do this.
-   */
   /**
    * Changes a memo. With `expectedVersion`, only while the memo still has that version, so
    * an edit of a memo that changed since it was loaded is refused (409) instead of silently

@@ -15,8 +15,8 @@ type RefreshTokenRow = {
 
 /**
  * In-memory stand-in for prisma.refreshToken with Prisma's semantics:
- * `create` throws (P2002) on a duplicate tokenHash, `delete` throws (P2025)
- * when the row is missing, `updateMany` and `deleteMany` return a count.
+ * `create` throws (P2002) on a duplicate tokenHash, `updateMany` and
+ * `deleteMany` return a count.
  */
 const { store, refreshToken } = vi.hoisted(() => {
   const store = new Map<string, RefreshTokenRow>();
@@ -55,14 +55,6 @@ const { store, refreshToken } = vi.hoisted(() => {
         return { count };
       },
     ),
-    delete: vi.fn(async ({ where }: { where: { tokenHash: string } }) => {
-      const row = store.get(where.tokenHash);
-      if (!row) {
-        throw Object.assign(new Error('Record to delete does not exist.'), { code: 'P2025' });
-      }
-      store.delete(where.tokenHash);
-      return row;
-    }),
     deleteMany: vi.fn(async ({ where }: { where: Partial<RefreshTokenRow> }) => {
       let count = 0;
       for (const [hash, row] of store) {
@@ -294,7 +286,6 @@ describe('POST /auth/logout', () => {
         message: 'Invalid or expired refresh token',
       });
       expect(res.headers['set-cookie']?.[0]).toMatch(CLEARED_COOKIE);
-      expect(refreshToken.delete).not.toHaveBeenCalled();
       expect(refreshToken.deleteMany).not.toHaveBeenCalled();
     },
   );

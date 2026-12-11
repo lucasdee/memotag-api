@@ -1,14 +1,13 @@
 import { randomUUID } from 'crypto';
 import { prisma } from '../../config/db';
 import type { Prisma, RefreshToken, User } from '../../generated/prisma/client';
+import type { Role } from '../../generated/prisma/enums';
 
 /**
  * Helpers for the tests of the `db` project, which run against the MariaDB of
  * compose.test.yml through the app's own Prisma client. src/__test__/db/setup.ts
  * empties the database before every test.
  */
-
-export type Role = 'USER' | 'MOD' | 'ADMIN';
 
 /** Deletes every row, children first, so no foreign key is violated. */
 export const resetDb = () =>

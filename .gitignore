@@ -139,6 +139,6 @@ vite.config.js.timestamp-*
 vite.config.ts.timestamp-*
 
 # Custom
-tsconfig.tsbuildinfo
-# Prisma client (generated on install/build). generated/api.ts at the root is committed.
+# Prisma client, from `npm run prisma:generate` (which the build runs). generated/api.ts at the
+# root is committed.
 src/generated/

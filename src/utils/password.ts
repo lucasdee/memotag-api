@@ -16,7 +16,8 @@ export const assertPasswordFitsBcrypt = (password: string): void => {
       {
         'body.password': {
           message:
-            'Please provide a shorter password. It can be at most 72 bytes, and characters such as accented letters or emoji take more than one byte',
+            `Please provide a shorter password. It can be at most ${MAX_PASSWORD_BYTES} bytes, ` +
+            'and characters such as accented letters or emoji take more than one byte',
         },
       },
       'Validation failed',

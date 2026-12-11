@@ -123,7 +123,7 @@ Requests flow **controller → service → repository → Prisma**. Keep each la
 - **db** project (`*.db.test.ts`): runs against the real MariaDB from `compose.test.yml`. `db/global-setup.ts` starts it and runs `migrate deploy`, and `db/setup.ts` calls `resetDb` before every test. Files run one at a time. Seed data with `helpers/test-db.ts` (`seedUser`, `seedRefreshToken`, `updateAssignment`, `snapshotDb` to show nothing changed), and authenticate with `helpers/tokens.ts` (`bearer(user.id)`).
 - Anything that depends on SQL behaviour (collations, cascades, constraints, locking, raw queries) needs a db test; a mocked Prisma can't show it.
 - Rate limits are off in tests (`RATE_LIMIT_ENABLED=false`); `rate-limit.test.ts` turns them back on.
-- The tests have their own `src/__test__/tsconfig.json` (bundler resolution), which `tsconfig.main.json` excludes.
+- The tests have their own `src/__test__/tsconfig.json` (bundler resolution), which `tsconfig.json` excludes.
 
 ## Style
 

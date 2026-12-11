@@ -61,7 +61,6 @@ export class MemoOnUser {
   @Example('USER')
   role!: 'USER' | 'MOD' | 'ADMIN';
 
-  @Example(Memo)
   memo?: Memo;
 }
 
