@@ -37,7 +37,6 @@ const DB_TESTS = 'src/__test__/**/*.db.test.ts';
 
 export default defineConfig({
   test: {
-    globals: true,
     environment: 'node',
     env: testEnv,
     projects: [
@@ -65,12 +64,11 @@ export default defineConfig({
       },
     ],
     coverage: {
-      provider: 'v8',
       include: ['src/**/*.ts'],
-      // Generated code (Prisma client, tsoa routes) and the tests themselves.
-      exclude: ['src/generated/**', 'src/routes/**', 'src/__test__/**'],
+      // Generated code (Prisma client, tsoa routes), the tests themselves, and the DTOs, which
+      // only declare types and validation for tsoa: nothing loads them at run time.
+      exclude: ['src/generated/**', 'src/routes/**', 'src/__test__/**', 'src/dtos/**'],
       reporter: ['text', 'html'],
-      reportsDirectory: './coverage',
     },
   },
 });

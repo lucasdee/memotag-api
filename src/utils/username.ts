@@ -1,8 +1,8 @@
 import { ValidateError } from '@tsoa/runtime';
 
 /** The same limits as RegisterRequest.username; the column is VARCHAR(64). */
-export const MIN_USERNAME_LENGTH = 3;
-export const MAX_USERNAME_LENGTH = 64;
+const MIN_USERNAME_LENGTH = 3;
+const MAX_USERNAME_LENGTH = 64;
 
 /**
  * Usernames are compared byte for byte (case-sensitive), so one name must always have

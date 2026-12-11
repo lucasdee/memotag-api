@@ -1,3 +1,23 @@
 {
-  "extends": "./tsconfig.main.json"
+  "compilerOptions": {
+    "incremental": true,
+    "target": "ESNext",
+    "module": "nodenext",
+    "rootDir": "./src",
+    "outDir": "./dist",
+
+    "strict": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "noImplicitReturns": true,
+    "noFallthroughCasesInSwitch": true,
+
+    "resolveJsonModule": true,
+    // tsoa's decorators (@Route, @Get, …) are the legacy, experimental kind.
+    "experimentalDecorators": true,
+    "skipLibCheck": true
+  },
+  "include": ["src/**/*"],
+  // The tests have their own config: src/__test__/tsconfig.json.
+  "exclude": ["src/__test__"]
 }

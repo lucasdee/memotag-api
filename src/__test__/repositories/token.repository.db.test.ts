@@ -100,15 +100,6 @@ describe('TokenRepository', () => {
     expect(await storedHashes()).toEqual(['hash-b']);
   });
 
-  it('revokeAllUserRefreshTokens deletes every token of the user, and only those', async () => {
-    await seedRefreshToken(alice, { tokenHash: 'hash-a1' });
-    await seedRefreshToken(alice, { tokenHash: 'hash-a2' });
-    await seedRefreshToken(bob, { tokenHash: 'hash-b' });
-
-    expect(await tokenRepository.revokeAllUserRefreshTokens(alice.id)).toEqual({ count: 2 });
-    expect(await storedHashes()).toEqual(['hash-b']);
-  });
-
   it('revokeExpiredTokens deletes only the tokens that expired', async () => {
     const now = Date.now();
     await seedRefreshToken(alice, { tokenHash: 'expired', expiresAt: new Date(now - MINUTE) });

@@ -5,8 +5,6 @@
   "spec": {
     "outputDirectory": "src/docs",
     "specVersion": 3,
-    "basePath": "/",
-    "disableAdditionalProperties": "all",
     "securityDefinitions": {
       "jwt": {
         "type": "apiKey",
@@ -17,8 +15,6 @@
   },
   "routes": {
     "routesDir": "src/routes",
-    "authenticationModule": "src/middlewares/tsoaAuth.ts",
-    "middleware": "express",
-    "validation": true
+    "authenticationModule": "src/middlewares/tsoaAuth.ts"
   }
 }

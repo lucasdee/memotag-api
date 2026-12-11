@@ -16,7 +16,7 @@ export const publicUserSelect = {
   createdAt: true,
 } satisfies UserSelect;
 
-export type PublicUser = UserGetPayload<{ select: typeof publicUserSelect }>;
+type PublicUser = UserGetPayload<{ select: typeof publicUserSelect }>;
 
 /**
  * Allowlist of user fields that any signed-in user may see of others, for example
@@ -28,9 +28,9 @@ export const userSummarySelect = {
   displayName: true,
 } satisfies UserSelect;
 
-export type UserSummaryRow = UserGetPayload<{ select: typeof userSummarySelect }>;
+type UserSummaryRow = UserGetPayload<{ select: typeof userSummarySelect }>;
 
-export type UserSearch = {
+type UserSearch = {
   /** Left out of the results: the user who searches. */
   excludeId: number;
   /** A substring of the username or the display name, ignoring case. */
@@ -39,12 +39,12 @@ export type UserSearch = {
   offset: number;
 };
 
-export type UserCredentials = { id: number; password: string };
+type UserCredentials = { id: number; password: string };
 
 /** A LIKE pattern matching values that contain `text`, with its wildcards escaped. */
 const likeContaining = (text: string) => `%${text.replace(/[\\%_]/g, '\\$&')}%`;
 
-export class UserRepository {
+class UserRepository {
   async findById(id: number): Promise<PublicUser | null> {
     return prisma.user.findUnique({
       where: { id },

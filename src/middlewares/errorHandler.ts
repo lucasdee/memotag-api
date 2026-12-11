@@ -52,31 +52,26 @@ export function errorHandler(
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
   _next: NextFunction,
 ): Response | void {
-  // Validation errors from tsoa
   if (err instanceof ValidateError) {
     return send(res, 422, {
       code: 'VALIDATION_FAILED',
       message: 'Validation failed',
-      details: err?.fields,
+      details: err.fields,
     });
   }
 
-  // Insufficient permissions errors
   if (err instanceof ForbiddenError) {
     return send(res, 403, { code: err.code, message: err.message });
   }
 
-  // Missing resources
   if (err instanceof NotFoundError) {
     return send(res, 404, { code: err.code, message: err.message });
   }
 
-  // Conflicts with existing resources
   if (err instanceof ConflictError) {
     return send(res, 409, { code: err.code, message: err.message });
   }
 
-  // Authentication errors
   if (err instanceof AuthError) {
     return send(res, 401, { code: err.code, message: err.message });
   }

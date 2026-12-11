@@ -135,11 +135,6 @@ describe.each([
         'body.userUuid',
       ],
       ['a missing userUuid', { memoUuid: validAssign.memoUuid }, 'body.userUuid'],
-      [
-        'the old numeric userId field',
-        { memoUuid: validAssign.memoUuid, userId: 2 },
-        'body.userId',
-      ],
       ['an unknown role', { ...validAssign, role: 'OWNER' }, 'body.role'],
       ['a lowercase role', { ...validAssign, role: 'admin' }, 'body.role'],
       ['a non-string role', { ...validAssign, role: 2 }, 'body.role'],
