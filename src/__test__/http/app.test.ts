@@ -64,6 +64,6 @@ describe('unknown routes', () => {
 
     expect(res.status).toBe(404);
     expect(res.headers['content-type']).toMatch(/^application\/json/);
-    expect(res.body).toEqual({ message: 'Route not found' });
+    expect(res.body).toEqual({ code: 'ROUTE_NOT_FOUND', message: 'Route not found' });
   });
 });

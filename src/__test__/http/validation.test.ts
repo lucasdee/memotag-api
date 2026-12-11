@@ -151,6 +151,7 @@ describe.each([
     const res = await post(path, body, auth);
 
     expect(res.status).toBe(422);
+    expect(res.body.code).toBe('VALIDATION_FAILED');
     expect(res.body.message).toBe('Validation failed');
     expect(Object.keys(res.body.details)).toContain(field);
   });
@@ -179,6 +180,7 @@ describe('PATCH /memos/{memoUuid}', () => {
     const res = await patch(body);
 
     expect(res.status).toBe(422);
+    expect(res.body.code).toBe('VALIDATION_FAILED');
     expect(res.body.message).toBe('Validation failed');
     expect(Object.keys(res.body.details)).toContain(field);
   });
@@ -222,6 +224,7 @@ describe('maximum lengths', () => {
     const res = await post(path, { ...body, password: 'ł'.repeat(37) }, false);
 
     expect(res.status).toBe(422);
+    expect(res.body.code).toBe('VALIDATION_FAILED');
     expect(res.body.message).toBe('Validation failed');
     expect(Object.keys(res.body.details)).toEqual(['body.password']);
   });

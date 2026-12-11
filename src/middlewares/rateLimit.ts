@@ -1,6 +1,7 @@
 import type { RequestHandler } from 'express';
 import { rateLimit } from 'express-rate-limit';
 import { env } from '../config/env';
+import type { ErrorResponse } from '../dtos/error.dto';
 
 const MINUTE = 60 * 1000;
 
@@ -17,7 +18,10 @@ const perIpLimit = (windowMs: number, limit: number): RequestHandler =>
         limit,
         standardHeaders: 'draft-8',
         legacyHeaders: false,
-        message: { message: 'Too many requests, please try again later' },
+        message: {
+          code: 'TOO_MANY_REQUESTS',
+          message: 'Too many requests, please try again later',
+        } satisfies ErrorResponse,
       })
     : (_req, _res, next) => next();
 

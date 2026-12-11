@@ -51,6 +51,7 @@ describe('Prisma errors are not leaked to clients', () => {
 
     expect(res.status).toBe(409);
     expect(res.body).toEqual({
+      code: 'DUPLICATE_VALUE',
       message: 'A resource with the same unique value already exists',
     });
     expectNoInternals(res.body);
@@ -74,7 +75,10 @@ describe('Prisma errors are not leaked to clients', () => {
       const res = await assign();
 
       expect(res.status).toBe(409);
-      expect(res.body).toEqual({ message: 'The user is already assigned to the memo' });
+      expect(res.body).toEqual({
+        code: 'ALREADY_ASSIGNED',
+        message: 'The user is already assigned to the memo',
+      });
       expectNoInternals(res.body);
     });
 
@@ -86,7 +90,10 @@ describe('Prisma errors are not leaked to clients', () => {
       const res = await assign();
 
       expect(res.status).toBe(400);
-      expect(res.body).toEqual({ message: 'A referenced resource does not exist' });
+      expect(res.body).toEqual({
+        code: 'REFERENCE_MISSING',
+        message: 'A referenced resource does not exist',
+      });
       expectNoInternals(res.body);
     });
 
@@ -96,7 +103,7 @@ describe('Prisma errors are not leaked to clients', () => {
       const res = await assign();
 
       expect(res.status).toBe(500);
-      expect(res.body).toEqual({ message: 'Internal server error' });
+      expect(res.body).toEqual({ code: 'INTERNAL_ERROR', message: 'Internal server error' });
     });
   });
 

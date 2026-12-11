@@ -25,6 +25,7 @@ import {
   MemoUpdateRequest,
   TagName,
 } from '../dtos/memo.dto';
+import type { ErrorResponse } from '../dtos/error.dto';
 
 @Route('memos')
 @Tags('Memos')
@@ -58,7 +59,7 @@ export class MemosController extends Controller {
   /** Returns your assignment to a memo, with the memo. */
   @Get('{memoUuid}')
   @Security('jwt')
-  @Response(403, 'Memo not found or you do not have access to it')
+  @Response<ErrorResponse>(403, 'Memo not found or you do not have access to it')
   public async getMemo(
     @Request() req: AuthenticatedRequest,
     @Path() memoUuid: string,
@@ -72,7 +73,7 @@ export class MemosController extends Controller {
    */
   @Get('{memoUuid}/assignments')
   @Security('jwt')
-  @Response(403, 'Memo not found or you do not have access to it')
+  @Response<ErrorResponse>(403, 'Memo not found or you do not have access to it')
   public async listMemoAssignments(
     @Request() req: AuthenticatedRequest,
     @Path() memoUuid: string,
@@ -89,11 +90,11 @@ export class MemosController extends Controller {
   @Delete('{memoUuid}/assignments/{userUuid}')
   @Security('jwt')
   @Response(204, 'No Content')
-  @Response(
+  @Response<ErrorResponse>(
     403,
     'Memo not found or you do not have access to it, or you may not remove this assignment',
   )
-  @Response(404, 'The user is not assigned to the memo')
+  @Response<ErrorResponse>(404, 'The user is not assigned to the memo')
   public async removeMemoAssignment(
     @Request() req: AuthenticatedRequest,
     @Path() memoUuid: string,
@@ -109,11 +110,11 @@ export class MemosController extends Controller {
    */
   @Patch('{memoUuid}')
   @Security('jwt')
-  @Response(
+  @Response<ErrorResponse>(
     403,
     'Memo not found or you do not have access to it, or you are neither its author nor one of its ADMINs or MODs',
   )
-  @Response(409, 'This memo was changed since you started editing it')
+  @Response<ErrorResponse>(409, 'This memo was changed since you started editing it')
   public async updateMemo(
     @Request() req: AuthenticatedRequest,
     @Path() memoUuid: string,
@@ -129,7 +130,7 @@ export class MemosController extends Controller {
   @Delete('{memoUuid}')
   @Security('jwt')
   @Response(204, 'No Content')
-  @Response(
+  @Response<ErrorResponse>(
     403,
     'Memo not found or you do not have access to it, or you are neither its author nor one of its ADMINs',
   )
@@ -143,12 +144,12 @@ export class MemosController extends Controller {
   @Post('assign')
   @Security('jwt')
   @SuccessResponse(201, 'Created')
-  @Response(
+  @Response<ErrorResponse>(
     403,
     'Memo not found or you do not have access to it, or your role on the memo does not allow this assignment',
   )
-  @Response(404, 'User not found')
-  @Response(409, 'The user is already assigned to the memo')
+  @Response<ErrorResponse>(404, 'User not found')
+  @Response<ErrorResponse>(409, 'The user is already assigned to the memo')
   public async assignMemoToUser(
     @Request() req: AuthenticatedRequest,
     @Body() body: MemoOnUserCreateRequest,

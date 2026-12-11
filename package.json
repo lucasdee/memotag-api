@@ -18,7 +18,7 @@
     "prisma:generate": "npx prisma generate",
     "tsoa:spec": "tsoa spec",
     "tsoa:routes": "tsoa routes",
-    "types:generate": "swagger-typescript-api generate -p ./src/docs/swagger.json -o ./generated -n api.ts",
+    "types:generate": "swagger-typescript-api generate -p ./src/docs/swagger.json -o ./generated -n api.ts --enum-style=union",
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",
     "format": "prettier . --check",

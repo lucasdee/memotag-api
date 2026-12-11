@@ -263,14 +263,20 @@ describe('GET /memos/{memoUuid}', () => {
     const res = await getMemo(bob, memoUuid);
 
     expect(res.status).toBe(403);
-    expect(res.body).toEqual({ message: 'Memo not found or you do not have access to it' });
+    expect(res.body).toEqual({
+      code: 'MEMO_NO_ACCESS',
+      message: 'Memo not found or you do not have access to it',
+    });
   });
 
   it('returns 403 for a memo that does not exist, without revealing that', async () => {
     const res = await getMemo(alice, randomUUID());
 
     expect(res.status).toBe(403);
-    expect(res.body).toEqual({ message: 'Memo not found or you do not have access to it' });
+    expect(res.body).toEqual({
+      code: 'MEMO_NO_ACCESS',
+      message: 'Memo not found or you do not have access to it',
+    });
   });
 });
 
@@ -374,7 +380,10 @@ describe('PATCH /memos/{memoUuid}', () => {
     const res = await patchMemo(bob, memoUuid, { title: 'Edited' });
 
     expect(res.status).toBe(403);
-    expect(res.body).toEqual({ message: "Only the memo's author, ADMINs and MODs can edit it" });
+    expect(res.body).toEqual({
+      code: 'MEMO_EDIT_FORBIDDEN',
+      message: "Only the memo's author, ADMINs and MODs can edit it",
+    });
     expect((await getMemo(alice, memoUuid)).body.memo.title).toBe('Shopping');
   });
 
@@ -384,19 +393,28 @@ describe('PATCH /memos/{memoUuid}', () => {
     const res = await patchMemo(bob, memoUuid, { title: 'Edited' });
 
     expect(res.status).toBe(403);
-    expect(res.body).toEqual({ message: 'Memo not found or you do not have access to it' });
+    expect(res.body).toEqual({
+      code: 'MEMO_NO_ACCESS',
+      message: 'Memo not found or you do not have access to it',
+    });
   });
 
   it('returns 403 for a memo that does not exist, without revealing that', async () => {
     const res = await patchMemo(alice, randomUUID(), { title: 'Edited' });
 
     expect(res.status).toBe(403);
-    expect(res.body).toEqual({ message: 'Memo not found or you do not have access to it' });
+    expect(res.body).toEqual({
+      code: 'MEMO_NO_ACCESS',
+      message: 'Memo not found or you do not have access to it',
+    });
   });
 });
 
 describe('PATCH /memos/{memoUuid} versions', () => {
-  const CHANGED = { message: 'This memo was changed since you started editing it' };
+  const CHANGED = {
+    code: 'MEMO_CHANGED',
+    message: 'This memo was changed since you started editing it',
+  };
 
   it('starts new memos at version 1, last updated when created', async () => {
     const created = (await createMemo(alice)).body;
@@ -481,7 +499,10 @@ describe('PATCH /memos/{memoUuid} versions', () => {
     const res = await patchMemo(bob, memoUuid, { title: 'Probe', expectedVersion: 1 });
 
     expect(res.status).toBe(403);
-    expect(res.body).toEqual({ message: 'Memo not found or you do not have access to it' });
+    expect(res.body).toEqual({
+      code: 'MEMO_NO_ACCESS',
+      message: 'Memo not found or you do not have access to it',
+    });
   });
 
   it('lets only one of two simultaneous edits of the same version through', async () => {
@@ -557,7 +578,10 @@ describe('DELETE /memos/{memoUuid}', () => {
     const res = await deleteMemo(bob, memoUuid);
 
     expect(res.status).toBe(403);
-    expect(res.body).toEqual({ message: "Only the memo's author and ADMINs can delete it" });
+    expect(res.body).toEqual({
+      code: 'MEMO_DELETE_FORBIDDEN',
+      message: "Only the memo's author and ADMINs can delete it",
+    });
     expect((await getMemo(alice, memoUuid)).status).toBe(200);
   });
 
@@ -567,7 +591,10 @@ describe('DELETE /memos/{memoUuid}', () => {
     const res = await deleteMemo(bob, memoUuid);
 
     expect(res.status).toBe(403);
-    expect(res.body).toEqual({ message: 'Memo not found or you do not have access to it' });
+    expect(res.body).toEqual({
+      code: 'MEMO_NO_ACCESS',
+      message: 'Memo not found or you do not have access to it',
+    });
     expect(await prisma.memo.count()).toBe(1);
   });
 
@@ -575,7 +602,10 @@ describe('DELETE /memos/{memoUuid}', () => {
     const res = await deleteMemo(alice, randomUUID());
 
     expect(res.status).toBe(403);
-    expect(res.body).toEqual({ message: 'Memo not found or you do not have access to it' });
+    expect(res.body).toEqual({
+      code: 'MEMO_NO_ACCESS',
+      message: 'Memo not found or you do not have access to it',
+    });
   });
 
   it('answers a second delete of the same memo with 403', async () => {
@@ -663,7 +693,10 @@ describe('POST /memos/assign', () => {
       const res = await assign(bob, memoUuid, carol.uuid, role);
 
       expect(res.status).toBe(403);
-      expect(res.body).toEqual({ message: `Only the memo's ADMINs can assign the ${role} role` });
+      expect(res.body).toEqual({
+        code: 'ROLE_NOT_ASSIGNABLE',
+        message: `Only the memo's ADMINs can assign the ${role} role`,
+      });
       expect(await listMemos(carol).then((r) => r.body)).toEqual([]);
     },
   );
@@ -685,7 +718,10 @@ describe('POST /memos/assign', () => {
     const missing = await assign(bob, randomUUID(), carol.uuid);
 
     expect(res.status).toBe(403);
-    expect(res.body).toEqual({ message: 'Memo not found or you do not have access to it' });
+    expect(res.body).toEqual({
+      code: 'MEMO_NO_ACCESS',
+      message: 'Memo not found or you do not have access to it',
+    });
     expect(res.body).toEqual(missing.body);
   });
 
@@ -693,7 +729,10 @@ describe('POST /memos/assign', () => {
     const res = await assign(alice, randomUUID(), bob.uuid);
 
     expect(res.status).toBe(403);
-    expect(res.body).toEqual({ message: 'Memo not found or you do not have access to it' });
+    expect(res.body).toEqual({
+      code: 'MEMO_NO_ACCESS',
+      message: 'Memo not found or you do not have access to it',
+    });
   });
 
   it('returns 409 when the user is already assigned', async () => {
@@ -703,7 +742,10 @@ describe('POST /memos/assign', () => {
     const res = await assign(alice, memoUuid, bob.uuid);
 
     expect(res.status).toBe(409);
-    expect(res.body).toEqual({ message: 'The user is already assigned to the memo' });
+    expect(res.body).toEqual({
+      code: 'ALREADY_ASSIGNED',
+      message: 'The user is already assigned to the memo',
+    });
     expect(await prisma.memoOnUser.count()).toBe(2);
   });
 
@@ -713,7 +755,7 @@ describe('POST /memos/assign', () => {
     const res = await assign(alice, memoUuid, randomUUID());
 
     expect(res.status).toBe(404);
-    expect(res.body).toEqual({ message: 'User not found' });
+    expect(res.body).toEqual({ code: 'USER_NOT_FOUND', message: 'User not found' });
     expect(await prisma.memoOnUser.count()).toBe(1);
   });
 
@@ -832,21 +874,30 @@ describe('GET /memos/{memoUuid}/assignments', () => {
     const res = await listAssignments(bob, memoUuid);
 
     expect(res.status).toBe(403);
-    expect(res.body).toEqual({ message: 'Memo not found or you do not have access to it' });
+    expect(res.body).toEqual({
+      code: 'MEMO_NO_ACCESS',
+      message: 'Memo not found or you do not have access to it',
+    });
   });
 
   it('returns 403 for a memo that does not exist, without revealing that', async () => {
     const res = await listAssignments(alice, randomUUID());
 
     expect(res.status).toBe(403);
-    expect(res.body).toEqual({ message: 'Memo not found or you do not have access to it' });
+    expect(res.body).toEqual({
+      code: 'MEMO_NO_ACCESS',
+      message: 'Memo not found or you do not have access to it',
+    });
   });
 });
 
 describe('DELETE /memos/{memoUuid}/assignments/{userUuid}', () => {
   const NOT_ALLOWED =
     "Only the memo's ADMINs, its MODs (for USERs) and whoever assigned the user, with a role at least as high, can remove this assignment";
-  const AUTHOR_STAYS = { message: "The memo's author can't be removed from it" };
+  const AUTHOR_STAYS = {
+    code: 'AUTHOR_NOT_REMOVABLE',
+    message: "The memo's author can't be removed from it",
+  };
 
   /** The uuids of the memo's assignees, as its author sees them, sorted. */
   const assignees = async (memoUuid: string) =>
@@ -889,7 +940,7 @@ describe('DELETE /memos/{memoUuid}/assignments/{userUuid}', () => {
       const res = await removeAssignment(bob, memoUuid, carol.uuid);
 
       expect(res.status).toBe(403);
-      expect(res.body).toEqual({ message: NOT_ALLOWED });
+      expect(res.body).toEqual({ code: 'ASSIGNMENT_REMOVE_FORBIDDEN', message: NOT_ALLOWED });
       expect(await assignees(memoUuid)).toContain(carol.uuid);
     },
   );
@@ -902,7 +953,7 @@ describe('DELETE /memos/{memoUuid}/assignments/{userUuid}', () => {
     const res = await removeAssignment(bob, memoUuid, carol.uuid);
 
     expect(res.status).toBe(403);
-    expect(res.body).toEqual({ message: NOT_ALLOWED });
+    expect(res.body).toEqual({ code: 'ASSIGNMENT_REMOVE_FORBIDDEN', message: NOT_ALLOWED });
   });
 
   it.each(['USER', 'MOD', 'ADMIN'] as const)('lets a %s leave the memo', async (role) => {
@@ -934,7 +985,7 @@ describe('DELETE /memos/{memoUuid}/assignments/{userUuid}', () => {
     const res = await removeAssignment(bob, memoUuid, carol.uuid);
 
     expect(res.status).toBe(403);
-    expect(res.body).toEqual({ message: NOT_ALLOWED });
+    expect(res.body).toEqual({ code: 'ASSIGNMENT_REMOVE_FORBIDDEN', message: NOT_ALLOWED });
     expect(await assignees(memoUuid)).toContain(carol.uuid);
   });
 
@@ -996,7 +1047,10 @@ describe('DELETE /memos/{memoUuid}/assignments/{userUuid}', () => {
     const res = await removeAssignment(alice, memoUuid, target());
 
     expect(res.status).toBe(404);
-    expect(res.body).toEqual({ message: 'The user is not assigned to the memo' });
+    expect(res.body).toEqual({
+      code: 'NOT_ASSIGNED',
+      message: 'The user is not assigned to the memo',
+    });
   });
 
   it('answers a second removal of the same assignment with 404', async () => {
@@ -1014,7 +1068,10 @@ describe('DELETE /memos/{memoUuid}/assignments/{userUuid}', () => {
     const res = await removeAssignment(carol, memoUuid, bob.uuid);
 
     expect(res.status).toBe(403);
-    expect(res.body).toEqual({ message: 'Memo not found or you do not have access to it' });
+    expect(res.body).toEqual({
+      code: 'MEMO_NO_ACCESS',
+      message: 'Memo not found or you do not have access to it',
+    });
     expect(await assignees(memoUuid)).toContain(bob.uuid);
   });
 
@@ -1024,14 +1081,20 @@ describe('DELETE /memos/{memoUuid}/assignments/{userUuid}', () => {
     const res = await removeAssignment(carol, memoUuid, randomUUID());
 
     expect(res.status).toBe(403);
-    expect(res.body).toEqual({ message: 'Memo not found or you do not have access to it' });
+    expect(res.body).toEqual({
+      code: 'MEMO_NO_ACCESS',
+      message: 'Memo not found or you do not have access to it',
+    });
   });
 
   it('returns 403 for a memo that does not exist, without revealing that', async () => {
     const res = await removeAssignment(alice, randomUUID(), alice.uuid);
 
     expect(res.status).toBe(403);
-    expect(res.body).toEqual({ message: 'Memo not found or you do not have access to it' });
+    expect(res.body).toEqual({
+      code: 'MEMO_NO_ACCESS',
+      message: 'Memo not found or you do not have access to it',
+    });
   });
 });
 

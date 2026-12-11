@@ -47,7 +47,7 @@ describe('SettingsService.updateSettings', () => {
     users.findById.mockResolvedValue(user as never);
 
     await expect(settingsService.updateSettings(1, { registrationEnabled: false })).rejects.toThrow(
-      new ForbiddenError('Only admins can change the system settings'),
+      new ForbiddenError('SETTINGS_ADMIN_ONLY', 'Only admins can change the system settings'),
     );
     expect(settings.updateSettings).not.toHaveBeenCalled();
   });

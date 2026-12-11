@@ -30,7 +30,10 @@ describe('registration switch', () => {
 
     const refused = await register('alice');
     expect(refused.status).toBe(403);
-    expect(refused.body).toEqual({ message: 'Registration is turned off' });
+    expect(refused.body).toEqual({
+      code: 'REGISTRATION_CLOSED',
+      message: 'Registration is turned off',
+    });
     expect(await prisma.user.count({ where: { username: 'alice' } })).toBe(0);
 
     // Existing users still log in while registration is off.

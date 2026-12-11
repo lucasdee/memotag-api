@@ -25,7 +25,7 @@ describe('GET /users/me', () => {
       .set('Authorization', `Bearer ${accessTokenFor(42)}`);
 
     expect(res.status).toBe(404);
-    expect(res.body).toEqual({ message: 'User not found' });
+    expect(res.body).toEqual({ code: 'USER_NOT_FOUND', message: 'User not found' });
     expect(findUnique).toHaveBeenCalledWith(expect.objectContaining({ where: { id: 42 } }));
   });
 
@@ -56,7 +56,7 @@ describe('GET /users/me', () => {
     const res = await request(app).get('/users/me').set('Authorization', `Bearer ${makeToken()}`);
 
     expect(res.status).toBe(401);
-    expect(res.body).toEqual({ message: 'Invalid token' });
+    expect(res.body).toEqual({ code: 'TOKEN_INVALID', message: 'Invalid token' });
     expect(findUnique).not.toHaveBeenCalled();
   });
 });

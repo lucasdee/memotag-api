@@ -32,7 +32,7 @@ describe('POST /auth/register', () => {
     });
 
     expect(res.status).toBe(409);
-    expect(res.body).toEqual({ message: 'Username is already taken' });
+    expect(res.body).toEqual({ code: 'USERNAME_TAKEN', message: 'Username is already taken' });
     expect(prisma.user.create).not.toHaveBeenCalled();
   });
 
@@ -46,7 +46,10 @@ describe('POST /auth/register', () => {
     });
 
     expect(res.status).toBe(403);
-    expect(res.body).toEqual({ message: 'Registration is turned off' });
+    expect(res.body).toEqual({
+      code: 'REGISTRATION_CLOSED',
+      message: 'Registration is turned off',
+    });
     expect(prisma.user.create).not.toHaveBeenCalled();
   });
 });
@@ -75,7 +78,10 @@ describe('PATCH /settings', () => {
     const res = await update(1, { registrationEnabled: false });
 
     expect(res.status).toBe(403);
-    expect(res.body).toEqual({ message: 'Only admins can change the system settings' });
+    expect(res.body).toEqual({
+      code: 'SETTINGS_ADMIN_ONLY',
+      message: 'Only admins can change the system settings',
+    });
     expect(prisma.systemSettings.upsert).not.toHaveBeenCalled();
   });
 
@@ -128,7 +134,10 @@ describe('POST /auth/revoke-expired-tokens', () => {
     const res = await revoke(1);
 
     expect(res.status).toBe(403);
-    expect(res.body).toEqual({ message: 'Only admins can revoke expired tokens' });
+    expect(res.body).toEqual({
+      code: 'TOKENS_ADMIN_ONLY',
+      message: 'Only admins can revoke expired tokens',
+    });
     expect(prisma.refreshToken.deleteMany).not.toHaveBeenCalled();
   });
 

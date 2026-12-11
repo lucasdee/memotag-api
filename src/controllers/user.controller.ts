@@ -17,6 +17,7 @@ import { DeleteAccountRequest, User, UserSummary } from '../dtos/user.dto';
 import { NotFoundError } from '../errors';
 import { deleteAccountRateLimit } from '../middlewares/rateLimit';
 import { clearRefreshCookie } from '../utils/cookie';
+import type { ErrorResponse } from '../dtos/error.dto';
 
 @Route('users')
 @Tags('Users')
@@ -48,10 +49,10 @@ export class UserController extends Controller {
 
   @Get('me')
   @Security('jwt')
-  @Response(404, 'User not found')
+  @Response<ErrorResponse>(404, 'User not found')
   public async getProfile(@Request() req: AuthenticatedRequest): Promise<User> {
     const user = await userService.getUser(req.user!.userId);
-    if (!user) throw new NotFoundError('User not found');
+    if (!user) throw new NotFoundError('USER_NOT_FOUND', 'User not found');
 
     return user;
   }
@@ -66,9 +67,9 @@ export class UserController extends Controller {
   @Security('jwt')
   @Middlewares(deleteAccountRateLimit)
   @Response(204, 'No Content')
-  @Response(403, 'Incorrect password')
-  @Response(404, 'User not found')
-  @Response(429, 'Too many requests, please try again later')
+  @Response<ErrorResponse>(403, 'Incorrect password')
+  @Response<ErrorResponse>(404, 'User not found')
+  @Response<ErrorResponse>(429, 'Too many requests, please try again later')
   public async deleteAccount(
     @Request() req: AuthenticatedRequest,
     @Body() body: DeleteAccountRequest,

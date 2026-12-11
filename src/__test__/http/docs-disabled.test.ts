@@ -23,7 +23,7 @@ describe('API docs in production', () => {
     const res = await request(app).get(path);
 
     expect(res.status).toBe(404);
-    expect(res.body).toEqual({ message: 'Route not found' });
+    expect(res.body).toEqual({ code: 'ROUTE_NOT_FOUND', message: 'Route not found' });
   });
 
   it('leaves the API itself working', async () => {
