@@ -264,7 +264,7 @@ Every error response has the same body: a `code`, a stable name for what went wr
 }
 ```
 
-The codes are the `ErrorCode` type in `src/errors.ts`, and in the OpenAPI spec and `generated/api.ts`:
+The codes are the `ErrorCode` type in `src/errors.ts`, and in the OpenAPI spec and `generated/api.ts`. How they are defined, the rules for them, and how to add one are in [docs/error-codes.md](docs/error-codes.md):
 
 | Status | Code                          | When                                                                            |
 | ------ | ----------------------------- | ------------------------------------------------------------------------------- |
