@@ -134,7 +134,7 @@ Never edit a migration that has already been applied somewhere: Prisma stores a 
 node scripts/clone-db.mjs --from .env.prod --to .env
 ```
 
-- It copies users (with their password hashes, so everyone can log in with their own password), memos, tags, assignments and tag links, keeping their ids, uuids and timestamps. It doesn't copy refresh tokens, and deletes the target's, so everyone signs in again there.
+- It copies users (with their password hashes, so everyone can log in with their own password), memos, tags, assignments, tag links and the system settings (such as whether registration is open), keeping their ids, uuids and timestamps. It doesn't copy refresh tokens, and deletes the target's, so everyone signs in again there.
 - Both databases must have the same migrations applied (run `npx prisma migrate deploy` against the target first); the script checks this and copies rows, not the schema.
 - It asks you to type the target database's name before deleting anything (`--yes` skips this), and refuses when both files lead to the same database.
 - The source is read from one consistent snapshot, and the target is written in one transaction, so a failure leaves it as it was. Stop an API that uses the target while the script runs.
