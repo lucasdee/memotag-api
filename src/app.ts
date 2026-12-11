@@ -5,8 +5,9 @@ import helmet from 'helmet';
 import morgan from 'morgan';
 import fs from 'fs';
 import { createStream } from 'rotating-file-stream';
+import swaggerUi from 'swagger-ui-express';
 
-import { swaggerRouter } from './docs/openapi';
+import apiSpec from './docs/swagger.json';
 import { RegisterRoutes } from './routes/routes';
 import { errorHandler } from './middlewares/errorHandler';
 import { env } from './config/env';
@@ -48,7 +49,7 @@ RegisterRoutes(app);
 
 // Without it, /docs falls through to the JSON 404 below.
 if (env.docsEnabled) {
-  app.use('/docs', swaggerRouter);
+  app.use('/docs', swaggerUi.serve, swaggerUi.setup(apiSpec));
 }
 
 // Anything no route matched: answer with JSON like the rest of the API, not Express's HTML page.

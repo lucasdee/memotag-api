@@ -1,8 +1,7 @@
 import { env } from '../config/env';
-import { JWT_ALGORITHM } from '../config/jwt';
+import { signToken, verifiedUserId } from '../config/jwt';
 import bcrypt from 'bcryptjs';
 import crypto from 'crypto';
-import jwt, { JwtPayload } from 'jsonwebtoken';
 import { userRepository } from '../repositories/user.repository';
 import { tokenRepository } from '../repositories/token.repository';
 import { settingsRepository } from '../repositories/settings.repository';
@@ -10,11 +9,10 @@ import { LoginRequest, RegisterRequest } from '../dtos/auth.dto';
 import { AuthError, ConflictError, ForbiddenError, NotFoundError } from '../errors';
 import { AuthTokens } from './types';
 import { User, UserSummary } from '../dtos/user.dto';
-import { Role } from '../generated/prisma/enums';
 import { assertPasswordFitsBcrypt } from '../utils/password';
 import { normalizeNewEmail } from '../utils/email';
 import { normalizeNewUsername, normalizeUsername } from '../utils/username';
-import { subjectFor, userIdFromSubject } from '../utils/jwtSubject';
+import { requireGlobalAdmin } from './globalAdmin';
 
 const {
   secret,
@@ -50,17 +48,9 @@ const createRefreshTokenHash = (refreshToken: string): string => {
  * Any failure is reported as an AuthError (401), never as a raw jsonwebtoken error.
  */
 const verifyRefreshToken = (refreshToken: string): number => {
-  let payload: string | JwtPayload;
-  try {
-    payload = jwt.verify(refreshToken, refreshSecret, { algorithms: [JWT_ALGORITHM] });
-  } catch {
-    throw new AuthError('REFRESH_TOKEN_INVALID', 'Invalid or expired refresh token');
-  }
-
-  const userId = typeof payload === 'string' ? null : userIdFromSubject(payload.sub);
+  const userId = verifiedUserId(refreshToken, refreshSecret);
   if (userId === null)
     throw new AuthError('REFRESH_TOKEN_INVALID', 'Invalid or expired refresh token');
-
   return userId;
 };
 
@@ -69,20 +59,9 @@ const verifyRefreshToken = (refreshToken: string): number => {
  * the login it was rotated from, so that its whole chain can be revoked on reuse.
  */
 const createTokens = async (userId: number, familyId: string): Promise<AuthTokens> => {
-  // A random `jti` makes every token unique. Without it, tokens issued for the same
-  // user within the same second are identical, and the refresh token hash collides
-  // with the unique constraint on refresh_tokens.tokenHash.
-  const accessToken = jwt.sign({ sub: subjectFor(userId) }, secret, {
-    algorithm: JWT_ALGORITHM,
-    expiresIn: `${accessTokenExpiresInMinutes}m`,
-    jwtid: crypto.randomUUID(),
-  });
+  const accessToken = signToken(userId, secret, `${accessTokenExpiresInMinutes}m`);
   const accessTokenExpiresOn = new Date(Date.now() + accessTokenExpiresInMinutes * 60 * 1000);
-  const refreshToken = jwt.sign({ sub: subjectFor(userId) }, refreshSecret, {
-    algorithm: JWT_ALGORITHM,
-    expiresIn: `${refreshTokenExpiresInDays}d`,
-    jwtid: crypto.randomUUID(),
-  });
+  const refreshToken = signToken(userId, refreshSecret, `${refreshTokenExpiresInDays}d`);
   const refreshTokenExpiresOn = new Date(
     Date.now() + refreshTokenExpiresInDays * 24 * 60 * 60 * 1000,
   );
@@ -131,9 +110,7 @@ class UserService {
     if (!user || !match) throw new AuthError('INVALID_CREDENTIALS', 'Invalid credentials');
 
     // Every login starts a new family: one per device or session.
-    const authResponse = await createTokens(user.id, crypto.randomUUID());
-
-    return authResponse;
+    return createTokens(user.id, crypto.randomUUID());
   }
 
   async refreshAccessToken(currentRefreshToken: string): Promise<AuthTokens> {
@@ -176,9 +153,7 @@ class UserService {
     if (!rotated)
       throw new AuthError('REFRESH_TOKEN_REUSED', 'Refresh token has already been used');
 
-    const authResponse = await createTokens(userId, storedToken.familyId);
-
-    return authResponse;
+    return createTokens(userId, storedToken.familyId);
   }
 
   async logout(refreshToken: string): Promise<void> {
@@ -195,11 +170,7 @@ class UserService {
   }
 
   async revokeExpiredTokens(userId: number): Promise<void> {
-    const user = await userRepository.findById(userId);
-    if (user?.role !== Role.ADMIN) {
-      throw new ForbiddenError('TOKENS_ADMIN_ONLY', 'Only admins can revoke expired tokens');
-    }
-
+    await requireGlobalAdmin(userId, 'TOKENS_ADMIN_ONLY', 'Only admins can revoke expired tokens');
     await tokenRepository.revokeExpiredTokens();
   }
 
@@ -223,8 +194,11 @@ class UserService {
     }
   }
 
-  async getUser(id: number): Promise<User | null> {
-    return userRepository.findById(id);
+  /** The user's own profile. A deleted account's still valid access token finds none (404). */
+  async getProfile(id: number): Promise<User> {
+    const user = await userRepository.findById(id);
+    if (!user) throw new NotFoundError('USER_NOT_FOUND', 'User not found');
+    return user;
   }
 
   /** Other users, for picking one: `search` matches the username or display name. */

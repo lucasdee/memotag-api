@@ -1,4 +1,4 @@
-import { ValidateError } from '@tsoa/runtime';
+import { bodyValidationError } from './bodyValidationError';
 
 /** bcrypt only uses the first 72 bytes of a password and silently ignores the rest. */
 export const MAX_PASSWORD_BYTES = 72;
@@ -12,15 +12,10 @@ export const MAX_PASSWORD_BYTES = 72;
  */
 export const assertPasswordFitsBcrypt = (password: string): void => {
   if (Buffer.byteLength(password, 'utf8') > MAX_PASSWORD_BYTES) {
-    throw new ValidateError(
-      {
-        'body.password': {
-          message:
-            `Please provide a shorter password. It can be at most ${MAX_PASSWORD_BYTES} bytes, ` +
-            'and characters such as accented letters or emoji take more than one byte',
-        },
-      },
-      'Validation failed',
+    throw bodyValidationError(
+      'password',
+      `Please provide a shorter password. It can be at most ${MAX_PASSWORD_BYTES} bytes, ` +
+        'and characters such as accented letters or emoji take more than one byte',
     );
   }
 };

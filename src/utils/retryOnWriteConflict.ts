@@ -1,10 +1,9 @@
-import { Prisma } from '../generated/prisma/client';
+import { isPrismaError } from './prismaError';
 
 /** Prisma's code for a transaction the database rolled back over a write conflict or deadlock. */
 export const WRITE_CONFLICT_CODE = 'P2034';
 
-export const isWriteConflict = (err: unknown): boolean =>
-  err instanceof Prisma.PrismaClientKnownRequestError && err.code === WRITE_CONFLICT_CODE;
+export const isWriteConflict = (err: unknown): boolean => isPrismaError(err, WRITE_CONFLICT_CODE);
 
 /**
  * Runs `transaction`, and runs it again when the database rolled it back over a write conflict
