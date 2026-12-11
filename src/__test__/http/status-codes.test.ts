@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import request from 'supertest';
-import jwt from 'jsonwebtoken';
 import app from '../../app';
+import { accessTokenFor } from '../helpers/tokens';
 
 const { prisma } = vi.hoisted(() => ({
   prisma: {
@@ -13,9 +13,6 @@ const { prisma } = vi.hoisted(() => ({
 
 // vi.mock is hoisted above the imports, so `app` is loaded with the fake client.
 vi.mock('../../config/db', () => ({ prisma }));
-
-const accessTokenFor = (userId: number) =>
-  jwt.sign({ sub: String(userId) }, process.env.JWT_SECRET!, { expiresIn: '5m' });
 
 beforeEach(() => {
   vi.resetAllMocks();

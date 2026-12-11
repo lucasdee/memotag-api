@@ -1,9 +1,9 @@
 import { randomUUID } from 'crypto';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import request from 'supertest';
-import jwt from 'jsonwebtoken';
 import bcrypt from 'bcryptjs';
 import app from '../../app';
+import { accessTokenFor } from '../helpers/tokens';
 
 type UserRow = {
   id: number;
@@ -88,9 +88,6 @@ const seedUser = async (overrides: Partial<UserRow> = {}): Promise<UserRow> => {
   users.push(row);
   return row;
 };
-
-const accessTokenFor = (userId: number) =>
-  jwt.sign({ sub: String(userId) }, process.env.JWT_SECRET!, { expiresIn: '5m' });
 
 beforeEach(() => {
   users.length = 0;

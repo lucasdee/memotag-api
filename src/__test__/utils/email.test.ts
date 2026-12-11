@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import { ValidateError } from '@tsoa/runtime';
 import { MAX_EMAIL_LENGTH, normalizeEmail, normalizeNewEmail } from '../../utils/email';
+import { validationFieldsOf } from '../helpers/errors';
 
 /** LATIN CAPITAL LETTER I WITH DOT ABOVE: lowercases to 'i' plus a combining dot, two code points. */
 const DOTTED_I = '\u0130';
@@ -28,14 +28,7 @@ describe('normalizeNewEmail', () => {
     const email = DOTTED_I + 'a'.repeat(MAX_EMAIL_LENGTH - domain.length - 1) + domain;
     expect(email).toHaveLength(MAX_EMAIL_LENGTH);
 
-    let error: unknown;
-    try {
-      normalizeNewEmail(email);
-    } catch (err) {
-      error = err;
-    }
-    expect(error).toBeInstanceOf(ValidateError);
-    expect((error as ValidateError).fields).toEqual({
+    expect(validationFieldsOf(() => normalizeNewEmail(email))).toEqual({
       'body.email': {
         message: `Please provide an email address that is at most ${MAX_EMAIL_LENGTH} characters long`,
       },

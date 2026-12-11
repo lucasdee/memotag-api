@@ -3,7 +3,12 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import request from 'supertest';
 import jwt from 'jsonwebtoken';
 import app from '../../app';
-import { unsignedTokenFor } from '../helpers/tokens';
+import {
+  accessTokenFor,
+  hashRefreshToken,
+  refreshTokenFor,
+  unsignedTokenFor,
+} from '../helpers/tokens';
 
 type RefreshTokenRow = {
   tokenHash: string;
@@ -82,17 +87,8 @@ const refreshTokenWithSubject = (sub: unknown, secret = REFRESH_SECRET) =>
     jwtid: crypto.randomUUID(),
   });
 
-const refreshTokenFor = (userId: number, secret = REFRESH_SECRET) =>
-  refreshTokenWithSubject(String(userId), secret);
-
 const expiredRefreshTokenFor = (userId: number) =>
   jwt.sign({ sub: String(userId), exp: Math.floor(Date.now() / 1000) - 60 }, REFRESH_SECRET);
-
-const accessTokenFor = (userId: number) =>
-  jwt.sign({ sub: String(userId) }, process.env.JWT_SECRET!, { expiresIn: '5m' });
-
-const hashOf = (token: string) =>
-  crypto.createHmac('sha512', process.env.JWT_REFRESH_HASH_SECRET!).update(token).digest('hex');
 
 /** Signs a refresh token and stores it as an active session (its own family by default). */
 const issueRefreshToken = (
@@ -100,8 +96,8 @@ const issueRefreshToken = (
   familyId: string = crypto.randomUUID(),
   token = refreshTokenFor(userId),
 ) => {
-  store.set(hashOf(token), {
-    tokenHash: hashOf(token),
+  store.set(hashRefreshToken(token), {
+    tokenHash: hashRefreshToken(token),
     userId,
     expiresAt: new Date(Date.now() + 60_000),
     familyId,
@@ -170,8 +166,11 @@ describe('POST /auth/refresh', () => {
     expect(res.status).toBe(200);
     expect(res.body).toHaveProperty('accessToken');
     expect(res.headers['set-cookie']?.[0]).toMatch(/^refreshToken=.+; HttpOnly/);
-    expect(store.get(hashOf(token))).toMatchObject({ revoked: true, familyId: 'family-a' });
-    expect(store.get(hashOf(refreshTokenOf(res)))).toMatchObject({
+    expect(store.get(hashRefreshToken(token))).toMatchObject({
+      revoked: true,
+      familyId: 'family-a',
+    });
+    expect(store.get(hashRefreshToken(refreshTokenOf(res)))).toMatchObject({
       revoked: false,
       familyId: 'family-a',
       userId: 1,
@@ -195,7 +194,7 @@ describe('POST /auth/refresh', () => {
       code: 'REFRESH_TOKEN_INVALID',
       message: 'Invalid or expired refresh token',
     });
-    expect(store.get(hashOf(numericSubject))).toMatchObject({ revoked: false });
+    expect(store.get(hashRefreshToken(numericSubject))).toMatchObject({ revoked: false });
     expect(store.size).toBe(1);
   });
 
@@ -244,7 +243,7 @@ describe('POST /auth/refresh', () => {
     // The lookup still sees the token as active, but another request marks it as
     // rotated before this one does.
     refreshToken.findUnique.mockResolvedValueOnce({
-      tokenHash: hashOf(token),
+      tokenHash: hashRefreshToken(token),
       userId: 1,
       expiresAt: new Date(Date.now() + 60_000),
       familyId: 'family-a',
@@ -297,7 +296,7 @@ describe('POST /auth/logout', () => {
 
     expect(res.status).toBe(204);
     expect(res.headers['set-cookie']?.[0]).toMatch(CLEARED_COOKIE);
-    expect(store.has(hashOf(token))).toBe(false);
+    expect(store.has(hashRefreshToken(token))).toBe(false);
   });
 
   it.each([
@@ -312,7 +311,7 @@ describe('POST /auth/logout', () => {
     const res = await logout(token).set('Authorization', `Bearer ${accessToken}`);
 
     expect(res.status).toBe(204);
-    expect(store.has(hashOf(token))).toBe(false);
+    expect(store.has(hashRefreshToken(token))).toBe(false);
   });
 
   it('sends the cleared cookie only once', async () => {
@@ -358,7 +357,7 @@ describe('POST /auth/logout', () => {
 
     await logout(laptop);
 
-    expect(store.has(hashOf(phone))).toBe(true);
+    expect(store.has(hashRefreshToken(phone))).toBe(true);
     expect((await refresh(phone)).status).toBe(200);
   });
 });

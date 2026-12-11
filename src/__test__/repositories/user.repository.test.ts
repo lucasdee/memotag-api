@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { Prisma } from '../../generated/prisma/client';
+import { prismaError } from '../helpers/errors';
 import {
   publicUserSelect,
   userRepository,
@@ -52,12 +52,7 @@ describe('UserRepository.deleteUserWithContent retries', () => {
 
   it('runs the transaction again, with new queries, after a deadlock', async () => {
     prisma.$transaction
-      .mockRejectedValueOnce(
-        new Prisma.PrismaClientKnownRequestError('Transaction failed due to a deadlock', {
-          code: 'P2034',
-          clientVersion: 'test',
-        }),
-      )
+      .mockRejectedValueOnce(prismaError('P2034', 'Transaction failed due to a deadlock'))
       .mockResolvedValue([{ count: 0 }, { count: 1 }, { count: 0 }, { count: 1 }]);
 
     expect(await userRepository.deleteUserWithContent(7)).toBe(true);

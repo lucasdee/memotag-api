@@ -1,9 +1,9 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import request from 'supertest';
 import { randomUUID } from 'crypto';
-import jwt from 'jsonwebtoken';
 import app from '../../app';
-import { Prisma } from '../../generated/prisma/client';
+import { prismaError } from '../helpers/errors';
+import { accessTokenFor } from '../helpers/tokens';
 
 const { prisma } = vi.hoisted(() => ({
   prisma: {
@@ -18,14 +18,11 @@ const { prisma } = vi.hoisted(() => ({
 vi.mock('../../config/db', () => ({ prisma }));
 
 /** A Prisma error whose message contains internals that must never reach clients. */
-const prismaError = (code: string, constraint: string) =>
-  new Prisma.PrismaClientKnownRequestError(
+const revealingError = (code: string, constraint: string) =>
+  prismaError(
+    code,
     `Invalid \`prisma.model.create()\` invocation: constraint \`${constraint}\` failed`,
-    { code, clientVersion: '7.4.2' },
   );
-
-const accessTokenFor = (userId: number) =>
-  jwt.sign({ sub: String(userId) }, process.env.JWT_SECRET!, { expiresIn: '5m' });
 
 const expectNoInternals = (body: unknown) => {
   const text = JSON.stringify(body);
@@ -41,7 +38,7 @@ beforeEach(() => {
 describe('Prisma errors are not leaked to clients', () => {
   it('returns 409 for a duplicate email on register', async () => {
     prisma.user.findUnique.mockResolvedValue(null);
-    prisma.user.create.mockRejectedValue(prismaError('P2002', 'users_email_key'));
+    prisma.user.create.mockRejectedValue(revealingError('P2002', 'users_email_key'));
 
     const res = await request(app).post('/auth/register').send({
       username: 'newuser',
@@ -70,7 +67,7 @@ describe('Prisma errors are not leaked to clients', () => {
     });
 
     it('returns 409 when the memo is already assigned to the user', async () => {
-      prisma.memoOnUser.create.mockRejectedValue(prismaError('P2002', 'PRIMARY'));
+      prisma.memoOnUser.create.mockRejectedValue(revealingError('P2002', 'PRIMARY'));
 
       const res = await assign();
 
@@ -84,7 +81,7 @@ describe('Prisma errors are not leaked to clients', () => {
 
     it('returns 400 when the target user is deleted before the assignment is stored', async () => {
       prisma.memoOnUser.create.mockRejectedValue(
-        prismaError('P2003', 'memos_on_users_userId_fkey'),
+        revealingError('P2003', 'memos_on_users_userId_fkey'),
       );
 
       const res = await assign();

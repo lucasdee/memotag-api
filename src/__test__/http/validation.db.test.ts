@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import request from 'supertest';
 import app from '../../app';
+import { emailOfLength, tagList } from '../helpers/inputs';
 import { bearer } from '../helpers/tokens';
 import { seedUser } from '../helpers/test-db';
 
@@ -8,13 +9,6 @@ import { seedUser } from '../helpers/test-db';
 // enough for them. validation.test.ts checks that values over the limits are rejected.
 
 const validRegister = { username: 'alice', password: 'secret123', email: 'alice@example.com' };
-
-/** `count` distinct valid tag names. */
-const tagList = (count: number) => Array.from({ length: count }, (_, i) => `tag${i}`);
-
-/** A syntactically valid email address of exactly `length` characters. */
-const emailOfLength = (length: number) =>
-  `${'a'.repeat(64)}@${'b'.repeat(length - 64 - 1 - '.com'.length)}.com`;
 
 const post = (path: string, body: object) => request(app).post(path).send(body);
 
