@@ -18,7 +18,7 @@ The REST API behind Memotag: memos written in markdown, tagged, and shared betwe
 ## Prerequisites
 
 - Node.js >= 26
-- A MySQL or MariaDB instance with a database accessible from your environment, plus a shadow database for development (see [Database Migrations](#database-migrations))
+- A MySQL or MariaDB instance with a database accessible from your environment. For `prisma migrate dev`, also a shadow database, or a database user allowed to create a temporary one (see [Database Migrations](#database-migrations))
 - npm (or a compatible package manager)
 - Docker, for the database tests (see [Testing](#testing)). The other tests run without it.
 
@@ -61,7 +61,7 @@ Use three different long random values for the JWT secrets, for example from `op
 | `ACCESS_LOG_DIR`          | `logs`                     | Folder for `access.log`. A relative path is resolved against the working directory.                            |
 | `TRUST_PROXY`             | unset: no proxy is trusted | Behind a reverse proxy: the number of proxy hops (e.g. `1`), or trusted addresses or subnets, comma-separated. |
 | `RATE_LIMIT_ENABLED`      | `true`                     | Turn the rate limits on or off.                                                                                |
-| `RATE_LIMIT_LOGIN_MAX`    | `10`                       | Login requests per client IP per 15 minutes.                                                                   |
+| `RATE_LIMIT_LOGIN_MAX`    | `10`                       | Login requests, and separately account deletions, per client IP per 15 minutes.                                |
 | `RATE_LIMIT_REGISTER_MAX` | `5`                        | Register requests per client IP per hour.                                                                      |
 | `RATE_LIMIT_REFRESH_MAX`  | `60`                       | Refresh requests per client IP per 15 minutes.                                                                 |
 | `SHADOW_DATABASE_NAME`    | unset: a temporary one     | Shadow database for `prisma migrate dev` (see [Database Migrations](#database-migrations)).                    |
@@ -177,6 +177,7 @@ To redeploy or roll back, run the workflow by hand (Actions → Deploy → Run w
   - If one that has already been used turns up again, it's treated as stolen. Every token from that login is revoked, so that device, and whoever copied the token, must log in again. The user's other devices stay logged in.
   - Two refreshes with the same token at the same moment don't count as reuse: one succeeds and the other gets 401.
 - `POST /auth/logout` needs only the cookie, so it also works once the access token has expired. It ends that login's session and always clears the cookie.
+- `POST /auth/revoke-expired-tokens` deletes every expired refresh token, of all users, and returns 204. Expired tokens no longer work, but nothing else deletes them, so they pile up in the database. It needs the access token of a global `ADMIN` (see [System Settings](#system-settings)); anyone else gets 403 `TOKENS_ADMIN_ONLY`.
 
 Since the cookie is `SameSite=Strict`, the frontend must be on the same site as the API: the ports may differ, as with `localhost:5173` and `localhost:3000`. It must also send its requests with credentials, e.g. `credentials: 'include'` in `fetch`.
 
@@ -378,13 +379,12 @@ npm run format
 npm run format:fix
 ```
 
-## Notes & Next Steps
+## Continuous Integration
 
-- `src/config/env.ts` reads and checks every environment variable.
-- Add or update API controllers in `src/controllers` and DTOs in `src/dtos`.
-- CI (`.github/workflows/ci.yml`) runs on pushes to `main` and on pull requests, in two jobs:
-  - `check` fails on high or critical `npm audit` advisories, builds the project, checks that the committed `swagger.json`, `routes.ts` and `generated/api.ts` match what the build generates, and runs lint, the Prettier check, a type check including tests, and all tests with coverage. The database tests start the MariaDB of `compose.test.yml` themselves, as they do locally.
-  - `migrations` applies the migrations to an empty MariaDB. It fails if one of them does not apply, or if the result differs from `schema.prisma`, for example after a schema change without a migration.
+CI (`.github/workflows/ci.yml`) runs on pushes to `main` and on pull requests, in two jobs:
+
+- `check` fails on high or critical `npm audit` advisories, builds the project, checks that the committed `swagger.json`, `routes.ts` and `generated/api.ts` match what the build generates, and runs lint, the Prettier check, a type check including tests, and all tests with coverage. The database tests start the MariaDB of `compose.test.yml` themselves, as they do locally.
+- `migrations` applies the migrations to an empty MariaDB. It fails if one of them does not apply, or if the result differs from `schema.prisma`, for example after a schema change without a migration.
 
 ## License
 

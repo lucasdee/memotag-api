@@ -30,9 +30,13 @@ Before calling a change done, run what CI runs: build, `git status` (the generat
 ```
 src/
   server.ts          listens, wires SIGTERM/SIGINT to shutdown.ts
+  shutdown.ts        stops accepting connections, lets requests finish, closes the database pool, exits
   app.ts             the Express app (helmet, /health, CORS, cookies, logs, tsoa routes, /docs, JSON 404, errorHandler). Tests import this, never server.ts
+  health.ts          /health (liveness) and /health/ready (reaches the database); not in the API spec
   config/env.ts      reads and validates every env var once, on import. Everything else uses `env`, never process.env
   config/db.ts       the one PrismaClient (MariaDB adapter, `omit: { user: { password: true } }`)
+  config/jwt.ts      JWT_ALGORITHM, the one algorithm tokens are signed and verified with
+  config/databaseUrl.ts   the connection URL prisma.config.ts gives the Prisma CLI
   controllers/       tsoa controllers: decorators, request/response wiring only
   dtos/              request/response classes; validation lives in their JSDoc tags
   services/          business rules, permission checks, normalization, mapping rows to DTOs
@@ -45,6 +49,8 @@ src/
 generated/api.ts     TS types + fetch client generated from swagger.json, committed for the PWA
 docs/                guides for developers (error-codes.md)
 prisma/              schema.prisma and committed migrations
+scripts/             clone-db.mjs: copies one database into another, for local use (see the README)
+compose.test.yml     the throwaway MariaDB of the db tests
 app.js               Phusion Passenger entry (shared hosting): require('./dist/server.js')
 ```
 
@@ -113,7 +119,7 @@ Requests flow **controller → service → repository → Prisma**. Keep each la
 
 1. `env.ts`, using the `required*`/`optional*` helpers (an empty value counts as unset),
 2. `.env.example` and the README's table,
-3. if it is required: `testEnv` in `vitest.config.mts`, the `env:` blocks of **both** jobs in `.github/workflows/ci.yml`, the placeholders in the `build` job of `deploy.yml` and the `deploy` job of `deploy-environment.yml`,
+3. if it is required: `testEnv` in `vitest.config.mts`, the `env:` blocks of **both** jobs in `.github/workflows/ci.yml`, the placeholders in the `build` job of `deploy.yml` and the `deploy` job of `deploy-environment.yml`, and the `env:` of the `e2e` job in memotag-pwa's `ci.yml`, which runs this API,
 4. if the server needs it: the `.env` step of `deploy-environment.yml`, and the `test` and `production` GitHub Environments.
 
 ## Tests
