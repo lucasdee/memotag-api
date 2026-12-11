@@ -3,7 +3,7 @@ import { memoService, normalizeTags } from '../../services/memo.service';
 import { memoRepository } from '../../repositories/memo.repository';
 import { userRepository } from '../../repositories/user.repository';
 import { ConflictError, ForbiddenError, NotFoundError } from '../../errors';
-import { Prisma } from '../../generated/prisma/client';
+import { prismaError } from '../helpers/errors';
 
 vi.mock('../../repositories/memo.repository', () => ({
   memoRepository: {
@@ -579,10 +579,7 @@ describe('MemoService.assignMemoToUser', () => {
     memos.findMemoAccess.mockResolvedValue(accessWithCallerRole('ADMIN'));
     users.findIdByUuid.mockResolvedValue(2);
     memos.assignMemoToUser.mockRejectedValue(
-      new Prisma.PrismaClientKnownRequestError('Unique constraint failed on PRIMARY', {
-        code: 'P2002',
-        clientVersion: 'test',
-      }),
+      prismaError('P2002', 'Unique constraint failed on PRIMARY'),
     );
 
     await expect(memoService.assignMemoToUser('memo-uuid', 'bob-uuid', 1)).rejects.toThrow(
@@ -591,10 +588,7 @@ describe('MemoService.assignMemoToUser', () => {
   });
 
   it('passes other database errors through unchanged', async () => {
-    const fkError = new Prisma.PrismaClientKnownRequestError('Foreign key constraint violated', {
-      code: 'P2003',
-      clientVersion: 'test',
-    });
+    const fkError = prismaError('P2003', 'Foreign key constraint violated');
     memos.findMemoAccess.mockResolvedValue(accessWithCallerRole('ADMIN'));
     users.findIdByUuid.mockResolvedValue(2);
     memos.assignMemoToUser.mockRejectedValue(fkError);

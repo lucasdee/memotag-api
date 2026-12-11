@@ -1,6 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import request from 'supertest';
 import app from '../../app';
+import { emailOfLength, tagList } from '../helpers/inputs';
 import { bearer } from '../helpers/tokens';
 
 // Invalid requests fail before reaching the database: a query would fail on this empty
@@ -14,13 +15,6 @@ const validAssign = {
   memoUuid: '123e4567-e89b-12d3-a456-426614174000',
   userUuid: '9b2d7c1e-4f3a-4b6c-9d8e-7f6a5b4c3d2e',
 };
-
-/** `count` distinct valid tag names. */
-const tagList = (count: number) => Array.from({ length: count }, (_, i) => `tag${i}`);
-
-/** A syntactically valid email address of exactly `length` characters. */
-const emailOfLength = (length: number) =>
-  `${'a'.repeat(64)}@${'b'.repeat(length - 64 - 1 - '.com'.length)}.com`;
 
 type Case = [label: string, body: object, field: string];
 

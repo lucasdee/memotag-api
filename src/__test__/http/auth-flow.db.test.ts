@@ -2,9 +2,7 @@ import { describe, it, expect } from 'vitest';
 import request from 'supertest';
 import app from '../../app';
 import { prisma } from '../helpers/test-db';
-
-const refreshCookieOf = (res: request.Response) =>
-  (res.headers['set-cookie'] as unknown as string[])[0].split(';')[0];
+import { refreshCookieOf } from '../helpers/tokens';
 
 /** The stored refresh tokens, oldest first. */
 const refreshTokens = () => prisma.refreshToken.findMany({ orderBy: { id: 'asc' } });

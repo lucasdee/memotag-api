@@ -1,21 +1,13 @@
 import { describe, it, expect } from 'vitest';
-import { ValidateError } from '@tsoa/runtime';
 import { normalizeNewUsername, normalizeUsername } from '../../utils/username';
+import { validationFieldsOf } from '../helpers/errors';
 
 /** 'e' followed by a combining acute accent: one 'é' (U+00E9) in NFC. */
 const E_ACUTE_NFD = 'é';
 /** DEVANAGARI LETTER QA: excluded from composition, so NFC splits it into two code points. */
 const QA = 'क़';
 
-const errorFor = (username: string) => {
-  try {
-    normalizeNewUsername(username);
-  } catch (err) {
-    expect(err).toBeInstanceOf(ValidateError);
-    return (err as ValidateError).fields;
-  }
-  throw new Error(`${JSON.stringify(username)} was accepted`);
-};
+const errorFor = (username: string) => validationFieldsOf(() => normalizeNewUsername(username));
 
 describe('normalizeUsername', () => {
   it('returns the name in Unicode NFC', () => {

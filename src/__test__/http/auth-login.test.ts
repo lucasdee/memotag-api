@@ -3,6 +3,7 @@ import request from 'supertest';
 import jwt, { type JwtPayload } from 'jsonwebtoken';
 import bcrypt from 'bcryptjs';
 import app from '../../app';
+import { refreshCookieOf } from '../helpers/tokens';
 
 type RefreshTokenRow = { tokenHash: string; userId: number; expiresAt: Date };
 
@@ -43,9 +44,6 @@ vi.mock('../../config/db', () => ({ prisma }));
 
 const login = () =>
   request(app).post('/auth/login').send({ username: 'alice', password: 'secret123' });
-
-const refreshCookieOf = (res: request.Response) =>
-  (res.headers['set-cookie'] as unknown as string[])[0].split(';')[0];
 
 beforeEach(async () => {
   tokens.clear();

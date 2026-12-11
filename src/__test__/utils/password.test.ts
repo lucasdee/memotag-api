@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { ValidateError } from '@tsoa/runtime';
 import { assertPasswordFitsBcrypt, MAX_PASSWORD_BYTES } from '../../utils/password';
+import { validationFieldsOf } from '../helpers/errors';
 
 describe('assertPasswordFitsBcrypt', () => {
   it.each([
@@ -21,15 +22,7 @@ describe('assertPasswordFitsBcrypt', () => {
   });
 
   it('reports the error on body.password without echoing the password', () => {
-    let error: unknown;
-    try {
-      assertPasswordFitsBcrypt('ł'.repeat(37));
-    } catch (err) {
-      error = err;
-    }
-
-    expect(error).toBeInstanceOf(ValidateError);
-    const fields = (error as ValidateError).fields;
+    const fields = validationFieldsOf(() => assertPasswordFitsBcrypt('ł'.repeat(37)));
     expect(Object.keys(fields)).toEqual(['body.password']);
     expect(fields['body.password'].value).toBeUndefined();
     expect(fields['body.password'].message).toContain(`${MAX_PASSWORD_BYTES} bytes`);

@@ -1,5 +1,6 @@
 import crypto from 'crypto';
 import jwt from 'jsonwebtoken';
+import type request from 'supertest';
 
 /** A valid access token, as the API would issue it. */
 export const accessTokenFor = (userId: number, options: jwt.SignOptions = { expiresIn: '5m' }) =>
@@ -24,3 +25,7 @@ export const hashRefreshToken = (token: string) =>
   crypto.createHmac('sha512', process.env.JWT_REFRESH_HASH_SECRET!).update(token).digest('hex');
 
 export const bearer = (userId: number) => `Bearer ${accessTokenFor(userId)}`;
+
+/** The refresh token cookie a response sets, as `refreshToken=<token>` to send back. */
+export const refreshCookieOf = (res: request.Response) =>
+  (res.headers['set-cookie'] as unknown as string[])[0].split(';')[0];

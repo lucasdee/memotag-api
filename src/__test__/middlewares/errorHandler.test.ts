@@ -4,6 +4,7 @@ import type { NextFunction, Request, Response } from 'express';
 import { errorHandler } from '../../middlewares/errorHandler';
 import { AuthError, ConflictError, ForbiddenError, NotFoundError } from '../../errors';
 import { Prisma } from '../../generated/prisma/client';
+import { prismaError } from '../helpers/errors';
 
 const run = (err: unknown) => {
   const res = {
@@ -14,10 +15,11 @@ const run = (err: unknown) => {
   return { status: res.status.mock.calls[0][0], body: res.json.mock.calls[0][0] };
 };
 
-const prismaError = (code: string) =>
-  new Prisma.PrismaClientKnownRequestError(
+/** A Prisma error whose message contains internals that must never reach clients. */
+const revealingError = (code: string) =>
+  prismaError(
+    code,
     `Invalid prisma.user.create() invocation: constraint \`users_email_key\` failed (${code})`,
-    { code, clientVersion: '7.4.2' },
   );
 
 const INTERNAL = {
@@ -74,11 +76,11 @@ describe('errorHandler', () => {
       ['P2003', 400, 'REFERENCE_MISSING', 'A referenced resource does not exist'],
       ['P2025', 404, 'RESOURCE_NOT_FOUND', 'Resource not found'],
     ])('maps %s to %i %s with a generic message', (prismaCode, status, code, message) => {
-      expect(run(prismaError(prismaCode))).toEqual({ status, body: { code, message } });
+      expect(run(revealingError(prismaCode))).toEqual({ status, body: { code, message } });
     });
 
     it('maps unknown Prisma codes to 500 without leaking the message', () => {
-      expect(run(prismaError('P2034'))).toEqual(INTERNAL);
+      expect(run(revealingError('P2034'))).toEqual(INTERNAL);
       expect(console.error).toHaveBeenCalled();
     });
 

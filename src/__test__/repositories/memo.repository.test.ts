@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { Prisma } from '../../generated/prisma/client';
+import { prismaError } from '../helpers/errors';
 import {
   memoRepository,
   publicMemoAssignmentSelect,
@@ -57,11 +57,7 @@ describe('public memo selects', () => {
 });
 
 describe('MemoRepository.createMemo with new tags', () => {
-  const deadlock = () =>
-    new Prisma.PrismaClientKnownRequestError('Transaction failed due to a deadlock', {
-      code: 'P2034',
-      clientVersion: 'test',
-    });
+  const deadlock = () => prismaError('P2034', 'Transaction failed due to a deadlock');
 
   beforeEach(() => {
     prisma.memo.create.mockResolvedValue('the memo');
