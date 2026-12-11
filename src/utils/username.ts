@@ -1,4 +1,4 @@
-import { ValidateError } from '@tsoa/runtime';
+import { bodyValidationError } from './bodyValidationError';
 
 /** The same limits as RegisterRequest.username; the column is VARCHAR(64). */
 const MIN_USERNAME_LENGTH = 3;
@@ -25,8 +25,6 @@ export const normalizeNewUsername = (username: string): string => {
       : normalized.length > MAX_USERNAME_LENGTH
         ? `Please provide a username that is at most ${MAX_USERNAME_LENGTH} characters long`
         : undefined;
-  if (message) {
-    throw new ValidateError({ 'body.username': { message } }, 'Validation failed');
-  }
+  if (message) throw bodyValidationError('username', message);
   return normalized;
 };

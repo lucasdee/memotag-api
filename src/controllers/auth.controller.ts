@@ -19,10 +19,31 @@ import { AuthenticatedRequest } from './types';
 import { AuthError } from '../errors';
 import { loginRateLimit, refreshRateLimit, registerRateLimit } from '../middlewares/rateLimit';
 import type { ErrorResponse } from '../dtos/error.dto';
+import type { AuthTokens } from '../services/types';
+
+/** The refresh token the browser sent in its cookie, or a 401 without one. */
+const refreshTokenOf = (req: ExpressRequest): string => {
+  const refreshToken = req.cookies?.refreshToken as string | undefined;
+  if (!refreshToken) throw new AuthError('REFRESH_TOKEN_MISSING', 'No refresh token in cookie');
+  return refreshToken;
+};
 
 @Route('auth')
 @Tags('Auth')
 export class AuthController extends Controller {
+  /** Puts the refresh token in its cookie and returns the rest; the body never carries it. */
+  private respondWith(tokens: AuthTokens): AuthResponse {
+    this.setHeader(
+      'Set-Cookie',
+      buildRefreshCookie(tokens.refreshToken, tokens.refreshTokenExpiresOn),
+    );
+    return {
+      accessToken: tokens.accessToken,
+      accessTokenExpiresOn: tokens.accessTokenExpiresOn,
+      refreshTokenExpiresOn: tokens.refreshTokenExpiresOn,
+    };
+  }
+
   @Post('register')
   @SuccessResponse(201, 'Created')
   @Middlewares(registerRateLimit)
@@ -30,42 +51,21 @@ export class AuthController extends Controller {
   @Response<ErrorResponse>(409, 'Username is already taken')
   @Response<ErrorResponse>(429, 'Too many requests, please try again later')
   public async register(@Body() body: RegisterRequest): Promise<User> {
-    const user = await userService.register(body);
-    return user;
+    return userService.register(body);
   }
 
   @Post('login')
   @Middlewares(loginRateLimit)
   @Response<ErrorResponse>(429, 'Too many requests, please try again later')
   public async login(@Body() body: LoginRequest): Promise<AuthResponse> {
-    const tokens = await userService.login(body);
-    this.setHeader(
-      'Set-Cookie',
-      buildRefreshCookie(tokens.refreshToken, tokens.refreshTokenExpiresOn),
-    );
-    return {
-      accessToken: tokens.accessToken,
-      accessTokenExpiresOn: tokens.accessTokenExpiresOn,
-      refreshTokenExpiresOn: tokens.refreshTokenExpiresOn,
-    };
+    return this.respondWith(await userService.login(body));
   }
 
   @Post('refresh')
   @Middlewares(refreshRateLimit)
   @Response<ErrorResponse>(429, 'Too many requests, please try again later')
   public async refresh(@Request() req: ExpressRequest): Promise<AuthResponse> {
-    const refreshToken = req.cookies?.refreshToken as string | undefined;
-    if (!refreshToken) throw new AuthError('REFRESH_TOKEN_MISSING', 'No refresh token in cookie');
-    const tokens = await userService.refreshAccessToken(refreshToken);
-    this.setHeader(
-      'Set-Cookie',
-      buildRefreshCookie(tokens.refreshToken, tokens.refreshTokenExpiresOn),
-    );
-    return {
-      accessToken: tokens.accessToken,
-      accessTokenExpiresOn: tokens.accessTokenExpiresOn,
-      refreshTokenExpiresOn: tokens.refreshTokenExpiresOn,
-    };
+    return this.respondWith(await userService.refreshAccessToken(refreshTokenOf(req)));
   }
 
   /**
@@ -79,10 +79,7 @@ export class AuthController extends Controller {
     // Set on the response directly, not via this.setHeader, so that the cookie is
     // also cleared when logout fails: a rejected cookie is of no use to the client.
     req.res?.setHeader('Set-Cookie', clearRefreshCookie());
-
-    const refreshToken = req.cookies?.refreshToken as string | undefined;
-    if (!refreshToken) throw new AuthError('REFRESH_TOKEN_MISSING', 'No refresh token in cookie');
-    await userService.logout(refreshToken);
+    await userService.logout(refreshTokenOf(req));
   }
 
   @Post('revoke-expired-tokens')

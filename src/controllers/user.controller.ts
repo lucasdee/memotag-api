@@ -14,7 +14,6 @@ import {
 import { AuthenticatedRequest } from './types';
 import { userService } from '../services/user.service';
 import { DeleteAccountRequest, User, UserSummary } from '../dtos/user.dto';
-import { NotFoundError } from '../errors';
 import { deleteAccountRateLimit } from '../middlewares/rateLimit';
 import { clearRefreshCookie } from '../utils/cookie';
 import type { ErrorResponse } from '../dtos/error.dto';
@@ -51,10 +50,7 @@ export class UserController extends Controller {
   @Security('jwt')
   @Response<ErrorResponse>(404, 'User not found')
   public async getProfile(@Request() req: AuthenticatedRequest): Promise<User> {
-    const user = await userService.getUser(req.user!.userId);
-    if (!user) throw new NotFoundError('USER_NOT_FOUND', 'User not found');
-
-    return user;
+    return userService.getProfile(req.user!.userId);
   }
 
   /**

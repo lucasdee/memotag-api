@@ -1,4 +1,4 @@
-import { ValidateError } from '@tsoa/runtime';
+import { bodyValidationError } from './bodyValidationError';
 
 /** The same limit as RegisterRequest.email; the column is VARCHAR(128). */
 export const MAX_EMAIL_LENGTH = 128;
@@ -18,13 +18,9 @@ export const normalizeEmail = (email: string) => email.normalize('NFC').toLowerC
 export const normalizeNewEmail = (email: string): string => {
   const normalized = normalizeEmail(email);
   if (normalized.length > MAX_EMAIL_LENGTH) {
-    throw new ValidateError(
-      {
-        'body.email': {
-          message: `Please provide an email address that is at most ${MAX_EMAIL_LENGTH} characters long`,
-        },
-      },
-      'Validation failed',
+    throw bodyValidationError(
+      'email',
+      `Please provide an email address that is at most ${MAX_EMAIL_LENGTH} characters long`,
     );
   }
   return normalized;

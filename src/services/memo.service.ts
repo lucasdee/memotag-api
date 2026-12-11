@@ -9,9 +9,9 @@ import {
 import { userRepository } from '../repositories/user.repository';
 import { Memo, MemoAssignment, MemoOnUser } from '../dtos/memo.dto';
 import { TagCount } from '../dtos/tag.dto';
-import { Prisma } from '../generated/prisma/client';
 import { Role } from '../generated/prisma/enums';
 import { ConflictError, ForbiddenError, NotFoundError } from '../errors';
+import { isPrismaError } from '../utils/prismaError';
 
 const toMemo = (memo: PublicMemo): Memo => ({
   uuid: memo.uuid,
@@ -291,7 +291,7 @@ class MemoService {
     } catch (err) {
       // The (memoId, userId) primary key rejects a second assignment. Relying on it
       // instead of checking first also covers two identical requests at once.
-      if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') {
+      if (isPrismaError(err, 'P2002')) {
         throw new ConflictError('ALREADY_ASSIGNED', 'The user is already assigned to the memo');
       }
       throw err;

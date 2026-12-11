@@ -1,9 +1,7 @@
 import { env } from '../config/env';
-import { JWT_ALGORITHM } from '../config/jwt';
-import jwt from 'jsonwebtoken';
+import { verifiedUserId } from '../config/jwt';
 import type { Request } from 'express';
 import { AuthError } from '../errors';
-import { userIdFromSubject } from '../utils/jwtSubject';
 
 /** The authenticated caller. tsoa puts it on `req.user`. */
 export interface AuthUser {
@@ -23,17 +21,7 @@ export const expressAuthentication = async (
     throw new AuthError('TOKEN_MISSING', 'No token provided');
   }
 
-  const token = authHeader.substring(7);
-  const secret = env.jwt.secret;
-
-  let payload: string | jwt.JwtPayload;
-  try {
-    payload = jwt.verify(token, secret, { algorithms: [JWT_ALGORITHM] });
-  } catch {
-    throw new AuthError('TOKEN_INVALID', 'Invalid token');
-  }
-
-  const userId = typeof payload === 'string' ? null : userIdFromSubject(payload.sub);
+  const userId = verifiedUserId(authHeader.substring(7), env.jwt.secret);
   if (userId === null) throw new AuthError('TOKEN_INVALID', 'Invalid token');
 
   return { userId };

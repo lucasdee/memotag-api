@@ -437,13 +437,21 @@ describe('UserService.deleteAccount', () => {
   });
 });
 
-describe('UserService.getUser', () => {
+describe('UserService.getProfile', () => {
   it('returns the public user from the repository', async () => {
     const user = { uuid: 'u-1', username: 'alice' };
     users.findById.mockResolvedValue(user as never);
 
-    expect(await userService.getUser(1)).toBe(user);
+    expect(await userService.getProfile(1)).toBe(user);
     expect(users.findById).toHaveBeenCalledWith(1);
+  });
+
+  it('answers NotFoundError for a user that is gone', async () => {
+    users.findById.mockResolvedValue(null);
+
+    await expect(userService.getProfile(1)).rejects.toThrow(
+      new NotFoundError('USER_NOT_FOUND', 'User not found'),
+    );
   });
 });
 

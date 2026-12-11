@@ -1,5 +1,5 @@
 import { prisma } from '../config/db';
-import { Prisma } from '../generated/prisma/client';
+import { isPrismaError } from '../utils/prismaError';
 import { SystemSettingsGetPayload, SystemSettingsSelect } from '../generated/prisma/models';
 
 /**
@@ -44,7 +44,7 @@ class SettingsRepository {
       // On MySQL, Prisma's upsert reads and then creates or updates, so two first changes at
       // once can both try to create the row. The primary key rejects one of them; by then the
       // row exists, so trying again updates it.
-      if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') {
+      if (isPrismaError(err, 'P2002')) {
         return await upsert();
       }
       throw err;
