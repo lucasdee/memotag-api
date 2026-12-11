@@ -372,19 +372,21 @@ npm run test:db:down
 
 ## Lint & Format Code
 
+Check, or fix what can be fixed:
+
 ```bash
 npm run lint
+npm run format:check
+npm run typecheck:test   # the tests, which the build leaves out
 npm run lint:fix
 npm run format
-npm run format:fix
 ```
 
 ## Continuous Integration
 
-CI (`.github/workflows/ci.yml`) runs on pushes to `main` and on pull requests, in two jobs:
+CI (`.github/workflows/ci.yml`) runs on pushes to `main` and on pull requests. It fails on high or critical `npm audit` advisories, builds the project with the settings of `.env.example`, checks that the committed `swagger.json`, `routes.ts` and `generated/api.ts` match what the build generates, and runs lint, the Prettier check, the type check of the tests, and all tests with coverage.
 
-- `check` fails on high or critical `npm audit` advisories, builds the project, checks that the committed `swagger.json`, `routes.ts` and `generated/api.ts` match what the build generates, and runs lint, the Prettier check, a type check including tests, and all tests with coverage. The database tests start the MariaDB of `compose.test.yml` themselves, as they do locally.
-- `migrations` applies the migrations to an empty MariaDB. It fails if one of them does not apply, or if the result differs from `schema.prisma`, for example after a schema change without a migration.
+The database tests start the MariaDB of `compose.test.yml` themselves, as they do locally, and apply the migrations to it. So they fail if a migration doesn't apply, and `migrations.db.test.ts` fails if the result differs from `schema.prisma`, for example after a schema change without a migration.
 
 ## License
 

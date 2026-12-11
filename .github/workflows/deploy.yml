@@ -39,23 +39,6 @@ jobs:
     outputs:
       sha: ${{ steps.commit.outputs.sha }}
 
-    # src/config/env.ts refuses to load without these, and prisma.config.ts loads it during
-    # `prisma generate`. Placeholders only, as in CI: the build embeds no settings, which is
-    # why one build serves both environments.
-    env:
-      PORT: '3000'
-      CORS_ORIGIN: http://localhost:3000
-      JWT_SECRET: build-secret
-      JWT_REFRESH_SECRET: build-refresh-secret
-      JWT_REFRESH_HASH_SECRET: build-refresh-hash-secret
-      JWT_ACCESS_TOKEN_EXPIRES_IN_MINUTES: '5'
-      JWT_REFRESH_TOKEN_EXPIRES_IN_DAYS: '7'
-      DATABASE_USER: build
-      DATABASE_PASSWORD: build
-      DATABASE_NAME: build
-      DATABASE_HOST: localhost
-      DATABASE_PORT: '3306'
-
     steps:
       # The commit CI tested, not the tip of main, which may have moved on since. The whole
       # history, so a requested commit can be found and checked against main.
@@ -87,6 +70,12 @@ jobs:
         with:
           node-version: 26
           cache: npm
+
+      # src/config/env.ts refuses to load without its settings, and prisma.config.ts loads it
+      # during `prisma generate`. The example's placeholders do, as in CI: the build embeds no
+      # settings, which is why one build serves both environments. The release leaves .env out.
+      - name: Use the example settings
+        run: cp .env.example .env
 
       # Without NODE_ENV=production, which would make npm skip the devDependencies the build
       # needs (tsc, tsoa, swagger-typescript-api).

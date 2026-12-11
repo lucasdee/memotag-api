@@ -16,12 +16,12 @@ npm run build          # prisma generate, tsoa spec + routes, generated/api.ts, 
 npm run test:unit      # unit project, no Docker
 npm run test:db        # *.db.test.ts against MariaDB in Docker (compose.test.yml, 127.0.0.1:3308)
 npm run test:coverage  # everything once, as CI runs it
-npm run lint && npm run format          # ESLint, Prettier check (format:fix writes)
-npx tsc --noEmit -p src/__test__/tsconfig.json   # type-check the tests (the build leaves them out)
+npm run lint && npm run format:check    # ESLint, Prettier check (lint:fix and format write the fixes)
+npm run typecheck:test # type-check the tests (the build leaves them out)
 npx vitest run src/__test__/http/memos.db.test.ts # one file
 ```
 
-Before calling a change done, run what CI runs: build, `git status` (the generated files must be committed, see below), lint, format, the test type check, and all tests.
+Before calling a change done, run what CI runs: build, `git status` (the generated files must be committed, see below), lint, the format check, the test type check, and all tests.
 
 **Windows:** run Vitest from PowerShell. From Git Bash the root resolves as `c:/…` instead of `C:/…`, and every file fails with "No test suite found". That is a path-casing problem, not a regression.
 
@@ -108,7 +108,7 @@ Requests flow **controller → service → repository → Prisma**. Keep each la
 ## Changing the database (Prisma)
 
 - Edit `prisma/schema.prisma`, then `npx prisma migrate dev --name <change>`, which needs a shadow database (`SHADOW_DATABASE_NAME`, or a temporary one Prisma creates). Commit the migration with the schema.
-- Never edit a migration that has been applied anywhere; Prisma checksums them. CI's `migrations` job applies them all to an empty MariaDB and fails if the result differs from `schema.prisma`.
+- Never edit a migration that has been applied anywhere; Prisma checksums them. The db tests apply them all to an empty MariaDB, and `migrations.db.test.ts` fails if the result differs from `schema.prisma`.
 - `prisma.config.ts` imports `src/config/env.ts`, so even the Prisma CLI needs every required env var.
 - Run `npm run prisma:generate` after pulling a schema change; the client in `src/generated/` isn't committed.
 - `.env` may point at a shared or hosted database. Don't run migrations or anything that writes to it without asking. The tests never use it: `vitest.config.mts` sets every variable, and dotenv doesn't override variables that are already set.
@@ -119,7 +119,7 @@ Requests flow **controller → service → repository → Prisma**. Keep each la
 
 1. `env.ts`, using the `required*`/`optional*` helpers (an empty value counts as unset),
 2. `.env.example` and the README's table,
-3. if it is required: `testEnv` in `vitest.config.mts`, the `env:` blocks of **both** jobs in `.github/workflows/ci.yml`, the placeholders in the `build` job of `deploy.yml` and the `deploy` job of `deploy-environment.yml`, and the `env:` of the `e2e` job in memotag-pwa's `ci.yml`, which runs this API,
+3. if it is required: `testEnv` in `vitest.config.mts`, and a value in `.env.example` that works as it is. CI, the build in `deploy.yml`, the migrations in `deploy-environment.yml` and memotag-pwa's E2E job copy `.env.example` to `.env` for their placeholders,
 4. if the server needs it: the `.env` step of `deploy-environment.yml`, and the `test` and `production` GitHub Environments.
 
 ## Tests
@@ -143,5 +143,5 @@ Requests flow **controller → service → repository → Prisma**. Keep each la
 - One branch per change, made from an up-to-date `main`, named `<type>/<short-topic>` (`feat/memos-edit`, `fix/users-delete-lock-scope`, `docs/…`, `test/…`, `ci/…`, `chore/…`, `refactor/…`).
 - Conventional commit subjects with an optional scope: `feat(memos): …`, `fix(users): …`, `test: …`, `chore(deps): …`. The body explains the problem and why this fix, in prose.
 - Push the branch, then print a concise PR description (a title, plus a short body: what changed and why, and how it was tested) as raw Markdown in a code block, for the owner to paste into the PR. Then stop: the owner opens and merges the PR. Start the next change only after the merge.
-- CI (`.github/workflows/ci.yml`) runs on PRs and on pushes to `main`: `npm audit --audit-level=high`, build, the generated-files diff, lint, format, the test type check, tests with coverage, and the migrations job.
+- CI (`.github/workflows/ci.yml`) runs on PRs and on pushes to `main`: `npm audit --audit-level=high`, build (with `.env.example` as `.env`), the generated-files diff, lint, the format check, the test type check, and tests with coverage, which include checking the migrations against `schema.prisma`.
 - Every merge to `main` that passes CI is deployed (`.github/workflows/deploy.yml`, see the README's Deployment section): to `test` at once, to `production` after approval. Its migrations run before the restart, so they must work with the previous release still running. A new runtime setting must also be added to the `.env` step of `deploy-environment.yml` and to both GitHub Environments.
