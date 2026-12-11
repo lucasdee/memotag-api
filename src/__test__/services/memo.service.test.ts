@@ -177,7 +177,7 @@ describe('MemoService.getMemo', () => {
     memos.findUserMemo.mockResolvedValue(null);
 
     await expect(memoService.getMemo('memo-uuid', 1)).rejects.toThrow(
-      new ForbiddenError('Memo not found or you do not have access to it'),
+      new ForbiddenError('MEMO_NO_ACCESS', 'Memo not found or you do not have access to it'),
     );
   });
 });
@@ -246,7 +246,7 @@ describe('MemoService.updateMemo', () => {
     memos.findMemoAccess.mockResolvedValue(access);
 
     await expect(memoService.updateMemo('memo-uuid', { title: 'New' }, 1)).rejects.toThrow(
-      new ForbiddenError('Memo not found or you do not have access to it'),
+      new ForbiddenError('MEMO_NO_ACCESS', 'Memo not found or you do not have access to it'),
     );
     expect(memos.updateMemo).not.toHaveBeenCalled();
   });
@@ -255,7 +255,10 @@ describe('MemoService.updateMemo', () => {
     memos.findMemoAccess.mockResolvedValue(accessWithCallerRole('USER'));
 
     await expect(memoService.updateMemo('memo-uuid', { title: 'New' }, 1)).rejects.toThrow(
-      new ForbiddenError("Only the memo's author, ADMINs and MODs can edit it"),
+      new ForbiddenError(
+        'MEMO_EDIT_FORBIDDEN',
+        "Only the memo's author, ADMINs and MODs can edit it",
+      ),
     );
     expect(memos.updateMemo).not.toHaveBeenCalled();
   });
@@ -279,7 +282,9 @@ describe('MemoService.updateMemo', () => {
 
     await expect(
       memoService.updateMemo('memo-uuid', { title: 'New', expectedVersion: 1 }, 1),
-    ).rejects.toThrow(new ConflictError('This memo was changed since you started editing it'));
+    ).rejects.toThrow(
+      new ConflictError('MEMO_CHANGED', 'This memo was changed since you started editing it'),
+    );
   });
 
   it('answers as for a missing memo when it was deleted during an edit without a version', async () => {
@@ -287,7 +292,7 @@ describe('MemoService.updateMemo', () => {
     memos.updateMemo.mockResolvedValue(null);
 
     await expect(memoService.updateMemo('memo-uuid', { title: 'New' }, 1)).rejects.toThrow(
-      new ForbiddenError('Memo not found or you do not have access to it'),
+      new ForbiddenError('MEMO_NO_ACCESS', 'Memo not found or you do not have access to it'),
     );
   });
 });
@@ -340,7 +345,7 @@ describe('MemoService.listMemoAssignments', () => {
     memos.findMemoAccess.mockResolvedValue(access);
 
     await expect(memoService.listMemoAssignments('memo-uuid', 1)).rejects.toThrow(
-      new ForbiddenError('Memo not found or you do not have access to it'),
+      new ForbiddenError('MEMO_NO_ACCESS', 'Memo not found or you do not have access to it'),
     );
     expect(memos.listMemoAssignments).not.toHaveBeenCalled();
   });
@@ -349,9 +354,13 @@ describe('MemoService.listMemoAssignments', () => {
 describe('MemoService.removeAssignment', () => {
   type Role = 'USER' | 'MOD' | 'ADMIN';
   const NOT_ALLOWED = new ForbiddenError(
+    'ASSIGNMENT_REMOVE_FORBIDDEN',
     "Only the memo's ADMINs, its MODs (for USERs) and whoever assigned the user, with a role at least as high, can remove this assignment",
   );
-  const AUTHOR_STAYS = new ForbiddenError("The memo's author can't be removed from it");
+  const AUTHOR_STAYS = new ForbiddenError(
+    'AUTHOR_NOT_REMOVABLE',
+    "The memo's author can't be removed from it",
+  );
 
   /** User 2's assignment, made by `assignedById` (the author, 99, by default). */
   const target = (role: Role, assignedById = 99) => ({ userId: 2, assignedById, role });
@@ -440,7 +449,7 @@ describe('MemoService.removeAssignment', () => {
 
   it('returns 404 when the user is not assigned', async () => {
     await expect(remove(accessWithCallerRole('ADMIN'), null)).rejects.toThrow(
-      new NotFoundError('The user is not assigned to the memo'),
+      new NotFoundError('NOT_ASSIGNED', 'The user is not assigned to the memo'),
     );
     expect(memos.removeAssignment).not.toHaveBeenCalled();
   });
@@ -451,7 +460,7 @@ describe('MemoService.removeAssignment', () => {
     memos.removeAssignment.mockResolvedValue(0);
 
     await expect(memoService.removeAssignment('memo-uuid', 'bob-uuid', 1)).rejects.toThrow(
-      new NotFoundError('The user is not assigned to the memo'),
+      new NotFoundError('NOT_ASSIGNED', 'The user is not assigned to the memo'),
     );
   });
 
@@ -460,7 +469,7 @@ describe('MemoService.removeAssignment', () => {
     ['is not shared with the caller', accessWithCallerRole(null)],
   ])('forbids removing from a memo that %s, before looking up the user', async (_l, access) => {
     await expect(remove(access, target('USER'))).rejects.toThrow(
-      new ForbiddenError('Memo not found or you do not have access to it'),
+      new ForbiddenError('MEMO_NO_ACCESS', 'Memo not found or you do not have access to it'),
     );
     expect(memos.findAssignment).not.toHaveBeenCalled();
     expect(memos.removeAssignment).not.toHaveBeenCalled();
@@ -492,7 +501,10 @@ describe('MemoService.deleteMemo', () => {
     memos.findMemoAccess.mockResolvedValue(accessWithCallerRole(role));
 
     await expect(memoService.deleteMemo('memo-uuid', 1)).rejects.toThrow(
-      new ForbiddenError("Only the memo's author and ADMINs can delete it"),
+      new ForbiddenError(
+        'MEMO_DELETE_FORBIDDEN',
+        "Only the memo's author and ADMINs can delete it",
+      ),
     );
     expect(memos.deleteMemo).not.toHaveBeenCalled();
   });
@@ -504,7 +516,7 @@ describe('MemoService.deleteMemo', () => {
     memos.findMemoAccess.mockResolvedValue(access);
 
     await expect(memoService.deleteMemo('memo-uuid', 1)).rejects.toThrow(
-      new ForbiddenError('Memo not found or you do not have access to it'),
+      new ForbiddenError('MEMO_NO_ACCESS', 'Memo not found or you do not have access to it'),
     );
     expect(memos.deleteMemo).not.toHaveBeenCalled();
   });
@@ -525,7 +537,7 @@ describe('MemoService.assignMemoToUser', () => {
     memos.findMemoAccess.mockResolvedValue(null);
 
     await expect(memoService.assignMemoToUser('memo-uuid', 'bob-uuid', 1)).rejects.toThrow(
-      new ForbiddenError('Memo not found or you do not have access to it'),
+      new ForbiddenError('MEMO_NO_ACCESS', 'Memo not found or you do not have access to it'),
     );
     expect(memos.assignMemoToUser).not.toHaveBeenCalled();
   });
@@ -534,7 +546,7 @@ describe('MemoService.assignMemoToUser', () => {
     memos.findMemoAccess.mockResolvedValue(accessWithCallerRole(null));
 
     await expect(memoService.assignMemoToUser('memo-uuid', 'bob-uuid', 1)).rejects.toThrow(
-      new ForbiddenError('Memo not found or you do not have access to it'),
+      new ForbiddenError('MEMO_NO_ACCESS', 'Memo not found or you do not have access to it'),
     );
     expect(users.findIdByUuid).not.toHaveBeenCalled();
     expect(memos.assignMemoToUser).not.toHaveBeenCalled();
@@ -544,7 +556,10 @@ describe('MemoService.assignMemoToUser', () => {
     memos.findMemoAccess.mockResolvedValue(accessWithCallerRole('USER'));
 
     await expect(memoService.assignMemoToUser('memo-uuid', 'bob-uuid', 1)).rejects.toThrow(
-      new ForbiddenError('Only users with sufficient permissions can assign memos to other users'),
+      new ForbiddenError(
+        'MEMO_ASSIGN_FORBIDDEN',
+        'Only users with sufficient permissions can assign memos to other users',
+      ),
     );
     expect(users.findIdByUuid).not.toHaveBeenCalled();
     expect(memos.assignMemoToUser).not.toHaveBeenCalled();
@@ -555,7 +570,7 @@ describe('MemoService.assignMemoToUser', () => {
     users.findIdByUuid.mockResolvedValue(null);
 
     await expect(memoService.assignMemoToUser('memo-uuid', 'missing', 1)).rejects.toThrow(
-      new NotFoundError('User not found'),
+      new NotFoundError('USER_NOT_FOUND', 'User not found'),
     );
     expect(memos.assignMemoToUser).not.toHaveBeenCalled();
   });
@@ -571,7 +586,7 @@ describe('MemoService.assignMemoToUser', () => {
     );
 
     await expect(memoService.assignMemoToUser('memo-uuid', 'bob-uuid', 1)).rejects.toThrow(
-      new ConflictError('The user is already assigned to the memo'),
+      new ConflictError('ALREADY_ASSIGNED', 'The user is already assigned to the memo'),
     );
   });
 
@@ -628,7 +643,10 @@ describe('MemoService.assignMemoToUser', () => {
       memos.findMemoAccess.mockResolvedValue(accessWithCallerRole('MOD'));
 
       await expect(memoService.assignMemoToUser('memo-uuid', 'bob-uuid', 1, role)).rejects.toThrow(
-        new ForbiddenError(`Only the memo's ADMINs can assign the ${role} role`),
+        new ForbiddenError(
+          'ROLE_NOT_ASSIGNABLE',
+          `Only the memo's ADMINs can assign the ${role} role`,
+        ),
       );
       expect(users.findIdByUuid).not.toHaveBeenCalled();
       expect(memos.assignMemoToUser).not.toHaveBeenCalled();
@@ -639,7 +657,10 @@ describe('MemoService.assignMemoToUser', () => {
     memos.findMemoAccess.mockResolvedValue(accessWithCallerRole('USER'));
 
     await expect(memoService.assignMemoToUser('memo-uuid', 'bob-uuid', 1, 'USER')).rejects.toThrow(
-      new ForbiddenError('Only users with sufficient permissions can assign memos to other users'),
+      new ForbiddenError(
+        'MEMO_ASSIGN_FORBIDDEN',
+        'Only users with sufficient permissions can assign memos to other users',
+      ),
     );
     expect(memos.assignMemoToUser).not.toHaveBeenCalled();
   });

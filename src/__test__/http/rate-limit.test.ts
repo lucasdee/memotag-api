@@ -42,7 +42,10 @@ describe('rate limits on the auth endpoints', () => {
 
     expect(res.status).toBe(429);
     expect(res.headers['content-type']).toMatch(/^application\/json/);
-    expect(res.body).toEqual({ message: 'Too many requests, please try again later' });
+    expect(res.body).toEqual({
+      code: 'TOO_MANY_REQUESTS',
+      message: 'Too many requests, please try again later',
+    });
     expect(res.headers['retry-after']).toEqual(expect.any(String));
     expect(res.headers['ratelimit-policy']).toContain(`q=${limit}`);
   });

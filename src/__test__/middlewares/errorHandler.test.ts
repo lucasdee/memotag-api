@@ -20,7 +20,10 @@ const prismaError = (code: string) =>
     { code, clientVersion: '7.4.2' },
   );
 
-const INTERNAL = { status: 500, body: { message: 'Internal server error' } };
+const INTERNAL = {
+  status: 500,
+  body: { code: 'INTERNAL_ERROR', message: 'Internal server error' },
+};
 
 beforeEach(() => {
   vi.spyOn(console, 'error').mockImplementation(() => {});
@@ -32,43 +35,46 @@ describe('errorHandler', () => {
     const fields = { 'body.title': { message: 'too short' } };
     expect(run(new ValidateError(fields, 'invalid'))).toEqual({
       status: 422,
-      body: { message: 'Validation failed', details: fields },
+      body: { code: 'VALIDATION_FAILED', message: 'Validation failed', details: fields },
     });
   });
 
-  it('maps ForbiddenError to 403', () => {
-    expect(run(new ForbiddenError('nope'))).toEqual({ status: 403, body: { message: 'nope' } });
+  it('maps ForbiddenError to 403 with its code', () => {
+    expect(run(new ForbiddenError('INCORRECT_PASSWORD', 'Incorrect password'))).toEqual({
+      status: 403,
+      body: { code: 'INCORRECT_PASSWORD', message: 'Incorrect password' },
+    });
   });
 
-  it('maps NotFoundError to 404', () => {
-    expect(run(new NotFoundError('User not found'))).toEqual({
+  it('maps NotFoundError to 404 with its code', () => {
+    expect(run(new NotFoundError('USER_NOT_FOUND', 'User not found'))).toEqual({
       status: 404,
-      body: { message: 'User not found' },
+      body: { code: 'USER_NOT_FOUND', message: 'User not found' },
     });
   });
 
-  it('maps ConflictError to 409', () => {
-    expect(run(new ConflictError('Username is already taken'))).toEqual({
+  it('maps ConflictError to 409 with its code', () => {
+    expect(run(new ConflictError('USERNAME_TAKEN', 'Username is already taken'))).toEqual({
       status: 409,
-      body: { message: 'Username is already taken' },
+      body: { code: 'USERNAME_TAKEN', message: 'Username is already taken' },
     });
   });
 
-  it('maps AuthError to 401', () => {
-    expect(run(new AuthError('bad token'))).toEqual({
+  it('maps AuthError to 401 with its code', () => {
+    expect(run(new AuthError('TOKEN_INVALID', 'Invalid token'))).toEqual({
       status: 401,
-      body: { message: 'bad token' },
+      body: { code: 'TOKEN_INVALID', message: 'Invalid token' },
     });
   });
 
   describe('Prisma errors', () => {
     it.each([
-      ['P2000', 400, 'A provided value is too long'],
-      ['P2002', 409, 'A resource with the same unique value already exists'],
-      ['P2003', 400, 'A referenced resource does not exist'],
-      ['P2025', 404, 'Resource not found'],
-    ])('maps %s to %i with a generic message', (code, status, message) => {
-      expect(run(prismaError(code))).toEqual({ status, body: { message } });
+      ['P2000', 400, 'VALUE_TOO_LONG', 'A provided value is too long'],
+      ['P2002', 409, 'DUPLICATE_VALUE', 'A resource with the same unique value already exists'],
+      ['P2003', 400, 'REFERENCE_MISSING', 'A referenced resource does not exist'],
+      ['P2025', 404, 'RESOURCE_NOT_FOUND', 'Resource not found'],
+    ])('maps %s to %i %s with a generic message', (prismaCode, status, code, message) => {
+      expect(run(prismaError(prismaCode))).toEqual({ status, body: { code, message } });
     });
 
     it('maps unknown Prisma codes to 500 without leaking the message', () => {
@@ -89,7 +95,10 @@ describe('errorHandler', () => {
       status: 400,
       expose: true,
     });
-    expect(run(err)).toEqual({ status: 400, body: { message: 'Unexpected token } in JSON' } });
+    expect(run(err)).toEqual({
+      status: 400,
+      body: { code: 'BAD_REQUEST', message: 'Unexpected token } in JSON' },
+    });
   });
 
   it('does not expose http errors marked as not exposable', () => {

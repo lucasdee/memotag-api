@@ -12,6 +12,7 @@ import {
 import { AuthenticatedRequest } from './types';
 import { settingsService } from '../services/settings.service';
 import { SystemSettings, SystemSettingsUpdateRequest } from '../dtos/settings.dto';
+import type { ErrorResponse } from '../dtos/error.dto';
 
 @Route('settings')
 @Tags('Settings')
@@ -31,7 +32,7 @@ export class SettingsController extends Controller {
    */
   @Patch('')
   @Security('jwt')
-  @Response(403, 'Only admins can change the system settings')
+  @Response<ErrorResponse>(403, 'Only admins can change the system settings')
   public async updateSettings(
     @Request() req: AuthenticatedRequest,
     @Body() body: SystemSettingsUpdateRequest,

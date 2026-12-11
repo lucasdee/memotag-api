@@ -132,7 +132,7 @@ describe('DELETE /users/me', () => {
     const res = await deleteAccount(alice, { password: 'wrong-password' });
 
     expect(res.status).toBe(403);
-    expect(res.body).toEqual({ message: 'Incorrect password' });
+    expect(res.body).toEqual({ code: 'INCORRECT_PASSWORD', message: 'Incorrect password' });
     expect(res.headers['set-cookie']).toBeUndefined();
     expect(await snapshotDb()).toEqual(before);
     expect(await memoIdOf(a1)).toBeDefined();
@@ -179,6 +179,6 @@ describe('DELETE /users/me', () => {
     const res = await deleteAccount(alice);
 
     expect(res.status).toBe(404);
-    expect(res.body).toEqual({ message: 'User not found' });
+    expect(res.body).toEqual({ code: 'USER_NOT_FOUND', message: 'User not found' });
   });
 });

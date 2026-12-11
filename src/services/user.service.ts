@@ -54,11 +54,12 @@ const verifyRefreshToken = (refreshToken: string): number => {
   try {
     payload = jwt.verify(refreshToken, refreshSecret, { algorithms: [JWT_ALGORITHM] });
   } catch {
-    throw new AuthError('Invalid or expired refresh token');
+    throw new AuthError('REFRESH_TOKEN_INVALID', 'Invalid or expired refresh token');
   }
 
   const userId = typeof payload === 'string' ? null : userIdFromSubject(payload.sub);
-  if (userId === null) throw new AuthError('Invalid or expired refresh token');
+  if (userId === null)
+    throw new AuthError('REFRESH_TOKEN_INVALID', 'Invalid or expired refresh token');
 
   return userId;
 };
@@ -109,10 +110,11 @@ export class UserService {
     assertPasswordFitsBcrypt(password);
 
     const { registrationEnabled } = await settingsRepository.getSettings();
-    if (!registrationEnabled) throw new ForbiddenError('Registration is turned off');
+    if (!registrationEnabled)
+      throw new ForbiddenError('REGISTRATION_CLOSED', 'Registration is turned off');
 
     if (await userRepository.existsByUsername(username)) {
-      throw new ConflictError('Username is already taken');
+      throw new ConflictError('USERNAME_TAKEN', 'Username is already taken');
     }
 
     const hashed = await bcrypt.hash(password, BCRYPT_COST);
@@ -126,7 +128,7 @@ export class UserService {
 
     // Run bcrypt even for an unknown username (see DUMMY_PASSWORD_HASH).
     const match = await bcrypt.compare(password, user?.password ?? DUMMY_PASSWORD_HASH);
-    if (!user || !match) throw new AuthError('Invalid credentials');
+    if (!user || !match) throw new AuthError('INVALID_CREDENTIALS', 'Invalid credentials');
 
     // Every login starts a new family: one per device or session.
     const authResponse = await createTokens(user.id, crypto.randomUUID());
@@ -141,11 +143,14 @@ export class UserService {
 
     const storedToken = await tokenRepository.findRefreshToken(currentRefreshTokenHash);
     if (!storedToken)
-      throw new AuthError('Could not find refresh token in database, it might have been revoked');
+      throw new AuthError(
+        'REFRESH_TOKEN_INVALID',
+        'Could not find refresh token in database, it might have been revoked',
+      );
 
     if (storedToken.userId !== userId) {
       await tokenRepository.revokeRefreshToken(currentRefreshTokenHash);
-      throw new AuthError('Refresh token does not belong to the user');
+      throw new AuthError('REFRESH_TOKEN_INVALID', 'Refresh token does not belong to the user');
     }
 
     // A token that was already rotated is being used again. Either the client or an
@@ -156,19 +161,20 @@ export class UserService {
       console.warn(
         `Refresh token reuse detected for user ${userId}: revoked ${count} token(s) of its family`,
       );
-      throw new AuthError('Refresh token has already been used');
+      throw new AuthError('REFRESH_TOKEN_REUSED', 'Refresh token has already been used');
     }
 
     if (storedToken.expiresAt < new Date()) {
       await tokenRepository.revokeRefreshToken(currentRefreshTokenHash);
-      throw new AuthError('Refresh token expired');
+      throw new AuthError('REFRESH_TOKEN_EXPIRED', 'Refresh token expired');
     }
 
     // Only the request that actually marks the token as rotated may issue new tokens.
     // A request that loses this race is not treated as reuse: it is most likely the
     // same client refreshing twice at once, e.g. from two tabs.
     const rotated = await tokenRepository.markRefreshTokenRotated(currentRefreshTokenHash);
-    if (!rotated) throw new AuthError('Refresh token has already been used');
+    if (!rotated)
+      throw new AuthError('REFRESH_TOKEN_REUSED', 'Refresh token has already been used');
 
     const authResponse = await createTokens(userId, storedToken.familyId);
 
@@ -191,7 +197,7 @@ export class UserService {
   async revokeExpiredTokens(userId: number): Promise<void> {
     const user = await userRepository.findById(userId);
     if (user?.role !== Role.ADMIN) {
-      throw new ForbiddenError('Only admins can revoke expired tokens');
+      throw new ForbiddenError('TOKENS_ADMIN_ONLY', 'Only admins can revoke expired tokens');
     }
 
     await tokenRepository.revokeExpiredTokens();
@@ -209,11 +215,11 @@ export class UserService {
     const user = await userRepository.findCredentialsById(userId);
     // Run bcrypt even when the user is gone, like login does (see DUMMY_PASSWORD_HASH).
     const match = await bcrypt.compare(password, user?.password ?? DUMMY_PASSWORD_HASH);
-    if (!user) throw new NotFoundError('User not found');
-    if (!match) throw new ForbiddenError('Incorrect password');
+    if (!user) throw new NotFoundError('USER_NOT_FOUND', 'User not found');
+    if (!match) throw new ForbiddenError('INCORRECT_PASSWORD', 'Incorrect password');
 
     if (!(await userRepository.deleteUserWithContent(userId))) {
-      throw new NotFoundError('User not found');
+      throw new NotFoundError('USER_NOT_FOUND', 'User not found');
     }
   }
 

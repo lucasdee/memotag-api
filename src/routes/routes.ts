@@ -47,6 +47,60 @@ const models: TsoaRoute.Models = {
         "additionalProperties": false,
     },
     // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+    "AuthErrorCode": {
+        "dataType": "refAlias",
+        "type": {"dataType":"union","subSchemas":[{"dataType":"enum","enums":["TOKEN_MISSING"]},{"dataType":"enum","enums":["TOKEN_INVALID"]},{"dataType":"enum","enums":["REFRESH_TOKEN_MISSING"]},{"dataType":"enum","enums":["REFRESH_TOKEN_INVALID"]},{"dataType":"enum","enums":["REFRESH_TOKEN_REUSED"]},{"dataType":"enum","enums":["REFRESH_TOKEN_EXPIRED"]},{"dataType":"enum","enums":["INVALID_CREDENTIALS"]}],"validators":{}},
+    },
+    // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+    "ForbiddenErrorCode": {
+        "dataType": "refAlias",
+        "type": {"dataType":"union","subSchemas":[{"dataType":"enum","enums":["REGISTRATION_CLOSED"]},{"dataType":"enum","enums":["INCORRECT_PASSWORD"]},{"dataType":"enum","enums":["SETTINGS_ADMIN_ONLY"]},{"dataType":"enum","enums":["TOKENS_ADMIN_ONLY"]},{"dataType":"enum","enums":["MEMO_NO_ACCESS"]},{"dataType":"enum","enums":["MEMO_EDIT_FORBIDDEN"]},{"dataType":"enum","enums":["MEMO_DELETE_FORBIDDEN"]},{"dataType":"enum","enums":["MEMO_ASSIGN_FORBIDDEN"]},{"dataType":"enum","enums":["ROLE_NOT_ASSIGNABLE"]},{"dataType":"enum","enums":["AUTHOR_NOT_REMOVABLE"]},{"dataType":"enum","enums":["ASSIGNMENT_REMOVE_FORBIDDEN"]}],"validators":{}},
+    },
+    // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+    "NotFoundErrorCode": {
+        "dataType": "refAlias",
+        "type": {"dataType":"union","subSchemas":[{"dataType":"enum","enums":["ROUTE_NOT_FOUND"]},{"dataType":"enum","enums":["USER_NOT_FOUND"]},{"dataType":"enum","enums":["NOT_ASSIGNED"]}],"validators":{}},
+    },
+    // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+    "ConflictErrorCode": {
+        "dataType": "refAlias",
+        "type": {"dataType":"union","subSchemas":[{"dataType":"enum","enums":["USERNAME_TAKEN"]},{"dataType":"enum","enums":["MEMO_CHANGED"]},{"dataType":"enum","enums":["ALREADY_ASSIGNED"]}],"validators":{}},
+    },
+    // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+    "HandlerErrorCode": {
+        "dataType": "refAlias",
+        "type": {"dataType":"union","subSchemas":[{"dataType":"enum","enums":["VALIDATION_FAILED"]},{"dataType":"enum","enums":["VALUE_TOO_LONG"]},{"dataType":"enum","enums":["DUPLICATE_VALUE"]},{"dataType":"enum","enums":["REFERENCE_MISSING"]},{"dataType":"enum","enums":["RESOURCE_NOT_FOUND"]},{"dataType":"enum","enums":["BAD_REQUEST"]},{"dataType":"enum","enums":["TOO_MANY_REQUESTS"]},{"dataType":"enum","enums":["INTERNAL_ERROR"]}],"validators":{}},
+    },
+    // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+    "ErrorCode": {
+        "dataType": "refAlias",
+        "type": {"dataType":"union","subSchemas":[{"ref":"AuthErrorCode"},{"ref":"ForbiddenErrorCode"},{"ref":"NotFoundErrorCode"},{"ref":"ConflictErrorCode"},{"ref":"HandlerErrorCode"}],"validators":{}},
+    },
+    // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+    "FieldError": {
+        "dataType": "refObject",
+        "properties": {
+            "message": {"dataType":"string","required":true},
+            "value": {"dataType":"any"},
+        },
+        "additionalProperties": false,
+    },
+    // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+    "Record_string.FieldError_": {
+        "dataType": "refAlias",
+        "type": {"dataType":"nestedObjectLiteral","nestedProperties":{},"additionalProperties":{"ref":"FieldError"},"validators":{}},
+    },
+    // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+    "ErrorResponse": {
+        "dataType": "refObject",
+        "properties": {
+            "code": {"ref":"ErrorCode","required":true},
+            "message": {"dataType":"string","required":true},
+            "details": {"ref":"Record_string.FieldError_"},
+        },
+        "additionalProperties": false,
+    },
+    // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
     "DeleteAccountRequest": {
         "dataType": "refObject",
         "properties": {

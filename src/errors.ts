@@ -1,27 +1,92 @@
+// The errors services throw, which errorHandler turns into responses. Each carries a code: a
+// stable name for what went wrong, so clients can tell errors apart, and word them in their own
+// language, without matching the English message, which may change.
+
+/** 401 codes: the caller isn't, or is no longer, authenticated. */
+export type AuthErrorCode =
+  | 'TOKEN_MISSING'
+  | 'TOKEN_INVALID'
+  | 'REFRESH_TOKEN_MISSING'
+  | 'REFRESH_TOKEN_INVALID'
+  | 'REFRESH_TOKEN_REUSED'
+  | 'REFRESH_TOKEN_EXPIRED'
+  | 'INVALID_CREDENTIALS';
+
+/** 403 codes: the caller may not do this. */
+export type ForbiddenErrorCode =
+  | 'REGISTRATION_CLOSED'
+  | 'INCORRECT_PASSWORD'
+  | 'SETTINGS_ADMIN_ONLY'
+  | 'TOKENS_ADMIN_ONLY'
+  | 'MEMO_NO_ACCESS'
+  | 'MEMO_EDIT_FORBIDDEN'
+  | 'MEMO_DELETE_FORBIDDEN'
+  | 'MEMO_ASSIGN_FORBIDDEN'
+  | 'ROLE_NOT_ASSIGNABLE'
+  | 'AUTHOR_NOT_REMOVABLE'
+  | 'ASSIGNMENT_REMOVE_FORBIDDEN';
+
+/** 404 codes: something the request names doesn't exist. */
+export type NotFoundErrorCode = 'ROUTE_NOT_FOUND' | 'USER_NOT_FOUND' | 'NOT_ASSIGNED';
+
+/** 409 codes: the request clashes with what is already there. */
+export type ConflictErrorCode = 'USERNAME_TAKEN' | 'MEMO_CHANGED' | 'ALREADY_ASSIGNED';
+
+/**
+ * Codes for errors that aren't thrown as an AuthError, ForbiddenError, NotFoundError or
+ * ConflictError: validation, database errors caused by the request's data, malformed
+ * requests, rate limits and unexpected errors.
+ */
+export type HandlerErrorCode =
+  | 'VALIDATION_FAILED'
+  | 'VALUE_TOO_LONG'
+  | 'DUPLICATE_VALUE'
+  | 'REFERENCE_MISSING'
+  | 'RESOURCE_NOT_FOUND'
+  | 'BAD_REQUEST'
+  | 'TOO_MANY_REQUESTS'
+  | 'INTERNAL_ERROR';
+
+/** Every code an error response can carry. */
+export type ErrorCode =
+  AuthErrorCode | ForbiddenErrorCode | NotFoundErrorCode | ConflictErrorCode | HandlerErrorCode;
+
 export class AuthError extends Error {
-  constructor(message: string) {
+  readonly code: AuthErrorCode;
+
+  constructor(code: AuthErrorCode, message: string) {
     super(message);
     this.name = 'AuthError';
+    this.code = code;
   }
 }
 
 export class ForbiddenError extends Error {
-  constructor(message: string) {
+  readonly code: ForbiddenErrorCode;
+
+  constructor(code: ForbiddenErrorCode, message: string) {
     super(message);
     this.name = 'ForbiddenError';
+    this.code = code;
   }
 }
 
 export class NotFoundError extends Error {
-  constructor(message: string) {
+  readonly code: NotFoundErrorCode;
+
+  constructor(code: NotFoundErrorCode, message: string) {
     super(message);
     this.name = 'NotFoundError';
+    this.code = code;
   }
 }
 
 export class ConflictError extends Error {
-  constructor(message: string) {
+  readonly code: ConflictErrorCode;
+
+  constructor(code: ConflictErrorCode, message: string) {
     super(message);
     this.name = 'ConflictError';
+    this.code = code;
   }
 }

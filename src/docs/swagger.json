@@ -75,6 +75,138 @@
 				"type": "object",
 				"additionalProperties": false
 			},
+			"AuthErrorCode": {
+				"type": "string",
+				"enum": [
+					"TOKEN_MISSING",
+					"TOKEN_INVALID",
+					"REFRESH_TOKEN_MISSING",
+					"REFRESH_TOKEN_INVALID",
+					"REFRESH_TOKEN_REUSED",
+					"REFRESH_TOKEN_EXPIRED",
+					"INVALID_CREDENTIALS"
+				],
+				"description": "401 codes: the caller isn't, or is no longer, authenticated."
+			},
+			"ForbiddenErrorCode": {
+				"type": "string",
+				"enum": [
+					"REGISTRATION_CLOSED",
+					"INCORRECT_PASSWORD",
+					"SETTINGS_ADMIN_ONLY",
+					"TOKENS_ADMIN_ONLY",
+					"MEMO_NO_ACCESS",
+					"MEMO_EDIT_FORBIDDEN",
+					"MEMO_DELETE_FORBIDDEN",
+					"MEMO_ASSIGN_FORBIDDEN",
+					"ROLE_NOT_ASSIGNABLE",
+					"AUTHOR_NOT_REMOVABLE",
+					"ASSIGNMENT_REMOVE_FORBIDDEN"
+				],
+				"description": "403 codes: the caller may not do this."
+			},
+			"NotFoundErrorCode": {
+				"type": "string",
+				"enum": [
+					"ROUTE_NOT_FOUND",
+					"USER_NOT_FOUND",
+					"NOT_ASSIGNED"
+				],
+				"description": "404 codes: something the request names doesn't exist."
+			},
+			"ConflictErrorCode": {
+				"type": "string",
+				"enum": [
+					"USERNAME_TAKEN",
+					"MEMO_CHANGED",
+					"ALREADY_ASSIGNED"
+				],
+				"description": "409 codes: the request clashes with what is already there."
+			},
+			"HandlerErrorCode": {
+				"type": "string",
+				"enum": [
+					"VALIDATION_FAILED",
+					"VALUE_TOO_LONG",
+					"DUPLICATE_VALUE",
+					"REFERENCE_MISSING",
+					"RESOURCE_NOT_FOUND",
+					"BAD_REQUEST",
+					"TOO_MANY_REQUESTS",
+					"INTERNAL_ERROR"
+				],
+				"description": "Codes for errors that aren't thrown as an AuthError, ForbiddenError, NotFoundError or\nConflictError: validation, database errors caused by the request's data, malformed\nrequests, rate limits and unexpected errors."
+			},
+			"ErrorCode": {
+				"anyOf": [
+					{
+						"$ref": "#/components/schemas/AuthErrorCode"
+					},
+					{
+						"$ref": "#/components/schemas/ForbiddenErrorCode"
+					},
+					{
+						"$ref": "#/components/schemas/NotFoundErrorCode"
+					},
+					{
+						"$ref": "#/components/schemas/ConflictErrorCode"
+					},
+					{
+						"$ref": "#/components/schemas/HandlerErrorCode"
+					}
+				],
+				"description": "Every code an error response can carry."
+			},
+			"FieldError": {
+				"description": "One invalid field of a 422 response.",
+				"properties": {
+					"message": {
+						"type": "string",
+						"example": "Please provide a title that is at least 3 characters long"
+					},
+					"value": {
+						"description": "The value that was sent, if there was one."
+					}
+				},
+				"required": [
+					"message"
+				],
+				"type": "object",
+				"additionalProperties": false
+			},
+			"Record_string.FieldError_": {
+				"properties": {},
+				"additionalProperties": {
+					"$ref": "#/components/schemas/FieldError"
+				},
+				"type": "object",
+				"description": "Construct a type with a set of properties K of type T"
+			},
+			"ErrorResponse": {
+				"description": "The body of every error response.",
+				"properties": {
+					"code": {
+						"$ref": "#/components/schemas/ErrorCode",
+						"description": "What went wrong, as a stable name for programs to tell errors apart. Unlike `message`,\na code never changes its meaning.",
+						"example": "MEMO_NO_ACCESS"
+					},
+					"message": {
+						"type": "string",
+						"description": "What went wrong, as an English sentence for people.",
+						"example": "Memo not found or you do not have access to it"
+					},
+					"details": {
+						"$ref": "#/components/schemas/Record_string.FieldError_",
+						"description": "Only with `VALIDATION_FAILED`: the invalid fields, keyed like `body.title`."
+					}
+				},
+				"required": [
+					"code",
+					"message"
+				],
+				"type": "object",
+				"additionalProperties": false
+			},
 			"DeleteAccountRequest": {
 				"description": "Confirms deleting your own account.",
 				"properties": {
@@ -604,7 +736,14 @@
 						}
 					},
 					"404": {
-						"description": "User not found"
+						"description": "User not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorResponse"
+								}
+							}
+						}
 					}
 				},
 				"tags": [
@@ -624,13 +763,34 @@
 						"description": "No content"
 					},
 					"403": {
-						"description": "Incorrect password"
+						"description": "Incorrect password",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorResponse"
+								}
+							}
+						}
 					},
 					"404": {
-						"description": "User not found"
+						"description": "User not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorResponse"
+								}
+							}
+						}
 					},
 					"429": {
-						"description": "Too many requests, please try again later"
+						"description": "Too many requests, please try again later",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorResponse"
+								}
+							}
+						}
 					}
 				},
 				"description": "Deletes your account, after checking your password. With it go the memos you wrote\n(for everyone they are assigned to), the assignments you made to other users' memos,\nyour own assignments to them, and all your sessions. Tags stay. This can't be undone.\nAccess tokens already issued stay valid until they expire, but no longer find the account.",
@@ -721,7 +881,14 @@
 						}
 					},
 					"403": {
-						"description": "Only admins can change the system settings"
+						"description": "Only admins can change the system settings",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorResponse"
+								}
+							}
+						}
 					}
 				},
 				"description": "Changes the system settings and returns them all. Settings left out stay as they are.\nOnly users whose global role is ADMIN can do this.",
@@ -854,7 +1021,14 @@
 						}
 					},
 					"403": {
-						"description": "Memo not found or you do not have access to it"
+						"description": "Memo not found or you do not have access to it",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorResponse"
+								}
+							}
+						}
 					}
 				},
 				"description": "Returns your assignment to a memo, with the memo.",
@@ -891,10 +1065,24 @@
 						}
 					},
 					"403": {
-						"description": "Memo not found or you do not have access to it, or you are neither its author nor one of its ADMINs or MODs"
+						"description": "Memo not found or you do not have access to it, or you are neither its author nor one of its ADMINs or MODs",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorResponse"
+								}
+							}
+						}
 					},
 					"409": {
-						"description": "This memo was changed since you started editing it"
+						"description": "This memo was changed since you started editing it",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorResponse"
+								}
+							}
+						}
 					}
 				},
 				"description": "Changes a memo's title, content and tags, and raises its version. Fields left out stay\nas they are. Only the memo's author, ADMINs and MODs can do this. With `expectedVersion`,\nthe changes are only saved while the memo still has that version.",
@@ -934,7 +1122,14 @@
 						"description": "No content"
 					},
 					"403": {
-						"description": "Memo not found or you do not have access to it, or you are neither its author nor one of its ADMINs"
+						"description": "Memo not found or you do not have access to it, or you are neither its author nor one of its ADMINs",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorResponse"
+								}
+							}
+						}
 					}
 				},
 				"description": "Deletes a memo for everyone it is assigned to, with its assignments and tag links.\nOnly the memo's author and ADMINs can do this.",
@@ -976,7 +1171,14 @@
 						}
 					},
 					"403": {
-						"description": "Memo not found or you do not have access to it"
+						"description": "Memo not found or you do not have access to it",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorResponse"
+								}
+							}
+						}
 					}
 				},
 				"description": "Lists everyone a memo is assigned to, with their role on it and who assigned them,\noldest assignment first. Anyone with access to the memo can do this.",
@@ -1008,10 +1210,24 @@
 						"description": "No content"
 					},
 					"403": {
-						"description": "Memo not found or you do not have access to it, or you may not remove this assignment"
+						"description": "Memo not found or you do not have access to it, or you may not remove this assignment",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorResponse"
+								}
+							}
+						}
 					},
 					"404": {
-						"description": "The user is not assigned to the memo"
+						"description": "The user is not assigned to the memo",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorResponse"
+								}
+							}
+						}
 					}
 				},
 				"description": "Removes a user's assignment to a memo, so it no longer shows up in their list.\nAnyone can remove their own (leave the memo), and the ones they made if their role is\nat least as high as the assignee's. ADMINs can remove any, MODs those with the USER\nrole. The author's assignment can't be removed, not even by the author.",
@@ -1058,13 +1274,34 @@
 						}
 					},
 					"403": {
-						"description": "Memo not found or you do not have access to it, or your role on the memo does not allow this assignment"
+						"description": "Memo not found or you do not have access to it, or your role on the memo does not allow this assignment",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorResponse"
+								}
+							}
+						}
 					},
 					"404": {
-						"description": "User not found"
+						"description": "User not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorResponse"
+								}
+							}
+						}
 					},
 					"409": {
-						"description": "The user is already assigned to the memo"
+						"description": "The user is already assigned to the memo",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorResponse"
+								}
+							}
+						}
 					}
 				},
 				"tags": [
@@ -1103,13 +1340,34 @@
 						}
 					},
 					"403": {
-						"description": "Registration is turned off"
+						"description": "Registration is turned off",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorResponse"
+								}
+							}
+						}
 					},
 					"409": {
-						"description": "Username is already taken"
+						"description": "Username is already taken",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorResponse"
+								}
+							}
+						}
 					},
 					"429": {
-						"description": "Too many requests, please try again later"
+						"description": "Too many requests, please try again later",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorResponse"
+								}
+							}
+						}
 					}
 				},
 				"tags": [
@@ -1144,7 +1402,14 @@
 						}
 					},
 					"429": {
-						"description": "Too many requests, please try again later"
+						"description": "Too many requests, please try again later",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorResponse"
+								}
+							}
+						}
 					}
 				},
 				"tags": [
@@ -1179,7 +1444,14 @@
 						}
 					},
 					"429": {
-						"description": "Too many requests, please try again later"
+						"description": "Too many requests, please try again later",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorResponse"
+								}
+							}
+						}
 					}
 				},
 				"tags": [
@@ -1197,7 +1469,14 @@
 						"description": "No content"
 					},
 					"401": {
-						"description": "Missing, invalid or expired refresh token"
+						"description": "Missing, invalid or expired refresh token",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorResponse"
+								}
+							}
+						}
 					}
 				},
 				"description": "Ends the session identified by the refresh token cookie. No access token is\nneeded, so a client whose access token has expired can still log out.",
@@ -1216,7 +1495,14 @@
 						"description": "No content"
 					},
 					"403": {
-						"description": "Only admins can revoke expired tokens"
+						"description": "Only admins can revoke expired tokens",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorResponse"
+								}
+							}
+						}
 					}
 				},
 				"tags": [

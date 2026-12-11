@@ -10,6 +10,57 @@
  * ---------------------------------------------------------------
  */
 
+/**
+ * Codes for errors that aren't thrown as an AuthError, ForbiddenError, NotFoundError or
+ * ConflictError: validation, database errors caused by the request's data, malformed
+ * requests, rate limits and unexpected errors.
+ */
+export type HandlerErrorCode =
+  | "VALIDATION_FAILED"
+  | "VALUE_TOO_LONG"
+  | "DUPLICATE_VALUE"
+  | "REFERENCE_MISSING"
+  | "RESOURCE_NOT_FOUND"
+  | "BAD_REQUEST"
+  | "TOO_MANY_REQUESTS"
+  | "INTERNAL_ERROR";
+
+/** 409 codes: the request clashes with what is already there. */
+export type ConflictErrorCode =
+  | "USERNAME_TAKEN"
+  | "MEMO_CHANGED"
+  | "ALREADY_ASSIGNED";
+
+/** 404 codes: something the request names doesn't exist. */
+export type NotFoundErrorCode =
+  | "ROUTE_NOT_FOUND"
+  | "USER_NOT_FOUND"
+  | "NOT_ASSIGNED";
+
+/** 403 codes: the caller may not do this. */
+export type ForbiddenErrorCode =
+  | "REGISTRATION_CLOSED"
+  | "INCORRECT_PASSWORD"
+  | "SETTINGS_ADMIN_ONLY"
+  | "TOKENS_ADMIN_ONLY"
+  | "MEMO_NO_ACCESS"
+  | "MEMO_EDIT_FORBIDDEN"
+  | "MEMO_DELETE_FORBIDDEN"
+  | "MEMO_ASSIGN_FORBIDDEN"
+  | "ROLE_NOT_ASSIGNABLE"
+  | "AUTHOR_NOT_REMOVABLE"
+  | "ASSIGNMENT_REMOVE_FORBIDDEN";
+
+/** 401 codes: the caller isn't, or is no longer, authenticated. */
+export type AuthErrorCode =
+  | "TOKEN_MISSING"
+  | "TOKEN_INVALID"
+  | "REFRESH_TOKEN_MISSING"
+  | "REFRESH_TOKEN_INVALID"
+  | "REFRESH_TOKEN_REUSED"
+  | "REFRESH_TOKEN_EXPIRED"
+  | "INVALID_CREDENTIALS";
+
 /** What other users may see of a user: enough to pick them, nothing private. */
 export interface UserSummary {
   /** @example "123e4567-e89b-12d3-a456-426614174000" */
@@ -36,6 +87,42 @@ export interface User {
    * @example "2024-01-01T00:00:00.000Z"
    */
   createdAt: string;
+}
+
+/** Every code an error response can carry. */
+export type ErrorCode =
+  | AuthErrorCode
+  | ForbiddenErrorCode
+  | NotFoundErrorCode
+  | ConflictErrorCode
+  | HandlerErrorCode;
+
+/** One invalid field of a 422 response. */
+export interface FieldError {
+  /** @example "Please provide a title that is at least 3 characters long" */
+  message: string;
+  /** The value that was sent, if there was one. */
+  value?: any;
+}
+
+/** Construct a type with a set of properties K of type T */
+export type RecordStringFieldError = Record<string, FieldError>;
+
+/** The body of every error response. */
+export interface ErrorResponse {
+  /**
+   * What went wrong, as a stable name for programs to tell errors apart. Unlike `message`,
+   * a code never changes its meaning.
+   * @example "MEMO_NO_ACCESS"
+   */
+  code: ErrorCode;
+  /**
+   * What went wrong, as an English sentence for people.
+   * @example "Memo not found or you do not have access to it"
+   */
+  message: string;
+  /** Only with `VALIDATION_FAILED`: the invalid fields, keyed like `body.title`. */
+  details?: RecordStringFieldError;
 }
 
 /** Confirms deleting your own account. */
@@ -346,13 +433,12 @@ export interface HttpResponse<D extends unknown, E extends unknown = unknown>
 
 type CancelToken = Symbol | string | number;
 
-export enum ContentType {
-  Json = "application/json",
-  JsonApi = "application/vnd.api+json",
-  FormData = "multipart/form-data",
-  UrlEncoded = "application/x-www-form-urlencoded",
-  Text = "text/plain",
-}
+export type ContentType =
+  | "application/json"
+  | "application/vnd.api+json"
+  | "multipart/form-data"
+  | "application/x-www-form-urlencoded"
+  | "text/plain";
 
 export class HttpClient<SecurityDataType = unknown> {
   public baseUrl: string = "/";
@@ -411,19 +497,19 @@ export class HttpClient<SecurityDataType = unknown> {
   }
 
   private contentFormatters: Record<ContentType, (input: any) => any> = {
-    [ContentType.Json]: (input: any) =>
+    ["application/json"]: (input: any) =>
       input !== null && (typeof input === "object" || typeof input === "string")
         ? JSON.stringify(input)
         : input,
-    [ContentType.JsonApi]: (input: any) =>
+    ["application/vnd.api+json"]: (input: any) =>
       input !== null && (typeof input === "object" || typeof input === "string")
         ? JSON.stringify(input)
         : input,
-    [ContentType.Text]: (input: any) =>
+    ["text/plain"]: (input: any) =>
       input !== null && typeof input !== "string"
         ? JSON.stringify(input)
         : input,
-    [ContentType.FormData]: (input: any) => {
+    ["multipart/form-data"]: (input: any) => {
       if (input instanceof FormData) {
         return input;
       }
@@ -441,7 +527,8 @@ export class HttpClient<SecurityDataType = unknown> {
         return formData;
       }, new FormData());
     },
-    [ContentType.UrlEncoded]: (input: any) => this.toQueryString(input),
+    ["application/x-www-form-urlencoded"]: (input: any) =>
+      this.toQueryString(input),
   };
 
   protected mergeRequestParams(
@@ -503,7 +590,7 @@ export class HttpClient<SecurityDataType = unknown> {
       {};
     const requestParams = this.mergeRequestParams(params, secureParams);
     const queryString = query && this.toQueryString(query);
-    const payloadFormatter = this.contentFormatters[type || ContentType.Json];
+    const payloadFormatter = this.contentFormatters[type || "application/json"];
     const responseFormat = format || requestParams.format;
 
     return this.customFetch(
@@ -512,7 +599,7 @@ export class HttpClient<SecurityDataType = unknown> {
         ...requestParams,
         headers: {
           ...(requestParams.headers || {}),
-          ...(type && type !== ContentType.FormData
+          ...(type && type !== "multipart/form-data"
             ? { "Content-Type": type }
             : {}),
         },
@@ -620,7 +707,7 @@ export class Api<
      * @secure
      */
     getProfile: (params: RequestParams = {}) =>
-      this.request<User, void>({
+      this.request<User, ErrorResponse>({
         path: `/users/me`,
         method: "GET",
         secure: true,
@@ -637,12 +724,12 @@ export class Api<
      * @secure
      */
     deleteAccount: (data: DeleteAccountRequest, params: RequestParams = {}) =>
-      this.request<void, void>({
+      this.request<void, ErrorResponse>({
         path: `/users/me`,
         method: "DELETE",
         body: data,
         secure: true,
-        type: ContentType.Json,
+        type: "application/json",
         ...params,
       }),
   };
@@ -692,12 +779,12 @@ export class Api<
       data: SystemSettingsUpdateRequest,
       params: RequestParams = {},
     ) =>
-      this.request<SystemSettings, void>({
+      this.request<SystemSettings, ErrorResponse>({
         path: `/settings`,
         method: "PATCH",
         body: data,
         secure: true,
-        type: ContentType.Json,
+        type: "application/json",
         format: "json",
         ...params,
       }),
@@ -746,7 +833,7 @@ export class Api<
         method: "POST",
         body: data,
         secure: true,
-        type: ContentType.Json,
+        type: "application/json",
         format: "json",
         ...params,
       }),
@@ -760,7 +847,7 @@ export class Api<
      * @secure
      */
     getMemo: (memoUuid: string, params: RequestParams = {}) =>
-      this.request<MemoOnUser, void>({
+      this.request<MemoOnUser, ErrorResponse>({
         path: `/memos/${memoUuid}`,
         method: "GET",
         secure: true,
@@ -781,12 +868,12 @@ export class Api<
       data: MemoUpdateRequest,
       params: RequestParams = {},
     ) =>
-      this.request<Memo, void>({
+      this.request<Memo, ErrorResponse>({
         path: `/memos/${memoUuid}`,
         method: "PATCH",
         body: data,
         secure: true,
-        type: ContentType.Json,
+        type: "application/json",
         format: "json",
         ...params,
       }),
@@ -800,7 +887,7 @@ export class Api<
      * @secure
      */
     deleteMemo: (memoUuid: string, params: RequestParams = {}) =>
-      this.request<void, void>({
+      this.request<void, ErrorResponse>({
         path: `/memos/${memoUuid}`,
         method: "DELETE",
         secure: true,
@@ -816,7 +903,7 @@ export class Api<
      * @secure
      */
     listMemoAssignments: (memoUuid: string, params: RequestParams = {}) =>
-      this.request<MemoAssignment[], void>({
+      this.request<MemoAssignment[], ErrorResponse>({
         path: `/memos/${memoUuid}/assignments`,
         method: "GET",
         secure: true,
@@ -837,7 +924,7 @@ export class Api<
       userUuid: string,
       params: RequestParams = {},
     ) =>
-      this.request<void, void>({
+      this.request<void, ErrorResponse>({
         path: `/memos/${memoUuid}/assignments/${userUuid}`,
         method: "DELETE",
         secure: true,
@@ -856,12 +943,12 @@ export class Api<
       data: MemoOnUserCreateRequest,
       params: RequestParams = {},
     ) =>
-      this.request<MemoOnUser, void>({
+      this.request<MemoOnUser, ErrorResponse>({
         path: `/memos/assign`,
         method: "POST",
         body: data,
         secure: true,
-        type: ContentType.Json,
+        type: "application/json",
         format: "json",
         ...params,
       }),
@@ -875,11 +962,11 @@ export class Api<
      * @request POST:/auth/register
      */
     register: (data: RegisterRequest, params: RequestParams = {}) =>
-      this.request<User, void>({
+      this.request<User, ErrorResponse>({
         path: `/auth/register`,
         method: "POST",
         body: data,
-        type: ContentType.Json,
+        type: "application/json",
         format: "json",
         ...params,
       }),
@@ -892,11 +979,11 @@ export class Api<
      * @request POST:/auth/login
      */
     login: (data: LoginRequest, params: RequestParams = {}) =>
-      this.request<AuthResponse, void>({
+      this.request<AuthResponse, ErrorResponse>({
         path: `/auth/login`,
         method: "POST",
         body: data,
-        type: ContentType.Json,
+        type: "application/json",
         format: "json",
         ...params,
       }),
@@ -909,7 +996,7 @@ export class Api<
      * @request POST:/auth/refresh
      */
     refresh: (params: RequestParams = {}) =>
-      this.request<AuthResponse, void>({
+      this.request<AuthResponse, ErrorResponse>({
         path: `/auth/refresh`,
         method: "POST",
         format: "json",
@@ -924,7 +1011,7 @@ export class Api<
      * @request POST:/auth/logout
      */
     logout: (params: RequestParams = {}) =>
-      this.request<void, void>({
+      this.request<void, ErrorResponse>({
         path: `/auth/logout`,
         method: "POST",
         ...params,
@@ -939,7 +1026,7 @@ export class Api<
      * @secure
      */
     revokeExpiredTokens: (params: RequestParams = {}) =>
-      this.request<void, void>({
+      this.request<void, ErrorResponse>({
         path: `/auth/revoke-expired-tokens`,
         method: "POST",
         secure: true,

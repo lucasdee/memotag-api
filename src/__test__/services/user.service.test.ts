@@ -135,7 +135,7 @@ describe('UserService.register', () => {
 
     try {
       await expect(userService.register(input)).rejects.toThrow(
-        new ForbiddenError('Registration is turned off'),
+        new ForbiddenError('REGISTRATION_CLOSED', 'Registration is turned off'),
       );
       expect(hash).not.toHaveBeenCalled();
       expect(users.existsByUsername).not.toHaveBeenCalled();
@@ -161,7 +161,7 @@ describe('UserService.login', () => {
     users.findCredentialsByUsername.mockResolvedValue(null);
 
     await expect(userService.login({ username: 'ghost', password: 'x' })).rejects.toThrow(
-      new AuthError('Invalid credentials'),
+      new AuthError('INVALID_CREDENTIALS', 'Invalid credentials'),
     );
     expect(tokens.saveRefreshToken).not.toHaveBeenCalled();
   });
@@ -204,7 +204,7 @@ describe('UserService.login', () => {
     users.findCredentialsByUsername.mockResolvedValue(await credentials());
 
     await expect(userService.login({ username: 'alice', password: 'wrong' })).rejects.toThrow(
-      new AuthError('Invalid credentials'),
+      new AuthError('INVALID_CREDENTIALS', 'Invalid credentials'),
     );
     expect(tokens.saveRefreshToken).not.toHaveBeenCalled();
   });
@@ -255,7 +255,7 @@ describe('UserService.refreshAccessToken', () => {
     const token = jwt.sign({ purpose: 'refresh' }, process.env.JWT_REFRESH_SECRET!);
 
     await expect(userService.refreshAccessToken(token)).rejects.toThrow(
-      new AuthError('Invalid or expired refresh token'),
+      new AuthError('REFRESH_TOKEN_INVALID', 'Invalid or expired refresh token'),
     );
     expect(tokens.findRefreshToken).not.toHaveBeenCalled();
   });
@@ -272,7 +272,7 @@ describe('UserService.refreshAccessToken', () => {
     tokens.findRefreshToken.mockResolvedValue(storedToken(token, 2));
 
     await expect(userService.refreshAccessToken(token)).rejects.toThrow(
-      new AuthError('Refresh token does not belong to the user'),
+      new AuthError('REFRESH_TOKEN_INVALID', 'Refresh token does not belong to the user'),
     );
     expect(tokens.revokeRefreshToken).toHaveBeenCalledWith(hashRefreshToken(token));
     expect(tokens.saveRefreshToken).not.toHaveBeenCalled();
@@ -285,7 +285,7 @@ describe('UserService.refreshAccessToken', () => {
     );
 
     await expect(userService.refreshAccessToken(token)).rejects.toThrow(
-      new AuthError('Refresh token expired'),
+      new AuthError('REFRESH_TOKEN_EXPIRED', 'Refresh token expired'),
     );
     expect(tokens.revokeRefreshToken).toHaveBeenCalledWith(hashRefreshToken(token));
     expect(tokens.saveRefreshToken).not.toHaveBeenCalled();
@@ -298,7 +298,7 @@ describe('UserService.refreshAccessToken', () => {
     tokens.revokeTokenFamily.mockResolvedValue({ count: 3 });
 
     await expect(userService.refreshAccessToken(token)).rejects.toThrow(
-      new AuthError('Refresh token has already been used'),
+      new AuthError('REFRESH_TOKEN_REUSED', 'Refresh token has already been used'),
     );
     expect(tokens.revokeTokenFamily).toHaveBeenCalledWith('family-a');
     expect(tokens.markRefreshTokenRotated).not.toHaveBeenCalled();
@@ -312,7 +312,7 @@ describe('UserService.refreshAccessToken', () => {
     tokens.markRefreshTokenRotated.mockResolvedValue(false);
 
     await expect(userService.refreshAccessToken(token)).rejects.toThrow(
-      new AuthError('Refresh token has already been used'),
+      new AuthError('REFRESH_TOKEN_REUSED', 'Refresh token has already been used'),
     );
     expect(tokens.revokeTokenFamily).not.toHaveBeenCalled();
     expect(tokens.saveRefreshToken).not.toHaveBeenCalled();
@@ -402,7 +402,7 @@ describe('UserService.deleteAccount', () => {
     users.findCredentialsById.mockResolvedValue(await credentials());
 
     await expect(userService.deleteAccount(7, 'wrong')).rejects.toThrow(
-      new ForbiddenError('Incorrect password'),
+      new ForbiddenError('INCORRECT_PASSWORD', 'Incorrect password'),
     );
     expect(users.deleteUserWithContent).not.toHaveBeenCalled();
   });
@@ -418,7 +418,7 @@ describe('UserService.deleteAccount', () => {
 
     try {
       await expect(userService.deleteAccount(7, 'secret123')).rejects.toThrow(
-        new NotFoundError('User not found'),
+        new NotFoundError('USER_NOT_FOUND', 'User not found'),
       );
       expect(compare).toHaveBeenCalledWith('secret123', DUMMY_PASSWORD_HASH);
       expect(users.deleteUserWithContent).not.toHaveBeenCalled();
@@ -432,7 +432,7 @@ describe('UserService.deleteAccount', () => {
     users.deleteUserWithContent.mockResolvedValue(false);
 
     await expect(userService.deleteAccount(7, 'secret123')).rejects.toThrow(
-      new NotFoundError('User not found'),
+      new NotFoundError('USER_NOT_FOUND', 'User not found'),
     );
   });
 });

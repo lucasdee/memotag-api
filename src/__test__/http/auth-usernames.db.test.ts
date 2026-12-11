@@ -57,6 +57,7 @@ describe('username length', () => {
 
     expect(res.status).toBe(422);
     expect(res.body).toEqual({
+      code: 'VALIDATION_FAILED',
       message: 'Validation failed',
       details: {
         'body.username': {
@@ -101,6 +102,7 @@ describe('emails', () => {
 
     expect(res.status).toBe(422);
     expect(res.body).toEqual({
+      code: 'VALIDATION_FAILED',
       message: 'Validation failed',
       details: {
         'body.email': {

@@ -15,12 +15,12 @@ export const expressAuthentication = async (
   securityName: string,
 ): Promise<AuthUser> => {
   if (securityName !== 'jwt') {
-    throw new AuthError('Unsupported security type');
+    throw new AuthError('TOKEN_INVALID', 'Unsupported security type');
   }
 
   const authHeader = req.headers.authorization;
   if (!authHeader?.startsWith('Bearer ')) {
-    throw new AuthError('No token provided');
+    throw new AuthError('TOKEN_MISSING', 'No token provided');
   }
 
   const token = authHeader.substring(7);
@@ -30,11 +30,11 @@ export const expressAuthentication = async (
   try {
     payload = jwt.verify(token, secret, { algorithms: [JWT_ALGORITHM] });
   } catch {
-    throw new AuthError('Invalid token');
+    throw new AuthError('TOKEN_INVALID', 'Invalid token');
   }
 
   const userId = typeof payload === 'string' ? null : userIdFromSubject(payload.sub);
-  if (userId === null) throw new AuthError('Invalid token');
+  if (userId === null) throw new AuthError('TOKEN_INVALID', 'Invalid token');
 
   return { userId };
 };

@@ -21,7 +21,7 @@ describe('expressAuthentication', () => {
   it('rejects unsupported security schemes', async () => {
     await expect(
       expressAuthentication(requestWith(`Bearer ${accessTokenFor(5)}`), 'api_key'),
-    ).rejects.toThrow(new AuthError('Unsupported security type'));
+    ).rejects.toThrow(new AuthError('TOKEN_INVALID', 'Unsupported security type'));
   });
 
   it.each([
@@ -31,7 +31,7 @@ describe('expressAuthentication', () => {
     ['a lowercase scheme', `bearer ${accessTokenFor(5)}`],
   ])('rejects %s', async (_label, header) => {
     await expect(expressAuthentication(requestWith(header), 'jwt')).rejects.toThrow(
-      new AuthError('No token provided'),
+      new AuthError('TOKEN_MISSING', 'No token provided'),
     );
   });
 
@@ -59,6 +59,6 @@ describe('expressAuthentication', () => {
   ])('rejects %s', async (_label, makeToken) => {
     await expect(
       expressAuthentication(requestWith(`Bearer ${makeToken()}`), 'jwt'),
-    ).rejects.toThrow(new AuthError('Invalid token'));
+    ).rejects.toThrow(new AuthError('TOKEN_INVALID', 'Invalid token'));
   });
 });

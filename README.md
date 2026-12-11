@@ -170,7 +170,7 @@ To redeploy or roll back, run the workflow by hand (Actions → Deploy → Run w
 
 ## Authentication & Rate Limiting
 
-- `POST /auth/register` creates a user and returns 201. Usernames are case-sensitive: `Alice` and `alice` are different users. They are stored in Unicode NFC, so the two encodings of an accented letter count as one name. Email addresses are stored lowercased (and in NFC), so they are unique regardless of case. While an admin has turned registration off (see [System Settings](#system-settings)), it returns `403 {"message": "Registration is turned off"}` for any valid request and creates nothing; invalid ones still get 422.
+- `POST /auth/register` creates a user and returns 201. Usernames are case-sensitive: `Alice` and `alice` are different users. They are stored in Unicode NFC, so the two encodings of an accented letter count as one name. Email addresses are stored lowercased (and in NFC), so they are unique regardless of case. While an admin has turned registration off (see [System Settings](#system-settings)), it returns 403 `REGISTRATION_CLOSED` for any valid request and creates nothing; invalid ones still get 422.
 - `POST /auth/login` returns an access token in the body. It sets the refresh token as a cookie: `HttpOnly`, `SameSite=Strict`, limited to the `/auth` path, and `Secure` in production.
 - Protected endpoints take the access token as `Authorization: Bearer <token>`.
 - `POST /auth/refresh` exchanges the cookie for a new access token and a new refresh token. Each refresh token works once:
@@ -182,7 +182,7 @@ Since the cookie is `SameSite=Strict`, the frontend must be on the same site as 
 
 Login, register, refresh and account deletion (`DELETE /users/me`) are rate-limited per client IP. The limits are set by the `RATE_LIMIT_*` settings in [Environment](#environment).
 
-- **Over the limit:** the client gets `429 {"message": "Too many requests, please try again later"}` with `RateLimit-Policy`, `RateLimit` and `Retry-After` headers.
+- **Over the limit:** the client gets 429 `TOO_MANY_REQUESTS` with `RateLimit-Policy`, `RateLimit` and `Retry-After` headers.
 - **One instance only:** counts are kept in memory. Several instances would each count separately, and would need a shared store such as Redis.
 - **Behind a reverse proxy:** set `TRUST_PROXY`, or all clients share the proxy's IP and therefore one limit. Avoid `TRUST_PROXY=true`, which lets clients spoof their IP through `X-Forwarded-For`.
 
@@ -208,7 +208,7 @@ The author's right to edit and delete doesn't depend on their role, so they keep
 - `GET /memos` lists the memos assigned to you, including your own, with your role on each. Filter by tags with `?tags=a&tags=b` (up to 10 tags). `match=all`, the default, returns memos carrying every given tag; `match=any` returns memos carrying at least one.
 - `POST /memos/create` creates a memo from `title`, `content` and optional `tags`, and returns it with 201.
 - `GET /memos/{memoUuid}` returns your assignment to one memo, with the memo.
-- `PATCH /memos/{memoUuid}` changes a memo's `title`, `content` and `tags`, and returns the memo with its `version` raised by one. Fields left out stay as they are. Tags you send replace all current ones, and `tags: []` removes them all. Send the `version` your changes were made to as `expectedVersion`: if someone changed the memo since, nothing is saved and it returns `409 {"message": "This memo was changed since you started editing it"}`. Without `expectedVersion`, the last edit wins. A body with no changes saves nothing and keeps the version (with `expectedVersion`, it still answers 409 for another version).
+- `PATCH /memos/{memoUuid}` changes a memo's `title`, `content` and `tags`, and returns the memo with its `version` raised by one. Fields left out stay as they are. Tags you send replace all current ones, and `tags: []` removes them all. Send the `version` your changes were made to as `expectedVersion`: if someone changed the memo since, nothing is saved and it returns 409 `MEMO_CHANGED`. Without `expectedVersion`, the last edit wins. A body with no changes saves nothing and keeps the version (with `expectedVersion`, it still answers 409 for another version).
 - `DELETE /memos/{memoUuid}` deletes a memo for everyone it is assigned to and returns 204. Its assignments and tag links are deleted with it; the tags themselves stay, as other memos may use them.
 - `GET /memos/{memoUuid}/assignments` lists everyone a memo is assigned to, oldest assignment first (so the author usually comes first). Each entry has the assignee's `userUuid`, `username`, `displayName` and `role` on the memo, `assignedAt`, and the same three fields for whoever assigned them (`assignedByUuid`, `assignedByUsername`, `assignedByDisplayName`). Email addresses and global roles are never included.
 - `DELETE /memos/{memoUuid}/assignments/{userUuid}` removes a user's assignment to a memo and returns 204. The memo then no longer shows up in their list, and they lose access to it. Removing the author returns 403. It returns 404 if the user isn't assigned to the memo.
@@ -216,7 +216,7 @@ The author's right to edit and delete doesn't depend on their role, so they keep
 
 A memo in a response has `uuid`, `title`, `content`, `authorUuid`, `authorUsername`, `authorDisplayName` (null if the author has none), `createdAt`, `updatedAt` (when it was last edited; `createdAt` if never), `version` (1 for a new memo, raised by every edit; sharing doesn't change it) and `tags`. Tags are stored lowercased and returned sorted.
 
-A memo you have no access to gets the same 403 as one that doesn't exist, `{"message": "Memo not found or you do not have access to it"}`, so the API doesn't reveal which memos exist. An action your role doesn't allow also gets 403, with a message saying who may do it. Invalid bodies and query parameters, including unknown fields, get `422 {"message": "Validation failed", "details": {...}}`.
+A memo you have no access to gets the same 403 `MEMO_NO_ACCESS` as one that doesn't exist, so the API doesn't reveal which memos exist. An action your role doesn't allow also gets 403, with a code and a message saying who may do it. Invalid bodies and query parameters, including unknown fields, get 422 `VALIDATION_FAILED` with `details` (see [Errors](#errors)).
 
 **Tags**
 
@@ -239,13 +239,67 @@ A memo you have no access to gets the same 403 as one that doesn't exist, `{"mes
 Every user has a global role, `USER`, `MOD` or `ADMIN` (`USER` for new accounts), returned as `role` by `GET /users/me`. It is set in the database; no endpoint changes it. Only global `ADMIN`s may change the system settings.
 
 - `GET /settings` returns the system settings. It needs no access token, so that a client can tell before anyone logs in whether registration is open.
-- `PATCH /settings` changes them and returns them all. It needs the access token of a global `ADMIN`; anyone else gets `403 {"message": "Only admins can change the system settings"}`. Settings left out stay as they are.
+- `PATCH /settings` changes them and returns them all. It needs the access token of a global `ADMIN`; anyone else gets 403 `SETTINGS_ADMIN_ONLY`. Settings left out stay as they are.
 
 | Setting               | Default | Meaning                                                                                       |
 | --------------------- | ------- | --------------------------------------------------------------------------------------------- |
 | `registrationEnabled` | `true`  | Whether `POST /auth/register` creates accounts. Turning it off doesn't affect existing users. |
 
 The settings are one row of the `system_settings` table, created by the first change; until then every setting has its default.
+
+## Errors
+
+Every error response has the same body: a `code`, a stable name for what went wrong, and a `message`, an English sentence for people. Clients should tell errors apart by `code`, since messages may be reworded. A 422 also has `details`, the invalid fields keyed like `body.title`, each with tsoa's English `message` and the `value` sent:
+
+```json
+{
+  "code": "VALIDATION_FAILED",
+  "message": "Validation failed",
+  "details": {
+    "body.title": {
+      "message": "Please provide a title that is at least 3 characters long",
+      "value": "a"
+    }
+  }
+}
+```
+
+The codes are the `ErrorCode` type in `src/errors.ts`, and in the OpenAPI spec and `generated/api.ts`:
+
+| Status | Code                          | When                                                                            |
+| ------ | ----------------------------- | ------------------------------------------------------------------------------- |
+| 400    | `VALUE_TOO_LONG`              | A value is too long for the database                                            |
+| 400    | `REFERENCE_MISSING`           | Something the request refers to was deleted meanwhile                           |
+| 4xx    | `BAD_REQUEST`                 | The request itself is malformed, e.g. invalid JSON or a body that is too large  |
+| 401    | `TOKEN_MISSING`               | No access token was sent                                                        |
+| 401    | `TOKEN_INVALID`               | The access token is invalid or expired                                          |
+| 401    | `REFRESH_TOKEN_MISSING`       | No refresh token cookie was sent                                                |
+| 401    | `REFRESH_TOKEN_INVALID`       | The refresh token is invalid, unknown (revoked), or belongs to another user     |
+| 401    | `REFRESH_TOKEN_REUSED`        | The refresh token was already used                                              |
+| 401    | `REFRESH_TOKEN_EXPIRED`       | The refresh token has expired                                                   |
+| 401    | `INVALID_CREDENTIALS`         | Wrong username or password at login                                             |
+| 403    | `REGISTRATION_CLOSED`         | Registration is turned off                                                      |
+| 403    | `INCORRECT_PASSWORD`          | Wrong password when deleting your account                                       |
+| 403    | `SETTINGS_ADMIN_ONLY`         | Only global `ADMIN`s may change the system settings                             |
+| 403    | `TOKENS_ADMIN_ONLY`           | Only global `ADMIN`s may revoke expired tokens                                  |
+| 403    | `MEMO_NO_ACCESS`              | The memo doesn't exist, or you have no access to it                             |
+| 403    | `MEMO_EDIT_FORBIDDEN`         | Your role doesn't allow editing the memo                                        |
+| 403    | `MEMO_DELETE_FORBIDDEN`       | Your role doesn't allow deleting the memo                                       |
+| 403    | `MEMO_ASSIGN_FORBIDDEN`       | Your role doesn't allow assigning the memo                                      |
+| 403    | `ROLE_NOT_ASSIGNABLE`         | Your role doesn't allow assigning that role                                     |
+| 403    | `AUTHOR_NOT_REMOVABLE`        | The author's assignment can't be removed                                        |
+| 403    | `ASSIGNMENT_REMOVE_FORBIDDEN` | Your role doesn't allow removing that assignment                                |
+| 404    | `ROUTE_NOT_FOUND`             | No such endpoint                                                                |
+| 404    | `USER_NOT_FOUND`              | The user doesn't exist                                                          |
+| 404    | `NOT_ASSIGNED`                | The user isn't assigned to the memo                                             |
+| 404    | `RESOURCE_NOT_FOUND`          | Something the request needs was deleted meanwhile                               |
+| 409    | `USERNAME_TAKEN`              | The username is already taken                                                   |
+| 409    | `DUPLICATE_VALUE`             | A value that must be unique is already used, such as a registered email address |
+| 409    | `MEMO_CHANGED`                | The memo changed since the `expectedVersion` the edit was made to               |
+| 409    | `ALREADY_ASSIGNED`            | The user is already assigned to the memo                                        |
+| 422    | `VALIDATION_FAILED`           | Invalid body or query parameters; see `details`                                 |
+| 429    | `TOO_MANY_REQUESTS`           | Over the rate limit                                                             |
+| 500    | `INTERNAL_ERROR`              | Anything unexpected; the details are only logged                                |
 
 ## Logging
 

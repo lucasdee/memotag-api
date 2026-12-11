@@ -157,7 +157,10 @@ describe('POST /auth/refresh', () => {
     const res = await refresh(makeToken());
 
     expect(res.status).toBe(401);
-    expect(res.body).toEqual({ message: 'Invalid or expired refresh token' });
+    expect(res.body).toEqual({
+      code: 'REFRESH_TOKEN_INVALID',
+      message: 'Invalid or expired refresh token',
+    });
     expect(refreshToken.findUnique).not.toHaveBeenCalled();
   });
 
@@ -196,7 +199,10 @@ describe('POST /auth/refresh', () => {
     const res = await refresh(numericSubject);
 
     expect(res.status).toBe(401);
-    expect(res.body).toEqual({ message: 'Invalid or expired refresh token' });
+    expect(res.body).toEqual({
+      code: 'REFRESH_TOKEN_INVALID',
+      message: 'Invalid or expired refresh token',
+    });
     expect(store.get(hashOf(numericSubject))).toMatchObject({ revoked: false });
     expect(store.size).toBe(1);
   });
@@ -209,7 +215,10 @@ describe('POST /auth/refresh', () => {
       const reuse = await refresh(stolen);
 
       expect(reuse.status).toBe(401);
-      expect(reuse.body).toEqual({ message: 'Refresh token has already been used' });
+      expect(reuse.body).toEqual({
+        code: 'REFRESH_TOKEN_REUSED',
+        message: 'Refresh token has already been used',
+      });
       expect([...store.values()].filter((t) => t.familyId === 'family-a')).toEqual([]);
 
       // Whoever holds the latest token of the family is logged out as well.
@@ -253,7 +262,10 @@ describe('POST /auth/refresh', () => {
     const res = await refresh(token);
 
     expect(res.status).toBe(401);
-    expect(res.body).toEqual({ message: 'Refresh token has already been used' });
+    expect(res.body).toEqual({
+      code: 'REFRESH_TOKEN_REUSED',
+      message: 'Refresh token has already been used',
+    });
     expect(refreshToken.create).not.toHaveBeenCalled();
     expect(refreshToken.deleteMany).not.toHaveBeenCalled();
   });
@@ -264,7 +276,10 @@ describe('POST /auth/logout', () => {
     const res = await request(app).post('/auth/logout');
 
     expect(res.status).toBe(401);
-    expect(res.body).toEqual({ message: 'No refresh token in cookie' });
+    expect(res.body).toEqual({
+      code: 'REFRESH_TOKEN_MISSING',
+      message: 'No refresh token in cookie',
+    });
     expect(res.headers['set-cookie']?.[0]).toMatch(CLEARED_COOKIE);
   });
 
@@ -274,7 +289,10 @@ describe('POST /auth/logout', () => {
       const res = await logout(makeToken());
 
       expect(res.status).toBe(401);
-      expect(res.body).toEqual({ message: 'Invalid or expired refresh token' });
+      expect(res.body).toEqual({
+        code: 'REFRESH_TOKEN_INVALID',
+        message: 'Invalid or expired refresh token',
+      });
       expect(res.headers['set-cookie']?.[0]).toMatch(CLEARED_COOKIE);
       expect(refreshToken.delete).not.toHaveBeenCalled();
       expect(refreshToken.deleteMany).not.toHaveBeenCalled();
@@ -339,6 +357,7 @@ describe('POST /auth/logout', () => {
     // With the family gone, the old token is unknown rather than a detected reuse.
     const res = await refresh(first);
     expect(res.status).toBe(401);
+    expect(res.body.code).toBe('REFRESH_TOKEN_INVALID');
     expect(res.body.message).toMatch(/Could not find refresh token/);
   });
 

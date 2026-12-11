@@ -53,7 +53,7 @@ if (env.docsEnabled) {
 
 // Anything no route matched: answer with JSON like the rest of the API, not Express's HTML page.
 app.use(() => {
-  throw new NotFoundError('Route not found');
+  throw new NotFoundError('ROUTE_NOT_FOUND', 'Route not found');
 });
 
 app.use(errorHandler);

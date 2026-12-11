@@ -107,7 +107,7 @@ export class MemoService {
     const role = memo?.users[0]?.role;
     const isAuthor = memo?.authorId === userId;
     if (!memo || (!role && !isAuthor)) {
-      throw new ForbiddenError(NO_ACCESS);
+      throw new ForbiddenError('MEMO_NO_ACCESS', NO_ACCESS);
     }
     return { id: memo.id, authorId: memo.authorId, role, isAuthor };
   }
@@ -116,7 +116,7 @@ export class MemoService {
   async getMemo(memoUuid: string, userId: number): Promise<MemoOnUser> {
     const link = await memoRepository.findUserMemo(memoUuid, userId);
     if (!link) {
-      throw new ForbiddenError(NO_ACCESS);
+      throw new ForbiddenError('MEMO_NO_ACCESS', NO_ACCESS);
     }
     return toMemoOnUserWithMemo(link);
   }
@@ -142,20 +142,24 @@ export class MemoService {
 
     const target = await memoRepository.findAssignment(access.id, userUuid);
     if (!target) {
-      throw new NotFoundError(NOT_ASSIGNED);
+      throw new NotFoundError('NOT_ASSIGNED', NOT_ASSIGNED);
     }
     // The author keeps their assignment, so the memo always stays in their list.
     if (target.userId === access.authorId) {
-      throw new ForbiddenError("The memo's author can't be removed from it");
+      throw new ForbiddenError(
+        'AUTHOR_NOT_REMOVABLE',
+        "The memo's author can't be removed from it",
+      );
     }
     if (!canRemoveAssignment(access, callerId, target)) {
       throw new ForbiddenError(
+        'ASSIGNMENT_REMOVE_FORBIDDEN',
         "Only the memo's ADMINs, its MODs (for USERs) and whoever assigned the user, with a role at least as high, can remove this assignment",
       );
     }
 
     if ((await memoRepository.removeAssignment(access.id, target.userId)) === 0) {
-      throw new NotFoundError(NOT_ASSIGNED);
+      throw new NotFoundError('NOT_ASSIGNED', NOT_ASSIGNED);
     }
   }
 
@@ -177,7 +181,10 @@ export class MemoService {
   ): Promise<Memo> {
     const access = await this.requireAccess(memoUuid, userId);
     if (!canEdit(access)) {
-      throw new ForbiddenError("Only the memo's author, ADMINs and MODs can edit it");
+      throw new ForbiddenError(
+        'MEMO_EDIT_FORBIDDEN',
+        "Only the memo's author, ADMINs and MODs can edit it",
+      );
     }
 
     const { title, content, tags, expectedVersion } = changes;
@@ -193,8 +200,8 @@ export class MemoService {
     );
     if (!memo) {
       // Without a version to compare, nothing matched only because the memo was deleted.
-      if (expectedVersion === undefined) throw new ForbiddenError(NO_ACCESS);
-      throw new ConflictError(MEMO_CHANGED);
+      if (expectedVersion === undefined) throw new ForbiddenError('MEMO_NO_ACCESS', NO_ACCESS);
+      throw new ConflictError('MEMO_CHANGED', MEMO_CHANGED);
     }
     return toMemo(memo);
   }
@@ -240,7 +247,10 @@ export class MemoService {
   async deleteMemo(memoUuid: string, userId: number): Promise<void> {
     const access = await this.requireAccess(memoUuid, userId);
     if (!access.isAuthor && access.role !== Role.ADMIN) {
-      throw new ForbiddenError("Only the memo's author and ADMINs can delete it");
+      throw new ForbiddenError(
+        'MEMO_DELETE_FORBIDDEN',
+        "Only the memo's author and ADMINs can delete it",
+      );
     }
 
     await memoRepository.deleteMemo(access.id);
@@ -257,22 +267,26 @@ export class MemoService {
     const memo = await memoRepository.findMemoAccess(memoUuid, assignedById);
     const callerRole = memo?.users[0]?.role;
     if (!memo || !callerRole) {
-      throw new ForbiddenError(NO_ACCESS);
+      throw new ForbiddenError('MEMO_NO_ACCESS', NO_ACCESS);
     }
 
     // A memo's ADMINs can share it with any role, its MODs only as USER.
     if (callerRole === Role.USER) {
       throw new ForbiddenError(
+        'MEMO_ASSIGN_FORBIDDEN',
         'Only users with sufficient permissions can assign memos to other users',
       );
     }
     if (callerRole !== Role.ADMIN && role !== Role.USER) {
-      throw new ForbiddenError(`Only the memo's ADMINs can assign the ${role} role`);
+      throw new ForbiddenError(
+        'ROLE_NOT_ASSIGNABLE',
+        `Only the memo's ADMINs can assign the ${role} role`,
+      );
     }
 
     const userId = await userRepository.findIdByUuid(userUuid);
     if (userId === null) {
-      throw new NotFoundError('User not found');
+      throw new NotFoundError('USER_NOT_FOUND', 'User not found');
     }
 
     try {
@@ -283,7 +297,7 @@ export class MemoService {
       // The (memoId, userId) primary key rejects a second assignment. Relying on it
       // instead of checking first also covers two identical requests at once.
       if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') {
-        throw new ConflictError('The user is already assigned to the memo');
+        throw new ConflictError('ALREADY_ASSIGNED', 'The user is already assigned to the memo');
       }
       throw err;
     }

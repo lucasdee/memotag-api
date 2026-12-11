@@ -19,7 +19,7 @@ export class SettingsService {
     // was lowered loses the right at once, and a deleted user is refused.
     const user = await userRepository.findById(userId);
     if (user?.role !== Role.ADMIN) {
-      throw new ForbiddenError('Only admins can change the system settings');
+      throw new ForbiddenError('SETTINGS_ADMIN_ONLY', 'Only admins can change the system settings');
     }
 
     return settingsRepository.updateSettings(changes);
