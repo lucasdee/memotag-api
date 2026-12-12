@@ -1,3 +1,4 @@
+import { randomUUID } from 'crypto';
 import { prisma } from '../config/db';
 import { Role } from '../generated/prisma/enums';
 import { userSummarySelect } from './user.repository';
@@ -199,7 +200,10 @@ class MemoRepository {
     });
   }
 
-  /** `tagNames` must already be normalized. */
+  /**
+   * `tagNames` must already be normalized. The memo's uuid and creation time are set here, not
+   * left to the defaults, because the author's assignment keeps copies of them.
+   */
   async createMemo(
     title: string,
     content: string,
@@ -207,16 +211,24 @@ class MemoRepository {
     tagNames: string[] = [],
   ): Promise<PublicMemo> {
     await ensureTags(tagNames);
+    const uuid = randomUUID();
+    const createdAt = new Date();
     return prisma.memo.create({
       data: {
+        uuid,
         title,
         content,
         authorId: createdById,
+        // A new memo counts as last changed when it was created, as with Prisma's own defaults.
+        createdAt,
+        updatedAt: createdAt,
         users: {
           create: {
             userId: createdById,
             assignedById: createdById,
             role: Role.ADMIN,
+            memoCreatedAt: createdAt,
+            memoUuid: uuid,
           },
         },
         tags: { create: connectTags(tagNames) },
@@ -276,18 +288,29 @@ class MemoRepository {
     await prisma.memo.delete({ where: { id: memoId }, select: { id: true } });
   }
 
+  /**
+   * Assigns the memo to the user, with copies of the memo's creation time and uuid. If the memo
+   * is deleted meanwhile, the insert fails on its foreign key (P2003), as it did before the
+   * copies.
+   */
   async assignMemoToUser(
     memoId: number,
     userId: number,
     assignedById: number,
     role: Role,
   ): Promise<PublicMemoOnUser> {
+    const memo = await prisma.memo.findUnique({
+      where: { id: memoId },
+      select: { createdAt: true, uuid: true },
+    });
     return prisma.memoOnUser.create({
       data: {
         memoId,
         userId,
         assignedById,
         role,
+        memoCreatedAt: memo?.createdAt,
+        memoUuid: memo?.uuid,
       },
       select: publicMemoOnUserSelect,
     });

@@ -62,6 +62,8 @@ When any user gets near about 1,000 memos, or when slow `GET /memos` requests sh
 
 ### The fix: copy the sort key onto the assignment
 
+**Status:** step 1 is done. Assignments have nullable `memoCreatedAt` and `memoUuid`, which are backfilled and set with every new assignment, but nothing reads them yet. Step 2 is still to do: fill in the rows the deploy gap missed, make the columns `NOT NULL`, add the index, and sort by them.
+
 The list is filtered by a column of `memos_on_users` (`userId`) and sorted by columns of `memos`. One index can't span two tables, so copy the sort key onto the assignment:
 
 ```prisma
