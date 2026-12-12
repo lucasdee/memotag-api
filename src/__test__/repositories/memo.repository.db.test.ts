@@ -252,6 +252,30 @@ describe('MemoRepository', () => {
       });
     });
 
+    it('assignMemoToUser and createMemo copy the memo’s creation time and uuid', async () => {
+      await memoRepository.assignMemoToUser(memoId, bob.id, alice.id, 'USER');
+      const memo = await prisma.memo.findUniqueOrThrow({ where: { id: memoId } });
+
+      const copies = await prisma.memoOnUser.findMany({
+        where: { memoId },
+        select: { userId: true, memoCreatedAt: true, memoUuid: true },
+        orderBy: { userId: 'asc' },
+      });
+
+      expect(copies).toEqual([
+        { userId: alice.id, memoCreatedAt: memo.createdAt, memoUuid: memo.uuid },
+        { userId: bob.id, memoCreatedAt: memo.createdAt, memoUuid: memo.uuid },
+      ]);
+    });
+
+    it('assignMemoToUser rejects a memo deleted meanwhile on its foreign key', async () => {
+      await prisma.memo.delete({ where: { id: memoId } });
+
+      await expect(
+        memoRepository.assignMemoToUser(memoId, bob.id, alice.id, 'USER'),
+      ).rejects.toMatchObject({ code: 'P2003' });
+    });
+
     it('assignMemoToUser rejects a user who is already assigned', async () => {
       await memoRepository.assignMemoToUser(memoId, bob.id, alice.id, 'USER');
 

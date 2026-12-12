@@ -80,6 +80,11 @@ model MemoOnUser {
   assignedBy    User     @relation("assignedBy", fields: [assignedById], references: [id])
   assignedById  Int     @db.UnsignedInt
   role          Role     @default(USER)
+  // Copies of the memo's createdAt and uuid, which never change, set with every assignment, so
+  // a user's memo list can later be read newest first from an index of their own assignments.
+  // Nullable until every row has them (see docs/memo-list-paging.md).
+  memoCreatedAt DateTime?
+  memoUuid      String?  @db.Char(36)
   @@id([memoId, userId])
 }
 
