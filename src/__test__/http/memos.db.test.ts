@@ -44,7 +44,9 @@ const setRole = (user: User, memoUuid: string, role: Role) =>
 
 /** The titles of the user's memos matching `query`, sorted. */
 const titles = async (user: User, query: string) =>
-  (await listMemos(user, query)).body.map((l: { memo: { title: string } }) => l.memo.title).sort();
+  (await listMemos(user, query)).body.items
+    .map((l: { memo: { title: string } }) => l.memo.title)
+    .sort();
 
 const assign = (by: User, memoUuid: string, userUuid: string, role?: Role) =>
   request(app)
@@ -92,7 +94,7 @@ describe('GET /memos', () => {
     const res = await listMemos(alice);
 
     expect(res.status).toBe(200);
-    expect(res.body).toEqual([]);
+    expect(res.body).toEqual({ items: [], nextCursor: null });
   });
 
   it('returns only the caller’s memos', async () => {
@@ -101,8 +103,8 @@ describe('GET /memos', () => {
 
     const res = await listMemos(alice);
 
-    expect(res.body).toHaveLength(1);
-    expect(res.body[0].memo.title).toBe('Alice memo');
+    expect(res.body.items).toHaveLength(1);
+    expect(res.body.items[0].memo.title).toBe('Alice memo');
   });
 
   it('shows assignees who wrote the memo', async () => {
@@ -111,7 +113,7 @@ describe('GET /memos', () => {
 
     const res = await listMemos(bob);
 
-    expect(res.body[0].memo).toMatchObject({
+    expect(res.body.items[0].memo).toMatchObject({
       authorUuid: alice.uuid,
       authorUsername: 'alice',
       authorDisplayName: 'Alice',
@@ -123,7 +125,10 @@ describe('GET /memos', () => {
 
     const res = await listMemos(bob);
 
-    expect(res.body[0].memo).toMatchObject({ authorUsername: 'bob', authorDisplayName: null });
+    expect(res.body.items[0].memo).toMatchObject({
+      authorUsername: 'bob',
+      authorDisplayName: null,
+    });
   });
 });
 
@@ -142,7 +147,7 @@ describe('POST /memos/create', () => {
     });
 
     const list = await listMemos(alice);
-    expect(list.body).toEqual([
+    expect(list.body.items).toEqual([
       expect.objectContaining({
         memoUuid: res.body.uuid,
         userUuid: alice.uuid,
@@ -223,13 +228,105 @@ describe('GET /memos filtered by tags', () => {
   });
 
   it('includes memos shared with the caller, with their tags', async () => {
-    const [groceries] = (await listMemos(alice, '?tags=shopping')).body;
+    const [groceries] = (await listMemos(alice, '?tags=shopping')).body.items;
     await assign(alice, groceries.memoUuid, bob.uuid);
 
     const res = await listMemos(bob, '?tags=shopping');
 
-    expect(res.body).toHaveLength(1);
-    expect(res.body[0].memo.tags).toEqual(['home', 'shopping']);
+    expect(res.body.items).toHaveLength(1);
+    expect(res.body.items[0].memo.tags).toEqual(['home', 'shopping']);
+  });
+});
+
+describe('GET /memos pages', () => {
+  type Page = { items: { memo: { title: string } }[]; nextCursor: string | null };
+
+  /** Creates `count` memos as `user`, titled 001, 002, … in the order they were created. */
+  const seedMemos = async (user: User, count: number, tags?: string[]) => {
+    for (let i = 1; i <= count; i++) {
+      const uuid = (await createMemo(user, String(i).padStart(3, '0'), 'Content', tags)).body.uuid;
+      // A minute apart, so the order doesn't hang on the clock's resolution.
+      await prisma.memo.update({
+        where: { uuid },
+        data: { createdAt: new Date(Date.UTC(2026, 0, 1, 12, i)) },
+      });
+    }
+  };
+
+  /** Follows nextCursor from the first page to the last, returning each page's titles. */
+  const allPages = async (user: User, query: string) => {
+    const pages: string[][] = [];
+    let cursor: string | null = null;
+    do {
+      const next = cursor ? `&cursor=${encodeURIComponent(cursor)}` : '';
+      const res = await listMemos(user, `?${query}${next}`);
+      expect(res.status).toBe(200);
+      const body = res.body as Page;
+      pages.push(body.items.map((l) => l.memo.title));
+      cursor = body.nextCursor;
+    } while (cursor);
+    return pages;
+  };
+
+  it('returns the newest 20 memos by default, with a cursor for the rest', async () => {
+    await seedMemos(alice, 21);
+
+    const res = await listMemos(alice);
+    const body = res.body as Page;
+
+    expect(body.items).toHaveLength(20);
+    expect(body.items[0].memo.title).toBe('021');
+    expect(body.items[19].memo.title).toBe('002');
+    expect(body.nextCursor).toEqual(expect.any(String));
+  });
+
+  it('pages through every memo once, newest first, ending with a null cursor', async () => {
+    await seedMemos(alice, 5);
+
+    expect(await allPages(alice, 'limit=2')).toEqual([['005', '004'], ['003', '002'], ['001']]);
+  });
+
+  it('ends with a null cursor when the last page is full', async () => {
+    await seedMemos(alice, 4);
+
+    expect(await allPages(alice, 'limit=2')).toEqual([
+      ['004', '003'],
+      ['002', '001'],
+    ]);
+  });
+
+  it('keeps the tag filter across pages', async () => {
+    await seedMemos(alice, 3, ['home']);
+    await createMemo(alice, 'Untagged');
+
+    expect(await allPages(alice, 'tags=home&limit=2')).toEqual([['003', '002'], ['001']]);
+  });
+
+  it('pages only through the caller’s memos', async () => {
+    await seedMemos(alice, 3);
+    await createMemo(bob, 'Bob memo');
+
+    expect((await allPages(alice, 'limit=2')).flat()).toEqual(['003', '002', '001']);
+  });
+
+  it.each([
+    ['limit=0', 'limit'],
+    ['limit=51', 'limit'],
+    ['limit=1.5', 'limit'],
+    ['limit=abc', 'limit'],
+    ['cursor=nonsense', 'cursor'],
+    [`cursor=${'a'.repeat(257)}`, 'cursor'],
+  ])('returns 422 for %s', async (query, field) => {
+    const res = await listMemos(alice, `?${query}`);
+
+    expect(res.status).toBe(422);
+    expect(res.body.code).toBe('VALIDATION_FAILED');
+    expect(res.body.details).toHaveProperty([field]);
+  });
+
+  it('accepts the limit bounds', async () => {
+    expect((await listMemos(alice, '?limit=1')).status).toBe(200);
+    expect((await listMemos(alice, '?limit=50')).status).toBe(200);
   });
 });
 
@@ -421,7 +518,7 @@ describe('PATCH /memos/{memoUuid} versions', () => {
 
     expect(created.version).toBe(1);
     expect(created.updatedAt).toBe(created.createdAt);
-    expect((await listMemos(alice)).body[0].memo).toMatchObject({
+    expect((await listMemos(alice)).body.items[0].memo).toMatchObject({
       version: 1,
       updatedAt: created.updatedAt,
     });
@@ -538,7 +635,7 @@ describe('DELETE /memos/{memoUuid}', () => {
     expect(await prisma.memoOnUser.count()).toBe(0);
     expect(await prisma.memoOnTag.count()).toBe(0);
     for (const user of [alice, bob, carol]) {
-      expect((await listMemos(user)).body).toEqual([]);
+      expect((await listMemos(user)).body.items).toEqual([]);
       expect((await getMemo(user, memoUuid)).status).toBe(403);
     }
   });
@@ -551,7 +648,9 @@ describe('DELETE /memos/{memoUuid}', () => {
     await deleteMemo(alice, memoUuid);
 
     expect(await titles(alice, '?tags=home')).toEqual(['Memo B']);
-    expect((await listMemos(bob)).body).toEqual([expect.objectContaining({ memoUuid: other })]);
+    expect((await listMemos(bob)).body.items).toEqual([
+      expect.objectContaining({ memoUuid: other }),
+    ]);
     expect((await prisma.tag.findMany()).map((t) => t.name)).toEqual(['home']);
   });
 
@@ -568,7 +667,7 @@ describe('DELETE /memos/{memoUuid}', () => {
     await assign(alice, memoUuid, bob.uuid, 'ADMIN');
 
     expect((await deleteMemo(bob, memoUuid)).status).toBe(204);
-    expect((await listMemos(alice)).body).toEqual([]);
+    expect((await listMemos(alice)).body.items).toEqual([]);
   });
 
   it.each(['MOD', 'USER'] as const)('forbids a %s who is not the author', async (role) => {
@@ -631,7 +730,7 @@ describe('POST /memos/assign', () => {
     });
 
     const bobsMemos = await listMemos(bob);
-    expect(bobsMemos.body).toEqual([
+    expect(bobsMemos.body.items).toEqual([
       expect.objectContaining({
         memoUuid,
         role: 'USER',
@@ -660,7 +759,7 @@ describe('POST /memos/assign', () => {
 
       expect(res.status).toBe(201);
       expect(res.body.role).toBe(role);
-      expect(await listMemos(bob).then((r) => r.body[0].role)).toBe(role);
+      expect(await listMemos(bob).then((r) => r.body.items[0].role)).toBe(role);
     },
   );
 
@@ -697,7 +796,7 @@ describe('POST /memos/assign', () => {
         code: 'ROLE_NOT_ASSIGNABLE',
         message: `Only the memo's ADMINs can assign the ${role} role`,
       });
-      expect(await listMemos(carol).then((r) => r.body)).toEqual([]);
+      expect(await listMemos(carol).then((r) => r.body.items)).toEqual([]);
     },
   );
 
@@ -708,7 +807,7 @@ describe('POST /memos/assign', () => {
     const res = await assign(bob, memoUuid, carol.uuid);
 
     expect(res.status).toBe(403);
-    expect(await listMemos(carol).then((r) => r.body)).toEqual([]);
+    expect(await listMemos(carol).then((r) => r.body.items)).toEqual([]);
   });
 
   it('forbids sharing a memo the caller has no access to, answering as for a missing memo', async () => {
@@ -916,7 +1015,7 @@ describe('DELETE /memos/{memoUuid}/assignments/{userUuid}', () => {
 
       expect(res.status).toBe(204);
       expect(res.body).toEqual({});
-      expect(await listMemos(carol).then((r) => r.body)).toEqual([]);
+      expect(await listMemos(carol).then((r) => r.body.items)).toEqual([]);
       expect((await getMemo(carol, memoUuid)).status).toBe(403);
     },
   );
@@ -961,7 +1060,7 @@ describe('DELETE /memos/{memoUuid}/assignments/{userUuid}', () => {
     await assign(alice, memoUuid, bob.uuid, role);
 
     expect((await removeAssignment(bob, memoUuid, bob.uuid)).status).toBe(204);
-    expect(await listMemos(bob).then((r) => r.body)).toEqual([]);
+    expect(await listMemos(bob).then((r) => r.body.items)).toEqual([]);
     expect(await assignees(memoUuid)).toEqual([alice.uuid]);
   });
 
@@ -1010,7 +1109,7 @@ describe('DELETE /memos/{memoUuid}/assignments/{userUuid}', () => {
 
       expect(res.status).toBe(403);
       expect(res.body).toEqual(AUTHOR_STAYS);
-      expect(await listMemos(alice).then((r) => r.body)).toHaveLength(1);
+      expect(await listMemos(alice).then((r) => r.body.items)).toHaveLength(1);
     },
   );
 
@@ -1033,7 +1132,7 @@ describe('DELETE /memos/{memoUuid}/assignments/{userUuid}', () => {
     await removeAssignment(alice, memoUuid, bob.uuid);
 
     expect(
-      await listMemos(bob).then((r) => r.body.map((l: { memoUuid: string }) => l.memoUuid)),
+      await listMemos(bob).then((r) => r.body.items.map((l: { memoUuid: string }) => l.memoUuid)),
     ).toEqual([otherUuid]);
     expect(await assignees(memoUuid)).toEqual([alice.uuid, carol.uuid].sort());
   });
@@ -1184,8 +1283,9 @@ describe('memo data exposure', () => {
 
     const res = await listMemos(alice);
 
-    expect(Object.keys(res.body[0]).sort()).toEqual([...MEMO_ON_USER_FIELDS, 'memo'].sort());
-    expect(Object.keys(res.body[0].memo).sort()).toEqual(MEMO_FIELDS);
+    expect(Object.keys(res.body).sort()).toEqual(['items', 'nextCursor']);
+    expect(Object.keys(res.body.items[0]).sort()).toEqual([...MEMO_ON_USER_FIELDS, 'memo'].sort());
+    expect(Object.keys(res.body.items[0].memo).sort()).toEqual(MEMO_FIELDS);
     expectNoNumbers(res.body);
   });
 });

@@ -206,7 +206,7 @@ The author's right to edit and delete doesn't depend on their role, so they keep
 
 **Memos**
 
-- `GET /memos` lists the memos assigned to you, including your own, with your role on each. Filter by tags with `?tags=a&tags=b` (up to 10 tags). `match=all`, the default, returns memos carrying every given tag; `match=any` returns memos carrying at least one.
+- `GET /memos` lists the memos assigned to you, including your own, with your role on each, newest first, one page at a time. The response is `{ items, nextCursor }`: `limit` sets the page size (1–50, 20 by default), and for the next page you pass `nextCursor` back as `cursor`, with the same filters; it is `null` on the last page. The cursor is opaque: send it back unchanged, as its format may change. Filter by tags with `?tags=a&tags=b` (up to 10 tags). `match=all`, the default, returns memos carrying every given tag; `match=any` returns memos carrying at least one. (Before paging, this endpoint returned a plain array of every memo.)
 - `POST /memos/create` creates a memo from `title`, `content` and optional `tags`, and returns it with 201.
 - `GET /memos/{memoUuid}` returns your assignment to one memo, with the memo.
 - `PATCH /memos/{memoUuid}` changes a memo's `title`, `content` and `tags`, and returns the memo with its `version` raised by one. Fields left out stay as they are. Tags you send replace all current ones, and `tags: []` removes them all. Send the `version` your changes were made to as `expectedVersion`: if someone changed the memo since, nothing is saved and it returns 409 `MEMO_CHANGED`. Without `expectedVersion`, the last edit wins. A body with no changes saves nothing and keeps the version (with `expectedVersion`, it still answers 409 for another version).

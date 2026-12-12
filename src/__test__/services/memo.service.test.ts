@@ -1,9 +1,11 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { memoService, normalizeTags } from '../../services/memo.service';
+import { ValidateError } from '@tsoa/runtime';
+import { MEMO_LIST_DEFAULT_LIMIT, memoService, normalizeTags } from '../../services/memo.service';
 import { memoRepository } from '../../repositories/memo.repository';
 import { userRepository } from '../../repositories/user.repository';
 import { ConflictError, ForbiddenError, NotFoundError } from '../../errors';
 import { prismaError } from '../helpers/errors';
+import { decodeMemoCursor, encodeMemoCursor } from '../../utils/memoCursor';
 
 vi.mock('../../repositories/memo.repository', () => ({
   memoRepository: {
@@ -97,25 +99,91 @@ beforeEach(() => {
 });
 
 describe('MemoService.listUserMemos', () => {
+  /** `count` links to memos created a minute apart, newest first, as the repository orders them. */
+  const links = (count: number) =>
+    Array.from({ length: count }, (_, i) => ({
+      ...publicLink,
+      memo: {
+        ...publicMemo,
+        uuid: `00000000-0000-4000-8000-00000000000${i}`,
+        createdAt: new Date(createdAt.getTime() - i * 60_000),
+      },
+    }));
+
   it('returns the user’s memos with related records flattened to uuids', async () => {
     memos.listUserMemos.mockResolvedValue([{ ...publicLink, memo: publicMemo }]);
 
-    expect(await memoService.listUserMemos(1)).toEqual([{ ...linkDto, memo: memoDto }]);
-    expect(memos.listUserMemos).toHaveBeenCalledWith(1, { tags: [], match: 'all' });
+    expect(await memoService.listUserMemos(1)).toEqual({
+      items: [{ ...linkDto, memo: memoDto }],
+      nextCursor: null,
+    });
+    expect(memos.listUserMemos).toHaveBeenCalledWith(
+      1,
+      { tags: [], match: 'all' },
+      { take: MEMO_LIST_DEFAULT_LIMIT + 1, after: undefined },
+    );
   });
 
   it('normalizes the tag filter and passes the match mode through', async () => {
     memos.listUserMemos.mockResolvedValue([]);
 
-    await memoService.listUserMemos(1, ['Home', ' home', 'WORK'], 'any');
+    await memoService.listUserMemos(1, { tags: ['Home', ' home', 'WORK'], match: 'any' });
 
-    expect(memos.listUserMemos).toHaveBeenCalledWith(1, { tags: ['home', 'work'], match: 'any' });
+    expect(memos.listUserMemos).toHaveBeenCalledWith(
+      1,
+      { tags: ['home', 'work'], match: 'any' },
+      expect.anything(),
+    );
+  });
+
+  it('asks for one more than the limit, and returns a cursor after the last memo kept', async () => {
+    memos.listUserMemos.mockResolvedValue(links(3));
+
+    const page = await memoService.listUserMemos(1, { limit: 2 });
+
+    expect(memos.listUserMemos).toHaveBeenCalledWith(1, expect.anything(), {
+      take: 3,
+      after: undefined,
+    });
+    const [first, second] = links(2);
+    expect(page.items.map((item) => item.memo?.uuid)).toEqual([first.memo.uuid, second.memo.uuid]);
+    expect(decodeMemoCursor(page.nextCursor!)).toEqual({
+      createdAt: second.memo.createdAt,
+      uuid: second.memo.uuid,
+    });
+  });
+
+  it('returns no cursor when nothing follows the page', async () => {
+    memos.listUserMemos.mockResolvedValue(links(2));
+
+    expect((await memoService.listUserMemos(1, { limit: 2 })).nextCursor).toBeNull();
+  });
+
+  it('starts after the position in the cursor', async () => {
+    memos.listUserMemos.mockResolvedValue([]);
+    const after = { createdAt, uuid: '123e4567-e89b-12d3-a456-426614174000' };
+
+    await memoService.listUserMemos(1, { cursor: encodeMemoCursor(after) });
+
+    expect(memos.listUserMemos).toHaveBeenCalledWith(1, expect.anything(), {
+      take: MEMO_LIST_DEFAULT_LIMIT + 1,
+      after,
+    });
+  });
+
+  it('rejects a malformed cursor before querying', async () => {
+    await expect(memoService.listUserMemos(1, { cursor: 'nonsense' })).rejects.toBeInstanceOf(
+      ValidateError,
+    );
+    expect(memos.listUserMemos).not.toHaveBeenCalled();
   });
 
   it('returns each memo’s tags as sorted names', async () => {
     memos.listUserMemos.mockResolvedValue([{ ...publicLink, memo: withTags('work', 'home') }]);
 
-    const [link] = await memoService.listUserMemos(1);
+    const {
+      items: [link],
+    } = await memoService.listUserMemos(1);
 
     expect(link.memo?.tags).toEqual(['home', 'work']);
   });

@@ -22,6 +22,7 @@ import {
   MemoOnUser,
   MemoCreateRequest,
   MemoOnUserCreateRequest,
+  MemoPage,
   MemoUpdateRequest,
   TagName,
 } from '../dtos/memo.dto';
@@ -31,10 +32,18 @@ import type { ErrorResponse } from '../dtos/error.dto';
 @Tags('Memos')
 export class MemosController extends Controller {
   /**
-   * Lists the memos assigned to you, optionally filtered by tags.
+   * Lists the memos assigned to you, newest first, one page at a time, optionally filtered by
+   * tags. For the next page, pass the response's `nextCursor` back as `cursor`, with the same
+   * filters.
    * @param tags Only memos with these tags. Repeat the parameter for several: `?tags=a&tags=b`.
    * @maxItems tags 10 Please provide at most 10 tags
    * @param match `all` (the default): memos carrying every given tag. `any`: memos carrying at least one.
+   * @param limit How many memos to return, 20 by default.
+   * @isInt limit Please provide a whole number
+   * @minimum limit 1 Please provide a limit of at least 1
+   * @maximum limit 50 Please provide a limit of at most 50
+   * @param cursor Where the page starts: the previous page's `nextCursor`, unchanged.
+   * @maxLength cursor 256 Please provide the nextCursor of a previous page as the cursor
    */
   @Get('')
   @Security('jwt')
@@ -42,8 +51,10 @@ export class MemosController extends Controller {
     @Request() req: AuthenticatedRequest,
     @QueryParam() tags?: TagName[],
     @QueryParam() match?: 'all' | 'any',
-  ): Promise<MemoOnUser[]> {
-    return await memoService.listUserMemos(req.user!.userId, tags, match);
+    @QueryParam() limit?: number,
+    @QueryParam() cursor?: string,
+  ): Promise<MemoPage> {
+    return await memoService.listUserMemos(req.user!.userId, { tags, match, limit, cursor });
   }
 
   @Post('create')

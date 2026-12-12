@@ -64,6 +64,20 @@ export class MemoOnUser {
   memo?: Memo;
 }
 
+/** A page of the memos assigned to you, newest first. */
+export class MemoPage {
+  items!: MemoOnUser[];
+
+  /**
+   * Pass it as `cursor` to get the next page; null on the last page. It is opaque: send it
+   * back unchanged, and don't build or read it, as its format may change.
+   */
+  @Example(
+    'eyJzIjoibmV3ZXN0IiwiYyI6IjIwMjQtMDEtMDFUMDA6MDA6MDAuMDAwWiIsInUiOiIxMjNlNDU2Ny1lODliLTEyZDMtYTQ1Ni00MjY2MTQxNzQwMDAifQ',
+  )
+  nextCursor!: string | null;
+}
+
 /** A user a memo is assigned to, with their role on it and who assigned them. */
 export class MemoAssignment {
   @Example('9b2d7c1e-4f3a-4b6c-9d8e-7f6a5b4c3d2e')

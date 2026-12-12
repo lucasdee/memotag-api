@@ -128,6 +128,67 @@ describe('MemoRepository', () => {
     });
   });
 
+  describe('listUserMemos order and pages', () => {
+    type Filter = Parameters<typeof memoRepository.listUserMemos>[1];
+    type Page = Parameters<typeof memoRepository.listUserMemos>[2];
+    const home: Filter = { tags: ['home'], match: 'all' };
+
+    /** Alice's memos as returned, in that order. */
+    const page = async (filter?: Filter, paging?: Page) =>
+      (await memoRepository.listUserMemos(alice.id, filter, paging)).map((l) => l.memo);
+
+    beforeEach(async () => {
+      // C and D are created at the same moment; E is the newest.
+      const memos: [string, number, string[]][] = [
+        ['A', 1, ['home']],
+        ['B', 2, []],
+        ['C', 3, ['home']],
+        ['D', 3, []],
+        ['E', 4, ['home']],
+      ];
+      for (const [title, minute, tags] of memos) {
+        const id = await memoBy(alice, title, tags);
+        const createdAt = new Date(Date.UTC(2026, 0, 1, 12, minute));
+        await prisma.memo.update({ where: { id }, data: { createdAt } });
+      }
+    });
+
+    it('returns memos newest first, and memos created at once by uuid, descending', async () => {
+      const memos = await page();
+      const tied = memos.slice(1, 3);
+
+      expect(memos.map((m) => m.title)).toEqual(['E', ...tied.map((m) => m.title), 'B', 'A']);
+      expect(tied.map((m) => m.title).sort()).toEqual(['C', 'D']);
+      expect(tied[0].uuid > tied[1].uuid).toBe(true);
+    });
+
+    it('takes at most `take` memos', async () => {
+      expect((await page(undefined, { take: 2 })).map((m) => m.title)).toEqual(
+        (await page()).slice(0, 2).map((m) => m.title),
+      );
+    });
+
+    it('continues after a position without overlap or gaps, also between memos created at once', async () => {
+      const seen: string[] = [];
+      let after: PublicMemo | undefined;
+      for (;;) {
+        const memos = await page(undefined, { take: 2, after });
+        if (memos.length === 0) break;
+        seen.push(...memos.map((m) => m.uuid));
+        after = memos.at(-1);
+      }
+
+      expect(seen).toEqual((await page()).map((m) => m.uuid));
+    });
+
+    it('combines the position with a tag filter', async () => {
+      const [first] = await page(home, { take: 1 });
+
+      expect(first.title).toBe('E');
+      expect((await page(home, { after: first })).map((m) => m.title)).toEqual(['C', 'A']);
+    });
+  });
+
   it('listUserTags counts only the memos the user is assigned to', async () => {
     const shared = await memoBy(alice, 'Shared', ['home', 'work']);
     await memoBy(alice, 'Own', ['home']);
