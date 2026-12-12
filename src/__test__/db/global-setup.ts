@@ -6,7 +6,7 @@ const root = resolve(import.meta.dirname, '../../..');
 
 /** Runs a command, showing its output only if it fails. */
 const run = (command: string, args: string[], options: SpawnSyncOptions = {}) => {
-  const result = spawnSync(command, args, { cwd: root, encoding: 'utf8', ...options });
+  const result = spawnSync(command, args, { cwd: root, ...options, encoding: 'utf8' });
   if (result.error) return { ok: false, output: String(result.error) };
   return { ok: result.status === 0, output: `${result.stdout}${result.stderr}` };
 };
