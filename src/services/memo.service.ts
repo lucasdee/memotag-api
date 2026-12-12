@@ -66,6 +66,7 @@ export const MEMO_LIST_DEFAULT_LIMIT = 20;
 type MemoListParams = {
   tags?: string[];
   match?: 'all' | 'any';
+  q?: string;
   limit?: number;
   cursor?: string;
 };
@@ -214,17 +215,18 @@ class MemoService {
 
   /**
    * One page of the user's memos, newest first. With tags, only memos carrying `all` of them
-   * (the default) or `any` one of them. `cursor` is the previous page's `nextCursor`.
+   * (the default) or `any` one of them; with `q`, only memos whose title contains it. `cursor`
+   * is the previous page's `nextCursor`.
    */
   async listUserMemos(
     userId: number,
-    { tags, match = 'all', limit = MEMO_LIST_DEFAULT_LIMIT, cursor }: MemoListParams = {},
+    { tags, match = 'all', q, limit = MEMO_LIST_DEFAULT_LIMIT, cursor }: MemoListParams = {},
   ): Promise<MemoPage> {
     const after = cursor === undefined ? undefined : decodeMemoCursor(cursor);
     // One more than asked for tells whether another page follows, without a second query.
     const links = await memoRepository.listUserMemos(
       userId,
-      { tags: normalizeTags(tags), match },
+      { tags: normalizeTags(tags), match, q },
       { take: limit + 1, after },
     );
     const items = links.slice(0, limit);

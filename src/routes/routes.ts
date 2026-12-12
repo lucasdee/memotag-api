@@ -464,6 +464,7 @@ export function RegisterRoutes(app: Router) {
                 req: {"in":"request","name":"req","required":true,"dataType":"object"},
                 tags: {"in":"query","name":"tags","dataType":"array","array":{"dataType":"refAlias","ref":"TagName"},"validators":{"maxItems":{"errorMsg":"Please provide at most 10 tags","value":10}}},
                 match: {"in":"query","name":"match","dataType":"union","subSchemas":[{"dataType":"enum","enums":["all"]},{"dataType":"enum","enums":["any"]}]},
+                q: {"in":"query","name":"q","dataType":"string","validators":{"minLength":{"errorMsg":"Please provide at least 1 character to search for","value":1},"maxLength":{"errorMsg":"Please provide at most 128 characters to search for","value":128}}},
                 limit: {"in":"query","name":"limit","dataType":"integer","validators":{"isInt":{"errorMsg":"Please provide a whole number"},"minimum":{"errorMsg":"Please provide a limit of at least 1","value":1},"maximum":{"errorMsg":"Please provide a limit of at most 50","value":50}}},
                 cursor: {"in":"query","name":"cursor","dataType":"string","validators":{"maxLength":{"errorMsg":"Please provide the nextCursor of a previous page as the cursor","value":256}}},
         };

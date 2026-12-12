@@ -951,7 +951,7 @@
 						}
 					}
 				},
-				"description": "Lists the memos assigned to you, newest first, one page at a time, optionally filtered by\ntags. For the next page, pass the response's `nextCursor` back as `cursor`, with the same\nfilters.",
+				"description": "Lists the memos assigned to you, newest first, one page at a time, optionally filtered by\ntags and title. For the next page, pass the response's `nextCursor` back as `cursor`, with\nthe same filters.",
 				"tags": [
 					"Memos"
 				],
@@ -985,6 +985,17 @@
 								"all",
 								"any"
 							]
+						}
+					},
+					{
+						"description": "Only memos whose title contains this, ignoring case and accents.",
+						"in": "query",
+						"name": "q",
+						"required": false,
+						"schema": {
+							"type": "string",
+							"minLength": 1,
+							"maxLength": 128
 						}
 					},
 					{

@@ -81,7 +81,7 @@ Requests flow **controller → service → repository → Prisma**. Keep each la
 - The `users` table is `utf8mb4_bin`, so usernames are case-sensitive. It is set for the whole table by migration `20261202120000_users_table_binary`, because Prisma can't declare a collation. A test checks that every text column of `users` is binary.
 - Usernames are stored and looked up in NFC (`normalizeUsername`). Emails are NFC and lowercased (`normalizeEmail`). Lengths are checked again after normalizing (`normalizeNew*`). Tags are trimmed, lowercased and de-duplicated (`normalizeTags`).
 - Uuids are lowercased before lookups on `users` (`findIdByUuid`, `findAssignment`), so either case is accepted.
-- User search is raw SQL with `COLLATE utf8mb4_unicode_ci` to ignore case and accents. Escape LIKE wildcards (`likeContaining`).
+- User search is raw SQL with `COLLATE utf8mb4_unicode_ci` to ignore case and accents. The memo title search (`q`) is a Prisma `contains`, as `memos` is already `utf8mb4_unicode_ci`. Both escape LIKE wildcards with `escapeLike` (`utils/like.ts`): Prisma's `contains` doesn't.
 
 **Auth**
 

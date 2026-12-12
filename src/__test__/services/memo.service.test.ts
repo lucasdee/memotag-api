@@ -136,6 +136,18 @@ describe('MemoService.listUserMemos', () => {
     );
   });
 
+  it('passes the title search through as sent', async () => {
+    memos.listUserMemos.mockResolvedValue([]);
+
+    await memoService.listUserMemos(1, { q: ' Report ' });
+
+    expect(memos.listUserMemos).toHaveBeenCalledWith(
+      1,
+      { tags: [], match: 'all', q: ' Report ' },
+      expect.anything(),
+    );
+  });
+
   it('asks for one more than the limit, and returns a cursor after the last memo kept', async () => {
     memos.listUserMemos.mockResolvedValue(links(3));
 

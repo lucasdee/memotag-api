@@ -29,15 +29,13 @@ The cursor is base64url of JSON: `{ "s": "newest", "c": "<createdAt ISO>", "u": 
 - **Strict decoding.** `decodeMemoCursor` checks the base64, the JSON, `s`, an ISO date that round-trips exactly, and a lowercase uuid. Anything else is a 422 `VALIDATION_FAILED` with `details.cursor`, keyed like tsoa's own query parameter errors, never a 500. `@maxLength cursor 256` keeps oversized input away from the decoder.
 - **No internal ids.** The tie-break is the memo's uuid, not its numeric id. The cursor is readable, and numeric ids must never leave the API.
 
-## Later: search by title or tags
+## Search by title or tags
 
-This fits the current design as it is.
-
-- Tags already work with the cursor: `tagWhere` and `afterWhere` are combined under `AND`.
-- Title search is one more `AND` condition in the `where` clause, for example `memo.title contains`. The results stay newest first, so the same `s: "newest"` cursor pages them.
-- Use one `q` parameter plus a `sort` parameter (`newest` by default, `relevance` later), not separate `title` and `q` parameters.
-- **To check then:** the `memos.title` column's collation (does matching ignore case and accents?). Also escape `%` and `_` in the user's term so they match literally, as user search does with `likeContaining`.
-- **The cursor isn't tied to the filter** in `newest` mode. A cursor reused with another filter only cuts the list off at a date, which is harmless.
+- `tags` (with `match`) and `q` (the title contains it) are conditions under the same `AND` as the cursor: `tagWhere`, `titleWhere` and `afterWhere` in `MemoRepository.listUserMemos`. The results stay newest first, so the same `s: "newest"` cursor pages them.
+- `q` is a Prisma `title: { contains }`. The `memos` table is `utf8mb4_unicode_ci`, so it ignores case and accents without a raw query (user search needs one, as `users` is binary). Letters that don't decompose into a base letter and an accent are letters of their own there: `ł` matches only `ł` and `Ł`, not `l`.
+- Prisma does **not** escape `%`, `_` and `\` in `contains`, so `titleWhere` escapes them (`escapeLike`, shared with user search), and they match literally; `memos.db.test.ts` checks it.
+- `q` is one parameter, so a `sort` parameter (`newest` by default, `relevance` later) can join it without a second search parameter.
+- **The cursor isn't tied to the filter** in `newest` mode. A cursor reused with another filter only cuts the list off at a date, which is harmless. Clients start from the first page when the filter changes.
 
 ## Later: relevance search
 
@@ -70,7 +68,7 @@ model MemoOnUser {
 - A memo's `createdAt` and `uuid` never change, so the copies can't go stale.
 - **Every place that creates an assignment sets them.** `createMemo` sets the memo's uuid, `createdAt` and `updatedAt` itself, so the author's assignment can copy them. `assignMemoToUser` reads them from the memo, and returns null if the memo no longer exists (the service answers 403 `MEMO_NO_ACCESS`).
 - **Tests** that change a memo's creation time use `setMemoCreatedAt` (`src/__test__/helpers/test-db.ts`), which moves the copies with it.
-- The tag filter still checks a memo's tags row by row along the index, stopping at `limit + 1` matches. A rare tag in a long list can still read many rows.
+- The tag filter and the title search still check each memo row by row along the index, stopping at `limit + 1` matches. A rare tag or term in a long list can still read many rows. No B-tree index can serve `contains`; the `FULLTEXT` index of a relevance search would.
 - Cost: about 50 bytes per assignment for the copies and the index.
 
 ### How it was deployed
