@@ -1,6 +1,6 @@
 # Memo list paging
 
-`GET /memos` returns the memos assigned to the caller a page at a time, newest first. This document explains how the paging works and why, and what to do later: search, and an index if the list gets slow. The endpoint itself (its parameters and response) is described in the README's memo endpoints section.
+`GET /memos` returns the memos assigned to the caller a page at a time, newest first. This document explains how the paging works and why, the index the list is read from, and what to do later: search. The endpoint itself (its parameters and response) is described in the README's memo endpoints section.
 
 The paging exists for [memotag-pwa](https://github.com/lucasdee/memotag-pwa), whose memo list loads more as you scroll.
 
@@ -9,7 +9,7 @@ The paging exists for [memotag-pwa](https://github.com/lucasdee/memotag-pwa), wh
 - The response is `MemoPage`: `{ items, nextCursor }`. `limit` sets the page size (1–50, 20 by default), and `cursor` is the previous page's `nextCursor`, passed back unchanged. `nextCursor` is `null` on the last page.
 - The order is `memo.createdAt desc`, then `memo.uuid desc`. The uuid breaks ties between memos created in the same millisecond, so the order is total and pages never overlap.
 - The service asks the repository for `limit + 1` rows. The extra row only tells it whether another page follows, so a client never makes a request that comes back empty.
-- The code: `src/utils/memoCursor.ts` (the cursor), `MemoService.listUserMemos` (limit + 1 and `nextCursor`), `MemoRepository.listUserMemos` (`orderBy`, and `afterWhere` for the cursor).
+- The code: `src/utils/memoCursor.ts` (the cursor), `MemoService.listUserMemos` (limit + 1 and `nextCursor`), `MemoRepository.listUserMemos` (`orderBy`, and `afterWhere` for the cursor, both on the assignment's copies of the sort key; see [the index](#the-index-for-the-lists-sort)).
 
 ## Why keyset paging, not offset
 
@@ -46,42 +46,41 @@ This fits the current design as it is.
 - The cursor becomes `{ s: "relevance", q: <hash of q>, score, u }`. A cursor used with another `q` is a 422.
 - **Expect some drift.** InnoDB's relevance scores depend on statistics for the whole table, so they can change between two page loads. A memo may then repeat or be skipped at a page boundary. Accept that, and have clients de-duplicate by uuid.
 
-## Later: an index for the list's sort (only when measured as slow)
+## The index for the list's sort
 
-### Today
+### The problem it solves
 
-A page reads all of the user's N assignments, through the foreign-key index on `memos_on_users.userId`. It joins each one to `memos` by primary key, sorts them in memory by `createdAt, uuid` (a filesort), then returns the first `limit + 1`.
+The list is filtered by a column of `memos_on_users` (`userId`) and was sorted by columns of `memos` (`createdAt`, `uuid`). One index can't span two tables. So every page read all of the user's N assignments, joined each one to its memo, and sorted them in memory (a filesort) before returning the first `limit + 1`. Every page cost about N, whatever `limit` was.
 
-- Every page costs about N, whatever `limit` is: the database can't know which memos are newest without reading them all.
-- Only N matters, the number of memos assigned to one user. Other users' memos are never read.
-- At hundreds of memos per user this takes well under a millisecond. At about 1,000 it takes a few milliseconds, and at 10,000 or more, tens of milliseconds. These are estimates, not measurements.
+### How it works
 
-### When to act
-
-When any user gets near about 1,000 memos, or when slow `GET /memos` requests show up. Check first with `EXPLAIN ANALYZE` on the SQL Prisma generates.
-
-### The fix: copy the sort key onto the assignment
-
-**Status:** step 1 is done. Assignments have nullable `memoCreatedAt` and `memoUuid`, which are backfilled and set with every new assignment, but nothing reads them yet. Step 2 is still to do: fill in the rows the deploy gap missed, make the columns `NOT NULL`, add the index, and sort by them.
-
-The list is filtered by a column of `memos_on_users` (`userId`) and sorted by columns of `memos`. One index can't span two tables, so copy the sort key onto the assignment:
+Each assignment keeps copies of its memo's `createdAt` and `uuid` (`memoCreatedAt`, `memoUuid`), indexed with the user:
 
 ```prisma
 model MemoOnUser {
   …
   memoCreatedAt DateTime
   memoUuid      String   @db.Char(36)
-  @@index([userId, memoCreatedAt(sort: Desc), memoUuid(sort: Desc)])
+  @@index([userId, memoCreatedAt, memoUuid])
 }
 ```
 
-- A page is then one range read of that index: exactly `limit + 1` entries, with no sort, whatever N is.
-- `MemoRepository.listUserMemos` orders by the new columns and `afterWhere` compares them. `createMemo` and `assignMemoToUser` fill them in.
+- `MemoRepository.listUserMemos` orders by `memoCreatedAt desc, memoUuid desc`, and `afterWhere` compares the cursor with the copies. A page is a backward range read of that index: `limit + 1` entries, with no sort, whatever N is. MariaDB reads an ascending index backwards for a descending order, so the index needs no `DESC`.
+- The copies hold the same values as the memo, so the order, the cursor format, the API contract and the PWA are what they were before the index.
 - A memo's `createdAt` and `uuid` never change, so the copies can't go stale.
-- The cursor format, the API contract and the PWA don't change.
-- **Deploy in two steps.** Migrations run while the previous release still serves requests, and it would insert assignments without the new columns. So first add them nullable and backfill them; then, once the new code is live, a second migration makes them `NOT NULL`.
-- **Costs:** duplicated data, a slightly larger table and index (about 50 bytes per assignment), and a tag filter that still checks tags memo by memo (though it can stop at `limit + 1` matches).
-- **Size:** about 1–2 small PRs, half a day. The db tests check that the copies are filled, that the backfill works, and that paging still passes; `migrations.db.test.ts` checks the schema.
+- **Every place that creates an assignment sets them.** `createMemo` sets the memo's uuid, `createdAt` and `updatedAt` itself, so the author's assignment can copy them. `assignMemoToUser` reads them from the memo, and returns null if the memo no longer exists (the service answers 403 `MEMO_NO_ACCESS`).
+- **Tests** that change a memo's creation time use `setMemoCreatedAt` (`src/__test__/helpers/test-db.ts`), which moves the copies with it.
+- The tag filter still checks a memo's tags row by row along the index, stopping at `limit + 1` matches. A rare tag in a long list can still read many rows.
+- Cost: about 50 bytes per assignment for the copies and the index.
+
+### How it was deployed
+
+Migrations run while the previous release still serves requests, so this took two steps:
+
+1. `20261212120000_assignment_memo_sort_key` added the columns nullable and backfilled them, and that release set them on every new assignment. Nothing read them yet.
+2. `20261212180000_memo_list_sort_index` filled in the assignments created while step 1's migration ran, made the columns `NOT NULL`, added the index, and its release sorts the list by them.
+
+A change of the same kind (a new required copy, or another order) needs the same two steps.
 
 ### Not chosen: an index on `memos(createdAt, uuid)` alone
 

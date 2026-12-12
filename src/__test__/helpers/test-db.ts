@@ -59,6 +59,15 @@ export const seedRefreshToken = (
 export const memoIdOf = async (memoUuid: string) =>
   (await prisma.memo.findUnique({ where: { uuid: memoUuid }, select: { id: true } }))?.id;
 
+/**
+ * Changes when a memo was created, together with its assignments' copies of that time, which
+ * the memo list sorts by. Tests use it to give memos a known order.
+ */
+export const setMemoCreatedAt = async (memoId: number, createdAt: Date) => {
+  await prisma.memo.update({ where: { id: memoId }, data: { createdAt } });
+  await prisma.memoOnUser.updateMany({ where: { memoId }, data: { memoCreatedAt: createdAt } });
+};
+
 /** The where clause for the user's assignment to the memo. */
 const assignmentOf = async (user: Pick<User, 'id'>, memoUuid: string) => ({
   memoId_userId: { memoId: (await memoIdOf(memoUuid))!, userId: user.id },

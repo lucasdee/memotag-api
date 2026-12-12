@@ -81,11 +81,12 @@ model MemoOnUser {
   assignedById  Int     @db.UnsignedInt
   role          Role     @default(USER)
   // Copies of the memo's createdAt and uuid, which never change, set with every assignment, so
-  // a user's memo list can later be read newest first from an index of their own assignments.
-  // Nullable until every row has them (see docs/memo-list-paging.md).
-  memoCreatedAt DateTime?
-  memoUuid      String?  @db.Char(36)
+  // a user's memo list is read newest first from the index below, without sorting all of their
+  // memos (see docs/memo-list-paging.md).
+  memoCreatedAt DateTime
+  memoUuid      String   @db.Char(36)
   @@id([memoId, userId])
+  @@index([userId, memoCreatedAt, memoUuid])
 }
 
 model Tag {
