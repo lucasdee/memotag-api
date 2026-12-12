@@ -40,23 +40,8 @@ jobs:
       group: deploy-${{ inputs.environment }}
       cancel-in-progress: false
 
-    # src/config/env.ts refuses to load without these, and prisma.config.ts loads it, so the
-    # Prisma CLI needs them too. Placeholders, apart from the database settings the migration
-    # step sets: the migrations need nothing else, so the JWT secrets stay out of them.
     env:
       DEPLOY_ENVIRONMENT: ${{ inputs.environment }}
-      PORT: '3000'
-      CORS_ORIGIN: http://localhost:3000
-      JWT_SECRET: migrate-secret
-      JWT_REFRESH_SECRET: migrate-refresh-secret
-      JWT_REFRESH_HASH_SECRET: migrate-refresh-hash-secret
-      JWT_ACCESS_TOKEN_EXPIRES_IN_MINUTES: '5'
-      JWT_REFRESH_TOKEN_EXPIRES_IN_DAYS: '7'
-      DATABASE_USER: placeholder
-      DATABASE_PASSWORD: placeholder
-      DATABASE_NAME: placeholder
-      DATABASE_HOST: localhost
-      DATABASE_PORT: '3306'
 
     steps:
       # The migrations and prisma.config.ts of the commit being deployed.
@@ -69,6 +54,14 @@ jobs:
         with:
           node-version: 26
           cache: npm
+
+      # src/config/env.ts refuses to load without its settings, and prisma.config.ts loads it, so
+      # the Prisma CLI needs them too. The example's placeholders, apart from the database
+      # settings the migration step sets (dotenv doesn't override them): the migrations need
+      # nothing else, so the JWT secrets stay out of them. This .env stays in the checkout; the
+      # server's own is written into the release below.
+      - name: Use the example settings
+        run: cp .env.example .env
 
       # The Prisma CLI is a production dependency; its install script fetches the schema
       # engine the migrations run on.
