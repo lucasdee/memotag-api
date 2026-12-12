@@ -7,11 +7,12 @@ import {
   type PublicMemoOnUserWithMemo,
 } from '../repositories/memo.repository';
 import { userRepository } from '../repositories/user.repository';
-import { Memo, MemoAssignment, MemoOnUser } from '../dtos/memo.dto';
+import { Memo, MemoAssignment, MemoOnUser, MemoPage } from '../dtos/memo.dto';
 import { TagCount } from '../dtos/tag.dto';
 import { Role } from '../generated/prisma/enums';
 import { ConflictError, ForbiddenError, NotFoundError } from '../errors';
 import { isPrismaError } from '../utils/prismaError';
+import { decodeMemoCursor, encodeMemoCursor } from '../utils/memoCursor';
 
 const toMemo = (memo: PublicMemo): Memo => ({
   uuid: memo.uuid,
@@ -58,6 +59,16 @@ const byAssignedAt = (a: MemoAssignment, b: MemoAssignment) =>
 export const normalizeTags = (tags: string[] = []): string[] => [
   ...new Set(tags.map((tag) => tag.trim().toLowerCase())),
 ];
+
+/** How many memos a page of the list has when the caller doesn't say. */
+export const MEMO_LIST_DEFAULT_LIMIT = 20;
+
+type MemoListParams = {
+  tags?: string[];
+  match?: 'all' | 'any';
+  limit?: number;
+  cursor?: string;
+};
 
 const NO_ACCESS = 'Memo not found or you do not have access to it';
 const MEMO_CHANGED = 'This memo was changed since you started editing it';
@@ -202,19 +213,26 @@ class MemoService {
   }
 
   /**
-   * Lists the user's memos. With tags, only memos carrying `all` of them (the
-   * default) or `any` one of them.
+   * One page of the user's memos, newest first. With tags, only memos carrying `all` of them
+   * (the default) or `any` one of them. `cursor` is the previous page's `nextCursor`.
    */
   async listUserMemos(
     userId: number,
-    tags?: string[],
-    match: 'all' | 'any' = 'all',
-  ): Promise<MemoOnUser[]> {
-    const links = await memoRepository.listUserMemos(userId, {
-      tags: normalizeTags(tags),
-      match,
-    });
-    return links.map(toMemoOnUserWithMemo);
+    { tags, match = 'all', limit = MEMO_LIST_DEFAULT_LIMIT, cursor }: MemoListParams = {},
+  ): Promise<MemoPage> {
+    const after = cursor === undefined ? undefined : decodeMemoCursor(cursor);
+    // One more than asked for tells whether another page follows, without a second query.
+    const links = await memoRepository.listUserMemos(
+      userId,
+      { tags: normalizeTags(tags), match },
+      { take: limit + 1, after },
+    );
+    const items = links.slice(0, limit);
+    const last = items.at(-1);
+    return {
+      items: items.map(toMemoOnUserWithMemo),
+      nextCursor: links.length > limit && last ? encodeMemoCursor(last.memo) : null,
+    };
   }
 
   async listUserTags(userId: number): Promise<TagCount[]> {

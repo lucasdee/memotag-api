@@ -104,10 +104,36 @@ const tagWhere = (filter?: TagFilter): MemoOnUserWhereInput => {
   return { memo: { AND: filter.tags.map((name) => ({ tags: { some: { tag: { name } } } })) } };
 };
 
+/** A memo's place in a list ordered newest first: by creation time, then uuid for ties. */
+export type MemoListPosition = { createdAt: Date; uuid: string };
+
+/** Which part of a list to return: at most `take` entries, starting after `after`. */
+type ListPage = { take?: number; after?: MemoListPosition };
+
+/** Memos after the position, newest first. Equal creation times are told apart by uuid. */
+const afterWhere = (after?: MemoListPosition): MemoOnUserWhereInput => {
+  if (!after) return {};
+  const { createdAt, uuid } = after;
+  return {
+    memo: { OR: [{ createdAt: { lt: createdAt } }, { createdAt, uuid: { lt: uuid } }] },
+  };
+};
+
 class MemoRepository {
-  async listUserMemos(userId: number, filter?: TagFilter): Promise<PublicMemoOnUserWithMemo[]> {
+  /**
+   * The user's memos, newest first (by creation time, then uuid), optionally filtered by
+   * tags and paged.
+   */
+  async listUserMemos(
+    userId: number,
+    filter?: TagFilter,
+    page: ListPage = {},
+  ): Promise<PublicMemoOnUserWithMemo[]> {
     return prisma.memoOnUser.findMany({
-      where: { userId, ...tagWhere(filter) },
+      // AND, not a spread: both conditions are on `memo`, and one would replace the other.
+      where: { userId, AND: [tagWhere(filter), afterWhere(page.after)] },
+      orderBy: [{ memo: { createdAt: 'desc' } }, { memo: { uuid: 'desc' } }],
+      take: page.take,
       select: publicMemoOnUserWithMemoSelect,
     });
   }

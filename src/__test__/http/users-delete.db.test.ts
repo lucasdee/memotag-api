@@ -110,11 +110,11 @@ describe('DELETE /users/me', () => {
     expect((await deleteAccount(alice)).status).toBe(204);
 
     const bobs = await request(app).get('/memos').set('Authorization', bearer(bob.id));
-    expect(bobs.body.map((l: { memo: { uuid: string } }) => l.memo.uuid).sort()).toEqual(
+    expect(bobs.body.items.map((l: { memo: { uuid: string } }) => l.memo.uuid).sort()).toEqual(
       [b1, c1].sort(),
     );
     const carols = await request(app).get('/memos').set('Authorization', bearer(carol.id));
-    expect(carols.body.map((l: { memo: { uuid: string } }) => l.memo.uuid)).toEqual([c1]);
+    expect(carols.body.items.map((l: { memo: { uuid: string } }) => l.memo.uuid)).toEqual([c1]);
   });
 
   it('finds no account any more with an access token issued before', async () => {

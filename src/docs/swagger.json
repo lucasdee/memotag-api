@@ -385,6 +385,29 @@
 				"type": "object",
 				"additionalProperties": false
 			},
+			"MemoPage": {
+				"description": "A page of the memos assigned to you, newest first.",
+				"properties": {
+					"items": {
+						"items": {
+							"$ref": "#/components/schemas/MemoOnUser"
+						},
+						"type": "array"
+					},
+					"nextCursor": {
+						"type": "string",
+						"nullable": true,
+						"description": "Pass it as `cursor` to get the next page; null on the last page. It is opaque: send it\nback unchanged, and don't build or read it, as its format may change.",
+						"example": "eyJzIjoibmV3ZXN0IiwiYyI6IjIwMjQtMDEtMDFUMDA6MDA6MDAuMDAwWiIsInUiOiIxMjNlNDU2Ny1lODliLTEyZDMtYTQ1Ni00MjY2MTQxNzQwMDAifQ"
+					}
+				},
+				"required": [
+					"items",
+					"nextCursor"
+				],
+				"type": "object",
+				"additionalProperties": false
+			},
 			"TagName": {
 				"type": "string",
 				"description": "A tag name. It is stored lowercased, so \"Home\" and \"home\" are the same tag.",
@@ -922,16 +945,13 @@
 						"content": {
 							"application/json": {
 								"schema": {
-									"items": {
-										"$ref": "#/components/schemas/MemoOnUser"
-									},
-									"type": "array"
+									"$ref": "#/components/schemas/MemoPage"
 								}
 							}
 						}
 					}
 				},
-				"description": "Lists the memos assigned to you, optionally filtered by tags.",
+				"description": "Lists the memos assigned to you, newest first, one page at a time, optionally filtered by\ntags. For the next page, pass the response's `nextCursor` back as `cursor`, with the same\nfilters.",
 				"tags": [
 					"Memos"
 				],
@@ -965,6 +985,28 @@
 								"all",
 								"any"
 							]
+						}
+					},
+					{
+						"description": "How many memos to return, 20 by default.",
+						"in": "query",
+						"name": "limit",
+						"required": false,
+						"schema": {
+							"format": "int32",
+							"type": "integer",
+							"minimum": 1,
+							"maximum": 50
+						}
+					},
+					{
+						"description": "Where the page starts: the previous page's `nextCursor`, unchanged.",
+						"in": "query",
+						"name": "cursor",
+						"required": false,
+						"schema": {
+							"type": "string",
+							"maxLength": 256
 						}
 					}
 				]
