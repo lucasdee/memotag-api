@@ -240,6 +240,67 @@ describe('GET /memos filtered by tags', () => {
   });
 });
 
+describe('GET /memos filtered by title', () => {
+  /** The titles of the user's memos whose title contains `q`, sorted. */
+  const titlesWith = (user: User, q: string, query = '') =>
+    titles(user, `?q=${encodeURIComponent(q)}${query}`);
+
+  beforeEach(async () => {
+    await createMemo(alice, 'Chores', 'Content', ['home']);
+    await createMemo(alice, 'Report', 'Content', ['work']);
+    await createMemo(alice, 'Żółw w ogrodzie');
+  });
+
+  it('matches part of a title, ignoring case', async () => {
+    expect(await titlesWith(alice, 'OR')).toEqual(['Chores', 'Report']);
+    expect(await titlesWith(alice, 'nothing')).toEqual([]);
+  });
+
+  it('ignores accents, but not the stroke of ł, a letter of its own in the collation', async () => {
+    await createMemo(alice, 'Café crème');
+
+    expect(await titlesWith(alice, 'CAFE CREME')).toEqual(['Café crème']);
+    expect(await titlesWith(alice, 'ZOŁW')).toEqual(['Żółw w ogrodzie']);
+    expect(await titlesWith(alice, 'zolw')).toEqual([]);
+  });
+
+  it('matches LIKE wildcards literally', async () => {
+    await createMemo(alice, '100% done');
+    await createMemo(alice, 'snake_case');
+    await createMemo(alice, 'back\\slash');
+
+    expect(await titlesWith(alice, '%')).toEqual(['100% done']);
+    expect(await titlesWith(alice, '_')).toEqual(['snake_case']);
+    expect(await titlesWith(alice, '\\')).toEqual(['back\\slash']);
+    // As a wildcard, `_` would match the "Cho" of Chores.
+    expect(await titlesWith(alice, 'c_o')).toEqual([]);
+  });
+
+  it('combines with the tag filter', async () => {
+    expect(await titlesWith(alice, 'or', '&tags=work')).toEqual(['Report']);
+  });
+
+  it('never returns memos the caller is not assigned to', async () => {
+    await createMemo(bob, 'Bob’s report');
+
+    expect(await titlesWith(alice, 'report')).toEqual(['Report']);
+  });
+
+  it.each([
+    ['an empty search', ''],
+    ['a search of 129 characters', 'a'.repeat(129)],
+  ])('returns 422 for %s', async (_label, q) => {
+    const res = await listMemos(alice, `?q=${q}`);
+
+    expect(res.status).toBe(422);
+    expect(res.body.details).toHaveProperty(['q']);
+  });
+
+  it('accepts a search of 128 characters', async () => {
+    expect((await listMemos(alice, `?q=${'a'.repeat(128)}`)).status).toBe(200);
+  });
+});
+
 describe('GET /memos pages', () => {
   type Page = { items: { memo: { title: string } }[]; nextCursor: string | null };
 
@@ -299,6 +360,13 @@ describe('GET /memos pages', () => {
     await createMemo(alice, 'Untagged');
 
     expect(await allPages(alice, 'tags=home&limit=2')).toEqual([['003', '002'], ['001']]);
+  });
+
+  it('keeps the title search across pages', async () => {
+    await seedMemos(alice, 3);
+    await createMemo(alice, 'Other');
+
+    expect(await allPages(alice, 'q=00&limit=2')).toEqual([['003', '002'], ['001']]);
   });
 
   it('pages only through the caller’s memos', async () => {

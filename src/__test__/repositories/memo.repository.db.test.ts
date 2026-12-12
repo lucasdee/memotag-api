@@ -126,6 +126,17 @@ describe('MemoRepository', () => {
       expect(await titles(alice, ['shopping', 'work'], 'any')).toEqual(['Groceries', 'Report']);
       expect(await titles(alice, ['nothing'], 'any')).toEqual([]);
     });
+
+    it('with q requires it in the title, ignoring case, along with the tags', async () => {
+      const titled = async (q: string, tags: string[] = []) =>
+        (await memoRepository.listUserMemos(alice.id, { tags, match: 'all', q }))
+          .map((l) => l.memo.title)
+          .sort();
+
+      expect(await titled('R')).toEqual(['Chores', 'Groceries', 'Report']);
+      expect(await titled('R', ['home'])).toEqual(['Chores', 'Groceries']);
+      expect(await titled('')).toHaveLength(4);
+    });
   });
 
   describe('listUserMemos order and pages', () => {

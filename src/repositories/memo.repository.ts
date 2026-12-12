@@ -2,6 +2,7 @@ import { randomUUID } from 'crypto';
 import { prisma } from '../config/db';
 import { Role } from '../generated/prisma/enums';
 import { userSummarySelect } from './user.repository';
+import { escapeLike } from '../utils/like';
 import { retryOnWriteConflict } from '../utils/retryOnWriteConflict';
 import {
   MemoGetPayload,
@@ -67,9 +68,10 @@ type MemoChanges = { title?: string; content?: string; tagNames?: string[] };
 
 /**
  * Restricts a memo list to memos carrying the given tags: `all` of them, or `any`
- * one of them. Tag names must already be normalized.
+ * one of them, and with `q`, to memos whose title contains it. Tag names must already be
+ * normalized.
  */
-type TagFilter = { tags: string[]; match: 'all' | 'any' };
+type MemoListFilter = { tags: string[]; match: 'all' | 'any'; q?: string };
 
 /** A tag on the user's memos, with how many of them carry it. */
 type UserTagCount = { name: string; _count: { memos: number } };
@@ -97,13 +99,20 @@ const ensureTags = async (names: string[], client?: Pick<typeof prisma, 'tag'>) 
 /** Nested writes linking a memo to existing tags. */
 const connectTags = (names: string[]) => names.map((name) => ({ tag: { connect: { name } } }));
 
-const tagWhere = (filter?: TagFilter): MemoOnUserWhereInput => {
+const tagWhere = (filter?: MemoListFilter): MemoOnUserWhereInput => {
   if (!filter || filter.tags.length === 0) return {};
   if (filter.match === 'any') {
     return { memo: { tags: { some: { tag: { name: { in: filter.tags } } } } } };
   }
   return { memo: { AND: filter.tags.map((name) => ({ tags: { some: { tag: { name } } } })) } };
 };
+
+/**
+ * Memos whose title contains `q`. The memos table is utf8mb4_unicode_ci, so this ignores case
+ * and accents without a raw query (unlike user search: the users table is binary).
+ */
+const titleWhere = (filter?: MemoListFilter): MemoOnUserWhereInput =>
+  filter?.q ? { memo: { title: { contains: escapeLike(filter.q) } } } : {};
 
 /** A memo's place in a list ordered newest first: by creation time, then uuid for ties. */
 export type MemoListPosition = { createdAt: Date; uuid: string };
@@ -129,18 +138,18 @@ const afterWhere = (after?: MemoListPosition): MemoOnUserWhereInput => {
 class MemoRepository {
   /**
    * The user's memos, newest first (by creation time, then uuid), optionally filtered by
-   * tags and paged. The order and the position come from the assignment's copies of the memo's
-   * creation time and uuid, so a page is read from the (userId, memoCreatedAt, memoUuid) index
-   * instead of sorting all of the user's memos.
+   * tags and title, and paged. The order and the position come from the assignment's copies of
+   * the memo's creation time and uuid, so a page is read from the (userId, memoCreatedAt,
+   * memoUuid) index instead of sorting all of the user's memos; the filters are checked along it.
    */
   async listUserMemos(
     userId: number,
-    filter?: TagFilter,
+    filter?: MemoListFilter,
     page: ListPage = {},
   ): Promise<PublicMemoOnUserWithMemo[]> {
     return prisma.memoOnUser.findMany({
-      // AND, not a spread: both conditions are on `memo`, and one would replace the other.
-      where: { userId, AND: [tagWhere(filter), afterWhere(page.after)] },
+      // AND, not a spread: the conditions are on `memo`, and one would replace the other.
+      where: { userId, AND: [tagWhere(filter), titleWhere(filter), afterWhere(page.after)] },
       orderBy: [{ memoCreatedAt: 'desc' }, { memoUuid: 'desc' }],
       take: page.take,
       select: publicMemoOnUserWithMemoSelect,

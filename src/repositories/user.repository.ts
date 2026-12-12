@@ -1,6 +1,7 @@
 import { prisma } from '../config/db';
 import { Prisma } from '../generated/prisma/client';
 import { UserCreateInput, UserGetPayload, UserSelect } from '../generated/prisma/models';
+import { escapeLike } from '../utils/like';
 import { retryOnWriteConflict } from '../utils/retryOnWriteConflict';
 
 /**
@@ -42,7 +43,7 @@ type UserSearch = {
 type UserCredentials = { id: number; password: string };
 
 /** A LIKE pattern matching values that contain `text`, with its wildcards escaped. */
-const likeContaining = (text: string) => `%${text.replace(/[\\%_]/g, '\\$&')}%`;
+const likeContaining = (text: string) => `%${escapeLike(text)}%`;
 
 class UserRepository {
   async findById(id: number): Promise<PublicUser | null> {
