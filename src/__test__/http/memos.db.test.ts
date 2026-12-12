@@ -6,7 +6,9 @@ import type { User } from '../../generated/prisma/client';
 import type { Role } from '../../generated/prisma/enums';
 import {
   deleteAssignment,
+  memoIdOf,
   prisma,
+  setMemoCreatedAt,
   seedUser,
   snapshotDb,
   updateAssignment,
@@ -246,10 +248,7 @@ describe('GET /memos pages', () => {
     for (let i = 1; i <= count; i++) {
       const uuid = (await createMemo(user, String(i).padStart(3, '0'), 'Content', tags)).body.uuid;
       // A minute apart, so the order doesn't hang on the clock's resolution.
-      await prisma.memo.update({
-        where: { uuid },
-        data: { createdAt: new Date(Date.UTC(2026, 0, 1, 12, i)) },
-      });
+      await setMemoCreatedAt((await memoIdOf(uuid))!, new Date(Date.UTC(2026, 0, 1, 12, i)));
     }
   };
 

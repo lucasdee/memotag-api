@@ -601,6 +601,16 @@ describe('MemoService.assignMemoToUser', () => {
     expect(memos.findMemoAccess).toHaveBeenCalledWith('memo-uuid', 1);
   });
 
+  it('forbids assigning a memo deleted after the access check, like a missing one', async () => {
+    memos.findMemoAccess.mockResolvedValue(accessWithCallerRole('ADMIN'));
+    users.findIdByUuid.mockResolvedValue(2);
+    memos.assignMemoToUser.mockResolvedValue(null);
+
+    await expect(memoService.assignMemoToUser('memo-uuid', 'bob-uuid', 1)).rejects.toThrow(
+      new ForbiddenError('MEMO_NO_ACCESS', 'Memo not found or you do not have access to it'),
+    );
+  });
+
   it('forbids assigning a memo that does not exist', async () => {
     memos.findMemoAccess.mockResolvedValue(null);
 

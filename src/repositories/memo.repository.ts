@@ -111,19 +111,27 @@ export type MemoListPosition = { createdAt: Date; uuid: string };
 /** Which part of a list to return: at most `take` entries, starting after `after`. */
 type ListPage = { take?: number; after?: MemoListPosition };
 
-/** Memos after the position, newest first. Equal creation times are told apart by uuid. */
+/**
+ * Memos after the position, newest first. Equal creation times are told apart by uuid. It
+ * compares the assignment's copies of them, which the list's index covers.
+ */
 const afterWhere = (after?: MemoListPosition): MemoOnUserWhereInput => {
   if (!after) return {};
   const { createdAt, uuid } = after;
   return {
-    memo: { OR: [{ createdAt: { lt: createdAt } }, { createdAt, uuid: { lt: uuid } }] },
+    OR: [
+      { memoCreatedAt: { lt: createdAt } },
+      { memoCreatedAt: createdAt, memoUuid: { lt: uuid } },
+    ],
   };
 };
 
 class MemoRepository {
   /**
    * The user's memos, newest first (by creation time, then uuid), optionally filtered by
-   * tags and paged.
+   * tags and paged. The order and the position come from the assignment's copies of the memo's
+   * creation time and uuid, so a page is read from the (userId, memoCreatedAt, memoUuid) index
+   * instead of sorting all of the user's memos.
    */
   async listUserMemos(
     userId: number,
@@ -133,7 +141,7 @@ class MemoRepository {
     return prisma.memoOnUser.findMany({
       // AND, not a spread: both conditions are on `memo`, and one would replace the other.
       where: { userId, AND: [tagWhere(filter), afterWhere(page.after)] },
-      orderBy: [{ memo: { createdAt: 'desc' } }, { memo: { uuid: 'desc' } }],
+      orderBy: [{ memoCreatedAt: 'desc' }, { memoUuid: 'desc' }],
       take: page.take,
       select: publicMemoOnUserWithMemoSelect,
     });
@@ -289,28 +297,29 @@ class MemoRepository {
   }
 
   /**
-   * Assigns the memo to the user, with copies of the memo's creation time and uuid. If the memo
-   * is deleted meanwhile, the insert fails on its foreign key (P2003), as it did before the
-   * copies.
+   * Assigns the memo to the user, with copies of the memo's creation time and uuid. Returns
+   * null if the memo no longer exists; if it is deleted after it was read, the insert fails on
+   * its foreign key (P2003).
    */
   async assignMemoToUser(
     memoId: number,
     userId: number,
     assignedById: number,
     role: Role,
-  ): Promise<PublicMemoOnUser> {
+  ): Promise<PublicMemoOnUser | null> {
     const memo = await prisma.memo.findUnique({
       where: { id: memoId },
       select: { createdAt: true, uuid: true },
     });
+    if (!memo) return null;
     return prisma.memoOnUser.create({
       data: {
         memoId,
         userId,
         assignedById,
         role,
-        memoCreatedAt: memo?.createdAt,
-        memoUuid: memo?.uuid,
+        memoCreatedAt: memo.createdAt,
+        memoUuid: memo.uuid,
       },
       select: publicMemoOnUserSelect,
     });

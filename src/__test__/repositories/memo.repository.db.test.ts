@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import type { User } from '../../generated/prisma/client';
 import { memoRepository, type PublicMemo } from '../../repositories/memo.repository';
-import { memoIdOf, prisma, seedUser } from '../helpers/test-db';
+import { memoIdOf, prisma, seedUser, setMemoCreatedAt } from '../helpers/test-db';
 
 const PUBLIC_MEMO_KEYS = [
   'author',
@@ -148,8 +148,7 @@ describe('MemoRepository', () => {
       ];
       for (const [title, minute, tags] of memos) {
         const id = await memoBy(alice, title, tags);
-        const createdAt = new Date(Date.UTC(2026, 0, 1, 12, minute));
-        await prisma.memo.update({ where: { id }, data: { createdAt } });
+        await setMemoCreatedAt(id, new Date(Date.UTC(2026, 0, 1, 12, minute)));
       }
     });
 
@@ -160,6 +159,16 @@ describe('MemoRepository', () => {
       expect(memos.map((m) => m.title)).toEqual(['E', ...tied.map((m) => m.title), 'B', 'A']);
       expect(tied.map((m) => m.title).sort()).toEqual(['C', 'D']);
       expect(tied[0].uuid > tied[1].uuid).toBe(true);
+    });
+
+    it('orders by the assignment’s copy of the creation time, which the index covers', async () => {
+      const [newest] = await page();
+      await prisma.memoOnUser.updateMany({
+        where: { memoId: (await memoIdOf(newest.uuid))! },
+        data: { memoCreatedAt: new Date(Date.UTC(2020, 0, 1)) },
+      });
+
+      expect((await page()).at(-1)?.uuid).toBe(newest.uuid);
     });
 
     it('takes at most `take` memos', async () => {
@@ -268,12 +277,11 @@ describe('MemoRepository', () => {
       ]);
     });
 
-    it('assignMemoToUser rejects a memo deleted meanwhile on its foreign key', async () => {
+    it('assignMemoToUser returns null for a memo that no longer exists', async () => {
       await prisma.memo.delete({ where: { id: memoId } });
 
-      await expect(
-        memoRepository.assignMemoToUser(memoId, bob.id, alice.id, 'USER'),
-      ).rejects.toMatchObject({ code: 'P2003' });
+      expect(await memoRepository.assignMemoToUser(memoId, bob.id, alice.id, 'USER')).toBeNull();
+      expect(await prisma.memoOnUser.count()).toBe(0);
     });
 
     it('assignMemoToUser rejects a user who is already assigned', async () => {

@@ -303,9 +303,10 @@ class MemoService {
     }
 
     try {
-      return toMemoOnUser(
-        await memoRepository.assignMemoToUser(memo.id, userId, assignedById, role),
-      );
+      const assignment = await memoRepository.assignMemoToUser(memo.id, userId, assignedById, role);
+      // Deleted since the access check: answered like any memo that doesn't exist.
+      if (!assignment) throw new ForbiddenError('MEMO_NO_ACCESS', NO_ACCESS);
+      return toMemoOnUser(assignment);
     } catch (err) {
       // The (memoId, userId) primary key rejects a second assignment. Relying on it
       // instead of checking first also covers two identical requests at once.
