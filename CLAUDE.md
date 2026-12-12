@@ -133,7 +133,7 @@ Requests flow **controller → service → repository → Prisma**. Keep each la
 
 ## Style
 
-- Prettier: single quotes, semicolons, trailing commas, width 100, LF line endings. ESLint uses typescript-eslint's recommended rules with type information; `console` is allowed.
+- Prettier: single quotes, semicolons, trailing commas, width 100, LF line endings. ESLint uses typescript-eslint's recommended type-checked rules, so it catches promises nobody awaits and `any` spreading through the code. In `src/__test__/` the `no-unsafe-*`, `unbound-method` and `require-await` rules are off, since they only flag what tests do on purpose (see `eslint.config.mjs`). `console` is allowed.
 - Comments explain _why_, in full sentences: the threat a check prevents, the race it closes, the database behaviour it works around. Exported functions and repository methods get a JSDoc summary. Match that when adding code; don't comment what the code already says.
 - Error messages are user-facing sentences (`Please provide a title that is at least 3 characters long`).
 

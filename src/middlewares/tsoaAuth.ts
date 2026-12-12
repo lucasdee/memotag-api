@@ -8,10 +8,9 @@ export interface AuthUser {
   userId: number;
 }
 
-export const expressAuthentication = async (
-  req: Request,
-  securityName: string,
-): Promise<AuthUser> => {
+// Async with nothing to await: tsoa expects a promise, with the errors thrown here as rejections.
+// eslint-disable-next-line @typescript-eslint/require-await
+export async function expressAuthentication(req: Request, securityName: string): Promise<AuthUser> {
   if (securityName !== 'jwt') {
     throw new AuthError('TOKEN_INVALID', 'Unsupported security type');
   }
@@ -25,4 +24,4 @@ export const expressAuthentication = async (
   if (userId === null) throw new AuthError('TOKEN_INVALID', 'Invalid token');
 
   return { userId };
-};
+}
