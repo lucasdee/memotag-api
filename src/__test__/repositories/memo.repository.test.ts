@@ -30,6 +30,7 @@ describe('public memo selects', () => {
       updatedAt: true,
       version: true,
       author: { select: { uuid: true, username: true, displayName: true } },
+      updatedBy: { select: { uuid: true, username: true, displayName: true } },
       tags: { select: { tag: { select: { name: true } } } },
     });
     expect(publicMemoOnUserSelect).toEqual({

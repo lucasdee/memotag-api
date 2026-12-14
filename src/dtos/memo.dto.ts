@@ -33,6 +33,18 @@ export class Memo {
   @Example('2024-01-02T00:00:00.000Z')
   updatedAt!: Date;
 
+  /** Who last edited the memo; null if no one has, or their account was deleted since. */
+  @Example('9b2d7c1e-4f3a-4b6c-9d8e-7f6a5b4c3d2e')
+  updatedByUuid!: string | null;
+
+  /** The last editor's username; null like `updatedByUuid`. */
+  @Example('bob')
+  updatedByUsername!: string | null;
+
+  /** The last editor's display name; null if they have not set one, or like `updatedByUuid`. */
+  @Example('Bob')
+  updatedByDisplayName!: string | null;
+
   /**
    * Starts at 1 and goes up with every edit. Send it back as `expectedVersion` when saving
    * an edit, so the save is refused if someone else changed the memo meanwhile.

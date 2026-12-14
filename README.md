@@ -215,7 +215,7 @@ The author's right to edit and delete doesn't depend on their role, so they keep
 - `DELETE /memos/{memoUuid}/assignments/{userUuid}` removes a user's assignment to a memo and returns 204. The memo then no longer shows up in their list, and they lose access to it. Removing the author returns 403. It returns 404 if the user isn't assigned to the memo.
 - `POST /memos/assign` assigns a memo to another user, given `memoUuid`, `userUuid` and an optional `role` (`USER` by default), and returns 201. It returns 404 if the user doesn't exist, and 409 if they are already assigned.
 
-A memo in a response has `uuid`, `title`, `content`, `authorUuid`, `authorUsername`, `authorDisplayName` (null if the author has none), `createdAt`, `updatedAt` (when it was last edited; `createdAt` if never), `version` (1 for a new memo, raised by every edit; sharing doesn't change it) and `tags`. Tags are stored lowercased and returned sorted.
+A memo in a response has `uuid`, `title`, `content`, `authorUuid`, `authorUsername`, `authorDisplayName` (null if the author has none), `createdAt`, `updatedAt` (when it was last edited; `createdAt` if never), `updatedByUuid`, `updatedByUsername` and `updatedByDisplayName` (who made that edit; null if no one has edited it, or their account has been deleted since), `version` (1 for a new memo, raised by every edit; sharing doesn't change it) and `tags`. Tags are stored lowercased and returned sorted.
 
 A memo you have no access to gets the same 403 `MEMO_NO_ACCESS` as one that doesn't exist, so the API doesn't reveal which memos exist. An action your role doesn't allow also gets 403, with a code and a message saying who may do it. Invalid bodies and query parameters, including unknown fields, get 422 `VALIDATION_FAILED` with `details` (see [Errors](#errors)).
 
@@ -231,7 +231,7 @@ A memo you have no access to gets the same 403 `MEMO_NO_ACCESS` as one that does
   - the assignments you made to other users' memos, and your own assignments to them,
   - all your sessions, and the response clears the refresh cookie.
 
-  Tags stay. Access tokens already issued keep passing authentication until they expire, but no longer find the account: `GET /users/me` returns 404. The endpoint is rate-limited per client IP like login, with its own count.
+  Tags stay, and so do other users' memos you edited, which no longer name you as their last editor. Access tokens already issued keep passing authentication until they expire, but no longer find the account: `GET /users/me` returns 404. The endpoint is rate-limited per client IP like login, with its own count.
 
 - `GET /users` lists other users, sorted by username ignoring case (names that differ only in case are ordered by their exact spelling), for example to pick whom to assign a memo to. It returns only their uuid, username and display name, and never lists you. `search` matches the username or display name, ignoring case and accents: `alice` also finds `Ålice`. `limit` (1–50, 20 by default) and `offset` page through the results.
 

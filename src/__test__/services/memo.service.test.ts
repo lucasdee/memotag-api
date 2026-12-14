@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { ValidateError } from '@tsoa/runtime';
 import { MEMO_LIST_DEFAULT_LIMIT, memoService, normalizeTags } from '../../services/memo.service';
-import { memoRepository } from '../../repositories/memo.repository';
+import { memoRepository, type PublicMemo } from '../../repositories/memo.repository';
 import { userRepository } from '../../repositories/user.repository';
 import { ConflictError, ForbiddenError, NotFoundError } from '../../errors';
 import { prismaError } from '../helpers/errors';
@@ -43,6 +43,7 @@ const publicMemo = {
   updatedAt,
   version: 2,
   author: { uuid: 'alice-uuid', username: 'alice', displayName: 'Alice' },
+  updatedBy: { uuid: 'bob-uuid', username: 'bob', displayName: null } as PublicMemo['updatedBy'],
   tags: [] as { tag: { name: string } }[],
 };
 
@@ -56,6 +57,9 @@ const memoDto = {
   authorDisplayName: 'Alice',
   createdAt,
   updatedAt,
+  updatedByUuid: 'bob-uuid' as string | null,
+  updatedByUsername: 'bob' as string | null,
+  updatedByDisplayName: null as string | null,
   version: 2,
   tags: [] as string[],
 };
@@ -227,10 +231,15 @@ describe('MemoService.listUserTags', () => {
 });
 
 describe('MemoService.createMemo', () => {
-  it('creates the memo for its author and returns it with the author’s uuid', async () => {
-    memos.createMemo.mockResolvedValue(publicMemo);
+  it('creates the memo for its author and returns it with the author’s uuid, edited by no one', async () => {
+    memos.createMemo.mockResolvedValue({ ...publicMemo, updatedBy: null });
 
-    expect(await memoService.createMemo('Title', 'Content', 1)).toEqual(memoDto);
+    expect(await memoService.createMemo('Title', 'Content', 1)).toEqual({
+      ...memoDto,
+      updatedByUuid: null,
+      updatedByUsername: null,
+      updatedByDisplayName: null,
+    });
     expect(memos.createMemo).toHaveBeenCalledWith('Title', 'Content', 1, []);
   });
 
@@ -278,6 +287,7 @@ describe('MemoService.updateMemo', () => {
       expect(memos.updateMemo).toHaveBeenCalledWith(
         10,
         { title: 'New', content: 'Changed', tagNames: ['home'] },
+        1,
         undefined,
       );
     },
@@ -302,6 +312,7 @@ describe('MemoService.updateMemo', () => {
     expect(memos.updateMemo).toHaveBeenCalledWith(
       10,
       { title: undefined, content: 'Changed', tagNames: undefined },
+      1,
       undefined,
     );
   });
@@ -315,6 +326,7 @@ describe('MemoService.updateMemo', () => {
     expect(memos.updateMemo).toHaveBeenCalledWith(
       10,
       expect.objectContaining({ tagNames: [] }),
+      1,
       undefined,
     );
   });
@@ -343,16 +355,17 @@ describe('MemoService.updateMemo', () => {
     expect(memos.updateMemo).not.toHaveBeenCalled();
   });
 
-  it('passes the expected version on to the repository', async () => {
+  it('passes the caller, as the editor, and the expected version on to the repository', async () => {
     memos.findMemoAccess.mockResolvedValue(accessWithCallerRole('ADMIN'));
     memos.updateMemo.mockResolvedValue(publicMemo);
 
-    await memoService.updateMemo('memo-uuid', { title: 'New', expectedVersion: 1 }, 1);
+    await memoService.updateMemo('memo-uuid', { title: 'New', expectedVersion: 3 }, 1);
 
     expect(memos.updateMemo).toHaveBeenCalledWith(
       10,
       { title: 'New', content: undefined, tagNames: undefined },
       1,
+      3,
     );
   });
 

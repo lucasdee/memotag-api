@@ -24,6 +24,7 @@ export const publicMemoSelect = {
   updatedAt: true,
   version: true,
   author: { select: userSummarySelect },
+  updatedBy: { select: userSummarySelect },
   tags: { select: { tag: { select: { name: true } } } },
 } satisfies MemoSelect;
 
@@ -255,8 +256,9 @@ class MemoRepository {
   }
 
   /**
-   * Changes a memo's title and content and raises its version (Prisma sets `updatedAt`).
-   * Given `tagNames` replace all of its tags, and must already be normalized.
+   * Changes a memo's title and content, raises its version and records `updatedById` as its
+   * last editor (Prisma sets `updatedAt`). Given `tagNames` replace all of its tags, and must
+   * already be normalized.
    *
    * With `expectedVersion`, the memo is only changed while it still has that version, and
    * null is returned otherwise: the caller's edit was based on a memo that changed since.
@@ -271,6 +273,7 @@ class MemoRepository {
   async updateMemo(
     memoId: number,
     { title, content, tagNames }: MemoChanges,
+    updatedById: number,
     expectedVersion?: number,
   ): Promise<PublicMemo | null> {
     const version = expectedVersion === undefined ? {} : { version: expectedVersion };
@@ -281,7 +284,7 @@ class MemoRepository {
       prisma.$transaction(async (tx) => {
         const { count } = await tx.memo.updateMany({
           where: { id: memoId, ...version },
-          data: { title, content, version: { increment: 1 } },
+          data: { title, content, updatedById, version: { increment: 1 } },
         });
         if (count === 0) return null;
         if (tagNames) {

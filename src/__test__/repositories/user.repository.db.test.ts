@@ -212,6 +212,20 @@ describe('UserRepository', () => {
       expect((await prisma.tag.findMany()).map((t) => t.name).sort()).toEqual(['home', 'work']);
     });
 
+    it('keeps the memos the user edited but didn’t write, forgetting who edited them', async () => {
+      const bob = await seedUser({ username: 'bob' });
+      const bobs = await memoRepository.createMemo('Bob memo', 'Content', bob.id);
+      const bobsId = (await prisma.memo.findUnique({ where: { uuid: bobs.uuid } }))!.id;
+      await memoRepository.updateMemo(bobsId, { title: 'Edited by Alice' }, alice.id);
+
+      expect(await userRepository.deleteUserWithContent(alice.id)).toBe(true);
+
+      expect(await prisma.memo.findUnique({ where: { id: bobsId } })).toMatchObject({
+        title: 'Edited by Alice',
+        updatedById: null,
+      });
+    });
+
     it('returns false when the user is already gone', async () => {
       expect(await userRepository.deleteUserWithContent(alice.id)).toBe(true);
       expect(await userRepository.deleteUserWithContent(alice.id)).toBe(false);
