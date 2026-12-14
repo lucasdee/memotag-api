@@ -310,6 +310,24 @@
 						"description": "When the memo was last edited; its creation time if it never was.",
 						"example": "2024-01-02T00:00:00.000Z"
 					},
+					"updatedByUuid": {
+						"type": "string",
+						"nullable": true,
+						"description": "Who last edited the memo; null if no one has, or their account was deleted since.",
+						"example": "9b2d7c1e-4f3a-4b6c-9d8e-7f6a5b4c3d2e"
+					},
+					"updatedByUsername": {
+						"type": "string",
+						"nullable": true,
+						"description": "The last editor's username; null like `updatedByUuid`.",
+						"example": "bob"
+					},
+					"updatedByDisplayName": {
+						"type": "string",
+						"nullable": true,
+						"description": "The last editor's display name; null if they have not set one, or like `updatedByUuid`.",
+						"example": "Bob"
+					},
 					"version": {
 						"type": "number",
 						"format": "double",
@@ -337,6 +355,9 @@
 					"authorDisplayName",
 					"createdAt",
 					"updatedAt",
+					"updatedByUuid",
+					"updatedByUsername",
+					"updatedByDisplayName",
 					"version",
 					"tags"
 				],

@@ -10,6 +10,7 @@ const PUBLIC_MEMO_KEYS = [
   'tags',
   'title',
   'updatedAt',
+  'updatedBy',
   'uuid',
   'version',
 ];
@@ -372,14 +373,27 @@ describe('MemoRepository', () => {
     });
 
     it('without tags changes only the given fields and keeps the tags', async () => {
-      const memo = (await memoRepository.updateMemo(memoId, { title: 'New title' }))!;
+      const memo = (await memoRepository.updateMemo(memoId, { title: 'New title' }, bob.id))!;
 
       expect(memo).toMatchObject({ title: 'New title', content: 'Content', version: 2 });
       expect(tagNames(memo)).toEqual(['home', 'work']);
     });
 
+    it('records who made the edit, tags only included, and keeps the author', async () => {
+      expect((await prisma.memo.findUnique({ where: { id: memoId } }))!.updatedById).toBeNull();
+
+      const memo = (await memoRepository.updateMemo(memoId, { tagNames: ['new'] }, bob.id))!;
+
+      expect(memo.updatedBy).toEqual({ uuid: bob.uuid, username: 'bob', displayName: null });
+      expect(memo.author.uuid).toBe(alice.uuid);
+    });
+
     it('with tags replaces all of them, keeping the tags themselves', async () => {
-      const memo = (await memoRepository.updateMemo(memoId, { tagNames: ['work', 'new'] }))!;
+      const memo = (await memoRepository.updateMemo(
+        memoId,
+        { tagNames: ['work', 'new'] },
+        bob.id,
+      ))!;
 
       expect(tagNames(memo)).toEqual(['new', 'work']);
       expect((await prisma.tag.findMany()).map((t) => t.name).sort()).toEqual([
@@ -390,7 +404,7 @@ describe('MemoRepository', () => {
     });
 
     it('with an empty tag list removes all tags', async () => {
-      const memo = (await memoRepository.updateMemo(memoId, { tagNames: [] }))!;
+      const memo = (await memoRepository.updateMemo(memoId, { tagNames: [] }, bob.id))!;
 
       expect(memo.tags).toEqual([]);
       expect(await prisma.memoOnTag.count()).toBe(0);
@@ -400,7 +414,7 @@ describe('MemoRepository', () => {
       // Not normalized, so linking `new` twice violates the primary key after the old
       // links were deleted. The rollback must bring those back.
       await expect(
-        memoRepository.updateMemo(memoId, { title: 'Changed', tagNames: ['new', 'new'] }),
+        memoRepository.updateMemo(memoId, { title: 'Changed', tagNames: ['new', 'new'] }, bob.id),
       ).rejects.toMatchObject({ code: 'P2002' });
 
       const memo = (await prisma.memo.findUnique({
@@ -412,26 +426,35 @@ describe('MemoRepository', () => {
     });
 
     it('returns null for a memo that does not exist', async () => {
-      expect(await memoRepository.updateMemo(memoId + 1000, { title: 'New title' })).toBeNull();
+      expect(
+        await memoRepository.updateMemo(memoId + 1000, { title: 'New title' }, bob.id),
+      ).toBeNull();
     });
 
     it('changes the memo only while it has the expected version', async () => {
-      expect(await memoRepository.updateMemo(memoId, { title: 'Old' }, 2)).toBeNull();
-      expect(await memoRepository.updateMemo(memoId, { title: 'Current' }, 1)).toMatchObject({
+      expect(await memoRepository.updateMemo(memoId, { title: 'Old' }, bob.id, 2)).toBeNull();
+      // A refused edit doesn't record its editor either.
+      expect((await prisma.memo.findUnique({ where: { id: memoId } }))!.updatedById).toBeNull();
+      expect(
+        await memoRepository.updateMemo(memoId, { title: 'Current' }, bob.id, 1),
+      ).toMatchObject({
         title: 'Current',
         version: 2,
       });
     });
 
     it('creates no tags for an edit of another version', async () => {
-      await memoRepository.updateMemo(memoId, { tagNames: ['new'] }, 2);
+      await memoRepository.updateMemo(memoId, { tagNames: ['new'] }, bob.id, 2);
 
       expect((await prisma.tag.findMany()).map((t) => t.name).sort()).toEqual(['home', 'work']);
     });
 
     it('only reads the memo when there is nothing to change', async () => {
-      expect(await memoRepository.updateMemo(memoId, {}, 1)).toMatchObject({ version: 1 });
-      expect(await memoRepository.updateMemo(memoId, {}, 2)).toBeNull();
+      expect(await memoRepository.updateMemo(memoId, {}, bob.id, 1)).toMatchObject({
+        version: 1,
+        updatedBy: null,
+      });
+      expect(await memoRepository.updateMemo(memoId, {}, bob.id, 2)).toBeNull();
     });
   });
 

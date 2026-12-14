@@ -23,6 +23,9 @@ const toMemo = (memo: PublicMemo): Memo => ({
   authorDisplayName: memo.author.displayName,
   createdAt: memo.createdAt,
   updatedAt: memo.updatedAt,
+  updatedByUuid: memo.updatedBy?.uuid ?? null,
+  updatedByUsername: memo.updatedBy?.username ?? null,
+  updatedByDisplayName: memo.updatedBy?.displayName ?? null,
   version: memo.version,
   tags: memo.tags.map((t) => t.tag.name).sort(),
 });
@@ -203,6 +206,7 @@ class MemoService {
         // Undefined keeps the tags, while an empty list removes them all.
         tagNames: tags === undefined ? undefined : normalizeTags(tags),
       },
+      userId,
       expectedVersion,
     );
     if (!memo) {

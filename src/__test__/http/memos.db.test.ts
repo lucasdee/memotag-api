@@ -580,11 +580,16 @@ describe('PATCH /memos/{memoUuid} versions', () => {
     message: 'This memo was changed since you started editing it',
   };
 
-  it('starts new memos at version 1, last updated when created', async () => {
+  it('starts new memos at version 1, last updated when created, by no one', async () => {
     const created = (await createMemo(alice)).body;
 
     expect(created.version).toBe(1);
     expect(created.updatedAt).toBe(created.createdAt);
+    expect(created).toMatchObject({
+      updatedByUuid: null,
+      updatedByUsername: null,
+      updatedByDisplayName: null,
+    });
     expect((await listMemos(alice)).body.items[0].memo).toMatchObject({
       version: 1,
       updatedAt: created.updatedAt,
@@ -602,6 +607,28 @@ describe('PATCH /memos/{memoUuid} versions', () => {
     expect(Date.parse(tagged.updatedAt)).toBeGreaterThanOrEqual(Date.parse(titled.updatedAt));
     expect(tagged.createdAt).toBe(created.createdAt);
     expect((await getMemo(alice, created.uuid)).body.memo.version).toBe(3);
+  });
+
+  it('names whoever made the last edit, to everyone the memo is shared with', async () => {
+    const memoUuid = await memoBy(alice);
+    await assign(alice, memoUuid, bob.uuid, 'MOD');
+    await assign(alice, memoUuid, carol.uuid, 'USER');
+
+    const edited = (await patchMemo(bob, memoUuid, { tags: ['work'] })).body;
+    // An edit that changes nothing saves nothing, so it doesn't make Alice the editor.
+    await patchMemo(alice, memoUuid, {});
+
+    const editedByBob = { updatedByUuid: bob.uuid, updatedByUsername: 'bob' };
+    expect(edited).toMatchObject({ ...editedByBob, updatedByDisplayName: null });
+    expect((await getMemo(carol, memoUuid)).body.memo).toMatchObject(editedByBob);
+    expect((await listMemos(alice)).body.items[0].memo).toMatchObject(editedByBob);
+
+    await patchMemo(alice, memoUuid, { title: 'Edited' });
+    expect((await getMemo(carol, memoUuid)).body.memo).toMatchObject({
+      updatedByUuid: alice.uuid,
+      updatedByUsername: 'alice',
+      updatedByDisplayName: 'Alice',
+    });
   });
 
   it('leaves the version alone when the memo is shared or unshared', async () => {
@@ -1274,6 +1301,9 @@ describe('memo data exposure', () => {
     'tags',
     'title',
     'updatedAt',
+    'updatedByDisplayName',
+    'updatedByUsername',
+    'updatedByUuid',
     'uuid',
     'version',
   ];

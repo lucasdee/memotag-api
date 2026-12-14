@@ -32,7 +32,8 @@ model User {
   createdAt     DateTime  @default(now())
   refreshTokens RefreshToken[]
   memos         MemoOnUser[]
-  memosAuthored Memo[]
+  memosAuthored Memo[] @relation("author")
+  memosUpdated  Memo[] @relation("updatedBy")
   memosAssigned MemoOnUser[] @relation("assignedBy")
 }
 
@@ -59,12 +60,16 @@ model Memo {
   uuid      String    @unique @default(uuid()) @db.Char(36)
   title     String    @db.VarChar(128)
   content   String    @db.Text
-  author    User      @relation(fields: [authorId], references: [id])
+  author    User      @relation("author", fields: [authorId], references: [id])
   authorId  Int       @db.UnsignedInt
   createdAt DateTime  @default(now())
   // Raised by every edit; PATCH /memos/{memoUuid} compares it to reject edits of a changed memo.
   version   Int       @default(1) @db.UnsignedInt
   updatedAt DateTime  @updatedAt
+  // Who made the last edit; null until the first one. Deleting their account keeps the memo
+  // and forgets who edited it.
+  updatedBy   User?   @relation("updatedBy", fields: [updatedById], references: [id], onDelete: SetNull)
+  updatedById Int?    @db.UnsignedInt
   users     MemoOnUser[]
   tags      MemoOnTag[]
 }
