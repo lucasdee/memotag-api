@@ -1,11 +1,11 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { ValidateError } from '@tsoa/runtime';
-import { MEMO_LIST_DEFAULT_LIMIT, memoService, normalizeTags } from '../../services/memo.service';
+import { MEMO_LIST_DEFAULT_LIMIT, memoService } from '../../services/memo.service';
 import { memoRepository, type PublicMemo } from '../../repositories/memo.repository';
 import { userRepository } from '../../repositories/user.repository';
 import { ConflictError, ForbiddenError, NotFoundError } from '../../errors';
 import { prismaError } from '../helpers/errors';
-import { decodeMemoCursor, encodeMemoCursor } from '../../utils/memoCursor';
+import { decodeListCursor, encodeListCursor } from '../../utils/listCursor';
 
 vi.mock('../../repositories/memo.repository', () => ({
   memoRepository: {
@@ -163,7 +163,7 @@ describe('MemoService.listUserMemos', () => {
     });
     const [first, second] = links(2);
     expect(page.items.map((item) => item.memo?.uuid)).toEqual([first.memo.uuid, second.memo.uuid]);
-    expect(decodeMemoCursor(page.nextCursor!)).toEqual({
+    expect(decodeListCursor(page.nextCursor!)).toEqual({
       createdAt: second.memo.createdAt,
       uuid: second.memo.uuid,
     });
@@ -179,7 +179,7 @@ describe('MemoService.listUserMemos', () => {
     memos.listUserMemos.mockResolvedValue([]);
     const after = { createdAt, uuid: '123e4567-e89b-12d3-a456-426614174000' };
 
-    await memoService.listUserMemos(1, { cursor: encodeMemoCursor(after) });
+    await memoService.listUserMemos(1, { cursor: encodeListCursor(after) });
 
     expect(memos.listUserMemos).toHaveBeenCalledWith(1, expect.anything(), {
       take: MEMO_LIST_DEFAULT_LIMIT + 1,
@@ -202,16 +202,6 @@ describe('MemoService.listUserMemos', () => {
     } = await memoService.listUserMemos(1);
 
     expect(link.memo?.tags).toEqual(['home', 'work']);
-  });
-});
-
-describe('normalizeTags', () => {
-  it('trims, lowercases and de-duplicates, keeping the first occurrence order', () => {
-    expect(normalizeTags([' Work', 'home', 'WORK', 'Home '])).toEqual(['work', 'home']);
-  });
-
-  it('treats missing tags as none', () => {
-    expect(normalizeTags()).toEqual([]);
   });
 });
 

@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { ValidateError } from '@tsoa/runtime';
-import { decodeMemoCursor, encodeMemoCursor, INVALID_CURSOR } from '../../utils/memoCursor';
+import { decodeListCursor, encodeListCursor, INVALID_CURSOR } from '../../utils/listCursor';
 
 const position = {
   createdAt: new Date('2026-01-01T12:34:56.789Z'),
@@ -9,12 +9,12 @@ const position = {
 
 const encode = (value: unknown) => Buffer.from(JSON.stringify(value)).toString('base64url');
 
-describe('memoCursor', () => {
+describe('listCursor', () => {
   it('decodes what it encodes', () => {
-    const cursor = encodeMemoCursor(position);
+    const cursor = encodeListCursor(position);
 
     expect(cursor).toMatch(/^[A-Za-z0-9_-]+$/);
-    expect(decodeMemoCursor(cursor)).toEqual(position);
+    expect(decodeListCursor(cursor)).toEqual(position);
   });
 
   it.each([
@@ -30,7 +30,7 @@ describe('memoCursor', () => {
   ])('rejects %s with a 422 on cursor', (_name, cursor) => {
     let error: unknown;
     try {
-      decodeMemoCursor(cursor);
+      decodeListCursor(cursor);
     } catch (thrown) {
       error = thrown;
     }

@@ -73,7 +73,7 @@ Requests flow **controller → service → repository → Prisma**. Keep each la
 **Memo access**
 
 - Someone without access to a memo gets the same `403 MEMO_NO_ACCESS` as for a memo that doesn't exist, so uuids can't be probed. Check access before looking anything else up (see `MemoService.requireAccess`).
-- The permission rules (author vs. per-memo role, who may assign or remove whom, the author's assignment can't be removed) live in `memo.service.ts` and are documented in the README's table. Change both together.
+- The permission rules (author vs. per-memo role, who may assign or remove whom, the author's assignment can't be removed) live in `services/sharing.ts`, shared by everything shared with per-item roles, and are documented in the README's table. Change both together. `memo.service.ts` applies them and throws its own codes; tag helpers are in `utils/tags.ts` and `repositories/tags.ts`, the newest-first cursor in `utils/listCursor.ts`.
 - Uniqueness races are settled by the database's constraint (catch P2002 → `ConflictError`), not by checking first.
 
 **Shopping catalog**

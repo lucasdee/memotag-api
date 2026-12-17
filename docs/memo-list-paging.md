@@ -9,7 +9,7 @@ The paging exists for [memotag-pwa](https://github.com/lucasdee/memotag-pwa), wh
 - The response is `MemoPage`: `{ items, nextCursor }`. `limit` sets the page size (1–50, 20 by default), and `cursor` is the previous page's `nextCursor`, passed back unchanged. `nextCursor` is `null` on the last page.
 - The order is `memo.createdAt desc`, then `memo.uuid desc`. The uuid breaks ties between memos created in the same millisecond, so the order is total and pages never overlap.
 - The service asks the repository for `limit + 1` rows. The extra row only tells it whether another page follows, so a client never makes a request that comes back empty.
-- The code: `src/utils/memoCursor.ts` (the cursor), `MemoService.listUserMemos` (limit + 1 and `nextCursor`), `MemoRepository.listUserMemos` (`orderBy`, and `afterWhere` for the cursor, both on the assignment's copies of the sort key; see [the index](#the-index-for-the-lists-sort)).
+- The code: `src/utils/listCursor.ts` (the cursor), `MemoService.listUserMemos` (limit + 1 and `nextCursor`), `MemoRepository.listUserMemos` (`orderBy`, and `afterWhere` for the cursor, both on the assignment's copies of the sort key; see [the index](#the-index-for-the-lists-sort)).
 
 ## Why keyset paging, not offset
 
@@ -24,9 +24,9 @@ A keyset cursor names a position in the order instead, "after this `createdAt` a
 
 The cursor is base64url of JSON: `{ "s": "newest", "c": "<createdAt ISO>", "u": "<uuid>" }`. Clients must not build or read it; the API docs say so.
 
-- **Room for search.** `s` names the order. A later relevance-ranked search needs a different position, a score and a uuid. An opaque cursor can carry that without changing the contract, and `decodeMemoCursor` refuses a cursor from another order.
+- **Room for search.** `s` names the order. A later relevance-ranked search needs a different position, a score and a uuid. An opaque cursor can carry that without changing the contract, and `decodeListCursor` refuses a cursor from another order.
 - **Not signed, on purpose.** Every list is filtered by the caller's id on the server, so a made-up cursor can only move where the caller's own list starts. It can't reach anyone else's memos.
-- **Strict decoding.** `decodeMemoCursor` checks the base64, the JSON, `s`, an ISO date that round-trips exactly, and a lowercase uuid. Anything else is a 422 `VALIDATION_FAILED` with `details.cursor`, keyed like tsoa's own query parameter errors, never a 500. `@maxLength cursor 256` keeps oversized input away from the decoder.
+- **Strict decoding.** `decodeListCursor` checks the base64, the JSON, `s`, an ISO date that round-trips exactly, and a lowercase uuid. Anything else is a 422 `VALIDATION_FAILED` with `details.cursor`, keyed like tsoa's own query parameter errors, never a 500. `@maxLength cursor 256` keeps oversized input away from the decoder.
 - **No internal ids.** The tie-break is the memo's uuid, not its numeric id. The cursor is readable, and numeric ids must never leave the API.
 
 ## Search by title or tags

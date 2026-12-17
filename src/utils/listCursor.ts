@@ -1,5 +1,9 @@
 import { ValidateError } from '@tsoa/runtime';
-import type { MemoListPosition } from '../repositories/memo.repository';
+/**
+ * An entry's place in a list ordered newest first, such as the memo list: by creation time, then
+ * uuid for ties.
+ */
+export type ListPosition = { createdAt: Date; uuid: string };
 
 export const INVALID_CURSOR = 'Please provide the nextCursor of a previous page as the cursor';
 
@@ -17,7 +21,7 @@ const isNewestCursor = (value: unknown): value is NewestCursor => {
   return (
     s === 'newest' &&
     typeof c === 'string' &&
-    // Round-tripping rejects dates that parse but aren't what encodeMemoCursor writes.
+    // Round-tripping rejects dates that parse but aren't what encodeListCursor writes.
     !Number.isNaN(Date.parse(c)) &&
     new Date(c).toISOString() === c &&
     typeof u === 'string' &&
@@ -28,15 +32,15 @@ const isNewestCursor = (value: unknown): value is NewestCursor => {
 /**
  * The opaque `nextCursor` handed to clients: where the next page starts. Not signed, on
  * purpose: lists are always filtered by the caller's id, so a made-up cursor can only move
- * the start within their own memos.
+ * the start within their own list.
  */
-export const encodeMemoCursor = ({ createdAt, uuid }: MemoListPosition): string =>
+export const encodeListCursor = ({ createdAt, uuid }: ListPosition): string =>
   Buffer.from(
     JSON.stringify({ s: 'newest', c: createdAt.toISOString(), u: uuid } satisfies NewestCursor),
   ).toString('base64url');
 
-/** Reads a cursor from `encodeMemoCursor`. Anything else is a 422 on `cursor`, never a 500. */
-export const decodeMemoCursor = (cursor: string): MemoListPosition => {
+/** Reads a cursor from `encodeListCursor`. Anything else is a 422 on `cursor`, never a 500. */
+export const decodeListCursor = (cursor: string): ListPosition => {
   let value: unknown;
   try {
     value = JSON.parse(Buffer.from(cursor, 'base64url').toString('utf8'));
