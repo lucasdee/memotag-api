@@ -76,12 +76,17 @@ Requests flow **controller → service → repository → Prisma**. Keep each la
 - The permission rules (author vs. per-memo role, who may assign or remove whom, the author's assignment can't be removed) live in `memo.service.ts` and are documented in the README's table. Change both together.
 - Uniqueness races are settled by the database's constraint (catch P2002 → `ConflictError`), not by checking first.
 
+**Shopping catalog**
+
+- Categories and `SYSTEM` products are changed only by global `MOD`s and `ADMIN`s (`requireGlobalRole(userId, Role.MOD, …)`, which ranks ADMIN above MOD). A user's `CUSTOM` products are only theirs: anyone else gets the same `404 PRODUCT_NOT_FOUND` as for a product that doesn't exist (`CatalogService.requireProductRights`).
+- Their names are trimmed and NFC (`normalizeName`), and unique ignoring case and accents through the tables' `utf8mb4_unicode_ci` and unique indexes; `user_products` is a table of its own because a unique `(userId, name)` with a NULL `userId` wouldn't keep `SYSTEM` names unique.
+
 **Users and text**
 
 - The `users` table is `utf8mb4_bin`, so usernames are case-sensitive. It is set for the whole table by migration `20261202120000_users_table_binary`, because Prisma can't declare a collation. A test checks that every text column of `users` is binary.
 - Usernames are stored and looked up in NFC (`normalizeUsername`). Emails are NFC and lowercased (`normalizeEmail`). Lengths are checked again after normalizing (`normalizeNew*`). Tags are trimmed, lowercased and de-duplicated (`normalizeTags`).
 - Uuids are lowercased before lookups on `users` (`findIdByUuid`, `findAssignment`), so either case is accepted.
-- User search is raw SQL with `COLLATE utf8mb4_unicode_ci` to ignore case and accents. The memo title search (`q`) is a Prisma `contains`, as `memos` is already `utf8mb4_unicode_ci`. Both escape LIKE wildcards with `escapeLike` (`utils/like.ts`): Prisma's `contains` doesn't.
+- User search is raw SQL with `COLLATE utf8mb4_unicode_ci` to ignore case and accents. The memo title search (`q`) is a Prisma `contains`, as `memos` is already `utf8mb4_unicode_ci`. Both escape LIKE wildcards with `escapeLike` (`utils/like.ts`; `likeContaining` for raw queries, such as the product search): Prisma's `contains` doesn't.
 
 **Auth**
 

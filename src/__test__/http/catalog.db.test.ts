@@ -1,0 +1,358 @@
+import { randomUUID } from 'crypto';
+import { describe, it, expect, beforeEach } from 'vitest';
+import request from 'supertest';
+import app from '../../app';
+import type { User } from '../../generated/prisma/client';
+import { userRepository } from '../../repositories/user.repository';
+import { prisma, seedUser, snapshotDb } from '../helpers/test-db';
+import { bearer } from '../helpers/tokens';
+
+type Category = { uuid: string; name: string };
+type Product = { uuid: string; name: string; categoryUuid: string | null; source: string };
+
+let user: User;
+let mod: User;
+
+/** Requests as `caller`. */
+const as = (caller: User) => {
+  const auth = { Authorization: bearer(caller.id) };
+  return {
+    get: (path: string) => request(app).get(path).set(auth),
+    post: (path: string, body: object) => request(app).post(path).set(auth).send(body),
+    patch: (path: string, body: object) => request(app).patch(path).set(auth).send(body),
+    put: (path: string, body: object) => request(app).put(path).set(auth).send(body),
+    delete: (path: string) => request(app).delete(path).set(auth),
+  };
+};
+
+const MOD_ONLY = {
+  code: 'CATALOG_MOD_ONLY',
+  message: 'Only MODs and admins can change the shopping categories and system products',
+};
+
+const addCategory = async (name: string): Promise<Category> =>
+  (await as(mod).post('/shopping-categories', { name })).body as Category;
+
+const categoryNames = async () =>
+  ((await as(user).get('/shopping-categories')).body as Category[]).map(({ name }) => name);
+
+const addProduct = async (
+  caller: User,
+  name: string,
+  source: 'SYSTEM' | 'CUSTOM',
+  categoryUuid?: string,
+): Promise<Product> =>
+  (await as(caller).post('/products', { name, source, categoryUuid })).body as Product;
+
+/** The products `caller` finds with `query`, as "name/source". */
+const productsFound = async (query = '', caller: User = user) =>
+  ((await as(caller).get(`/products${query}`)).body as Product[]).map(
+    ({ name, source }) => `${name}/${source}`,
+  );
+
+beforeEach(async () => {
+  user = await seedUser({ username: 'user' });
+  mod = await seedUser({ username: 'mod', role: 'MOD' });
+});
+
+describe('shopping categories', () => {
+  it('returns 401 without a token', async () => {
+    expect((await request(app).get('/shopping-categories')).status).toBe(401);
+  });
+
+  it('a MOD adds categories, trimmed, which everyone lists in the order they were added', async () => {
+    const res = await as(mod).post('/shopping-categories', { name: '  Dairy ' });
+
+    expect(res.status).toBe(201);
+    expect(res.body).toEqual({ uuid: expect.any(String), name: 'Dairy' });
+    await addCategory('Bakery');
+    expect(await categoryNames()).toEqual(['Dairy', 'Bakery']);
+  });
+
+  it('an ADMIN manages them too', async () => {
+    const admin = await seedUser({ username: 'admin', role: 'ADMIN' });
+
+    expect((await as(admin).post('/shopping-categories', { name: 'Dairy' })).status).toBe(201);
+  });
+
+  it('refuses a USER every change, changing nothing', async () => {
+    const dairy = await addCategory('Dairy');
+    const before = await snapshotDb();
+
+    const responses = [
+      await as(user).post('/shopping-categories', { name: 'Bakery' }),
+      await as(user).patch(`/shopping-categories/${dairy.uuid}`, { name: 'Milk' }),
+      await as(user).delete(`/shopping-categories/${dairy.uuid}`),
+      await as(user).put('/shopping-categories/order', { uuids: [dairy.uuid] }),
+    ];
+
+    for (const res of responses) {
+      expect(res.status).toBe(403);
+      expect(res.body).toEqual(MOD_ONLY);
+    }
+    expect(await snapshotDb()).toEqual(before);
+  });
+
+  it('refuses a name taken ignoring case and accents, and a name of only spaces', async () => {
+    const cafe = await addCategory('Café');
+    await addCategory('Bakery');
+
+    const taken = await as(mod).post('/shopping-categories', { name: 'CAFE' });
+    expect(taken.status).toBe(409);
+    expect(taken.body).toEqual({
+      code: 'CATEGORY_NAME_TAKEN',
+      message: 'A category with this name already exists',
+    });
+    const renamed = await as(mod).patch(`/shopping-categories/${cafe.uuid}`, { name: 'bakery' });
+    expect(renamed.status).toBe(409);
+
+    const blank = await as(mod).post('/shopping-categories', { name: '   ' });
+    expect(blank.status).toBe(422);
+    expect(blank.body.details).toHaveProperty(['body.name']);
+  });
+
+  it('checks the length again after NFC, which makes some names longer', async () => {
+    // 64 characters as sent, 192 in NFC: U+FB2C becomes three.
+    const res = await as(mod).post('/shopping-categories', { name: 'שּׁ'.repeat(64) });
+
+    expect(res.status).toBe(422);
+    expect(res.body.details).toEqual({
+      'body.name': { message: 'Please provide a name that is at most 64 characters long' },
+    });
+    expect(await categoryNames()).toEqual([]);
+  });
+
+  it('renames a category, and answers 404 for one that does not exist', async () => {
+    const dairy = await addCategory('Dairy');
+
+    const res = await as(mod).patch(`/shopping-categories/${dairy.uuid}`, { name: 'Milk & eggs' });
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ uuid: dairy.uuid, name: 'Milk & eggs' });
+
+    const missing = await as(mod).patch(`/shopping-categories/${randomUUID()}`, { name: 'X' });
+    expect(missing.status).toBe(404);
+    expect(missing.body).toEqual({ code: 'CATEGORY_NOT_FOUND', message: 'Category not found' });
+  });
+
+  it('reorders the categories; one added later goes last', async () => {
+    const a = await addCategory('A');
+    const b = await addCategory('B');
+    const c = await addCategory('C');
+
+    const res = await as(mod).put('/shopping-categories/order', {
+      uuids: [c.uuid, a.uuid.toUpperCase(), b.uuid],
+    });
+
+    expect(res.status).toBe(200);
+    expect((res.body as Category[]).map(({ name }) => name)).toEqual(['C', 'A', 'B']);
+    await addCategory('D');
+    expect(await categoryNames()).toEqual(['C', 'A', 'B', 'D']);
+  });
+
+  it('refuses an order that misses, adds or repeats a category, changing nothing', async () => {
+    const a = await addCategory('A');
+    const b = await addCategory('B');
+    const order = (uuids: string[]) => as(mod).put('/shopping-categories/order', { uuids });
+
+    for (const uuids of [[b.uuid], [b.uuid, a.uuid, randomUUID()]]) {
+      const res = await order(uuids);
+      expect(res.status).toBe(409);
+      expect(res.body).toEqual({
+        code: 'CATEGORY_ORDER_CHANGED',
+        message: 'The categories were changed meanwhile; load them again to order them',
+      });
+    }
+    const repeated = await order([b.uuid, b.uuid]);
+    expect(repeated.status).toBe(422);
+    expect(repeated.body.details).toHaveProperty(['body.uuids']);
+
+    expect(await categoryNames()).toEqual(['A', 'B']);
+  });
+
+  it('deletes a category, leaving its products without one', async () => {
+    const dairy = await addCategory('Dairy');
+    const milk = await addProduct(mod, 'Milk', 'SYSTEM', dairy.uuid);
+    const oat = await addProduct(user, 'Oat milk', 'CUSTOM', dairy.uuid);
+    expect(milk.categoryUuid).toBe(dairy.uuid);
+
+    expect((await as(mod).delete(`/shopping-categories/${dairy.uuid}`)).status).toBe(204);
+    expect((await as(mod).delete(`/shopping-categories/${dairy.uuid}`)).status).toBe(404);
+
+    expect((await as(user).get('/products')).body).toEqual([
+      { ...milk, categoryUuid: null },
+      { ...oat, categoryUuid: null },
+    ]);
+  });
+});
+
+describe('products', () => {
+  it('lists the SYSTEM products and only your own CUSTOM ones, by name, SYSTEM first', async () => {
+    const other = await seedUser({ username: 'other' });
+    await addProduct(mod, 'Milk', 'SYSTEM');
+    await addProduct(mod, 'Bread', 'SYSTEM');
+    await addProduct(user, 'Almonds', 'CUSTOM');
+    await addProduct(user, 'Milk', 'CUSTOM');
+    await addProduct(other, 'Cheese', 'CUSTOM');
+
+    expect(await productsFound()).toEqual([
+      'Almonds/CUSTOM',
+      'Bread/SYSTEM',
+      'Milk/SYSTEM',
+      'Milk/CUSTOM',
+    ]);
+    expect(await productsFound('?source=system')).toEqual(['Bread/SYSTEM', 'Milk/SYSTEM']);
+    expect(await productsFound('?source=mine')).toEqual(['Almonds/CUSTOM', 'Milk/CUSTOM']);
+  });
+
+  it('searches names ignoring case and accents, matching wildcards literally, and pages', async () => {
+    await addProduct(mod, 'Crème fraîche', 'SYSTEM');
+    await addProduct(mod, '100% juice', 'SYSTEM');
+    await addProduct(user, 'Cream', 'CUSTOM');
+    await addProduct(user, 'Ice cream', 'CUSTOM');
+
+    expect(await productsFound('?search=CREME')).toEqual(['Crème fraîche/SYSTEM']);
+    expect(await productsFound('?search=cre')).toEqual([
+      'Cream/CUSTOM',
+      'Crème fraîche/SYSTEM',
+      'Ice cream/CUSTOM',
+    ]);
+    expect(await productsFound('?search=%25')).toEqual(['100% juice/SYSTEM']);
+    expect(await productsFound('?limit=2&offset=1')).toEqual([
+      'Cream/CUSTOM',
+      'Crème fraîche/SYSTEM',
+    ]);
+  });
+
+  it('lets anyone add their own products, but only MODs and ADMINs SYSTEM ones', async () => {
+    const dairy = await addCategory('Dairy');
+
+    const own = await as(user).post('/products', {
+      name: ' Oat milk ',
+      categoryUuid: dairy.uuid,
+      source: 'CUSTOM',
+    });
+    expect(own.status).toBe(201);
+    expect(own.body).toEqual({
+      uuid: expect.any(String),
+      name: 'Oat milk',
+      categoryUuid: dairy.uuid,
+      source: 'CUSTOM',
+    });
+
+    const before = await snapshotDb();
+    const refused = await as(user).post('/products', { name: 'Milk', source: 'SYSTEM' });
+    expect(refused.status).toBe(403);
+    expect(refused.body).toEqual(MOD_ONLY);
+    expect(await snapshotDb()).toEqual(before);
+  });
+
+  it('keeps names unique among the SYSTEM products and among each user’s own', async () => {
+    const other = await seedUser({ username: 'other' });
+    await addProduct(mod, 'Milk', 'SYSTEM');
+    await addProduct(user, 'Oat milk', 'CUSTOM');
+
+    const taken = {
+      code: 'PRODUCT_NAME_TAKEN',
+      message: 'A product with this name already exists',
+    };
+    const system = await as(mod).post('/products', { name: 'MILK', source: 'SYSTEM' });
+    expect(system.status).toBe(409);
+    expect(system.body).toEqual(taken);
+    const mine = await as(user).post('/products', { name: 'oat milk', source: 'CUSTOM' });
+    expect(mine.status).toBe(409);
+    expect(mine.body).toEqual(taken);
+
+    expect((await as(other).post('/products', { name: 'Oat milk', source: 'CUSTOM' })).status).toBe(
+      201,
+    );
+    expect((await as(user).post('/products', { name: 'Milk', source: 'CUSTOM' })).status).toBe(201);
+  });
+
+  it('answers 404 for a category that does not exist', async () => {
+    const res = await as(user).post('/products', {
+      name: 'Oat milk',
+      categoryUuid: randomUUID(),
+      source: 'CUSTOM',
+    });
+
+    expect(res.status).toBe(404);
+    expect(res.body).toEqual({ code: 'CATEGORY_NOT_FOUND', message: 'Category not found' });
+  });
+
+  it('changes and deletes your own product, while nobody else finds it', async () => {
+    const other = await seedUser({ username: 'other' });
+    const dairy = await addCategory('Dairy');
+    const oat = await addProduct(user, 'Oat milk', 'CUSTOM');
+    const path = `/products/${oat.uuid}`;
+
+    const changed = await as(user).patch(path, { name: 'Oat drink', categoryUuid: dairy.uuid });
+    expect(changed.status).toBe(200);
+    expect(changed.body).toEqual({ ...oat, name: 'Oat drink', categoryUuid: dairy.uuid });
+    expect((await as(user).patch(path, { categoryUuid: null })).body.categoryUuid).toBeNull();
+
+    const before = await snapshotDb();
+    const notFound = { code: 'PRODUCT_NOT_FOUND', message: 'Product not found' };
+    for (const res of [await as(other).patch(path, { name: 'Mine' }), await as(mod).delete(path)]) {
+      expect(res.status).toBe(404);
+      expect(res.body).toEqual(notFound);
+    }
+    expect(await snapshotDb()).toEqual(before);
+
+    expect((await as(user).delete(path)).status).toBe(204);
+    expect((await as(user).delete(path)).status).toBe(404);
+  });
+
+  it('lets only MODs and ADMINs change or delete SYSTEM products', async () => {
+    const milk = await addProduct(mod, 'Milk', 'SYSTEM');
+    const path = `/products/${milk.uuid}`;
+    const before = await snapshotDb();
+
+    for (const res of [await as(user).patch(path, { name: 'Mlk' }), await as(user).delete(path)]) {
+      expect(res.status).toBe(403);
+      expect(res.body).toEqual(MOD_ONLY);
+    }
+    expect(await snapshotDb()).toEqual(before);
+
+    expect((await as(mod).patch(path, { name: 'Whole milk' })).body.name).toBe('Whole milk');
+    expect((await as(mod).delete(path)).status).toBe(204);
+    expect(await productsFound()).toEqual([]);
+  });
+
+  it('refuses to rename a product to a name taken, or to only spaces', async () => {
+    await addProduct(user, 'Oat milk', 'CUSTOM');
+    const almonds = await addProduct(user, 'Almonds', 'CUSTOM');
+
+    const taken = await as(user).patch(`/products/${almonds.uuid}`, { name: 'OAT MILK' });
+    expect(taken.status).toBe(409);
+    const blank = await as(user).patch(`/products/${almonds.uuid}`, { name: ' ' });
+    expect(blank.status).toBe(422);
+  });
+
+  it('deletes a user’s own products with their account', async () => {
+    await addProduct(user, 'Oat milk', 'CUSTOM');
+    await addProduct(mod, 'Milk', 'SYSTEM');
+
+    expect(await userRepository.deleteUserWithContent(user.id)).toBe(true);
+
+    expect(await prisma.userProduct.count()).toBe(0);
+    expect(await prisma.systemProduct.count()).toBe(1);
+  });
+
+  it.each([
+    ['an unknown source', { name: 'Milk', source: 'SHARED' }],
+    ['a name longer than 64 characters', { name: 'm'.repeat(65), source: 'CUSTOM' }],
+    ['an unknown field', { name: 'Milk', source: 'CUSTOM', price: 1 }],
+  ])('returns 422 for %s', async (_label, body) => {
+    const res = await as(user).post('/products', body);
+
+    expect(res.status).toBe(422);
+    expect(res.body.code).toBe('VALIDATION_FAILED');
+  });
+
+  it.each([['search='], ['source=everyone'], ['limit=51'], ['offset=-1']])(
+    'returns 422 for ?%s',
+    async (query) => {
+      expect((await as(user).get(`/products?${query}`)).status).toBe(422);
+    },
+  );
+});

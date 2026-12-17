@@ -35,6 +35,7 @@ model User {
   memosAuthored Memo[] @relation("author")
   memosUpdated  Memo[] @relation("updatedBy")
   memosAssigned MemoOnUser[] @relation("assignedBy")
+  products      UserProduct[]
 }
 
 model RefreshToken {
@@ -120,5 +121,55 @@ model SystemSettings {
   id                  Int      @id @db.UnsignedTinyInt
   // Whether POST /auth/register creates accounts. When it is off, only existing users can log in.
   registrationEnabled Boolean  @default(true)
+  // The ISO 4217 code of the currency prices are in, such as PLN.
+  currency            String   @default("PLN") @db.Char(3)
   updatedAt           DateTime @updatedAt
+}
+
+// The categories that products and shopping list items are grouped by, such as Dairy. They are
+// the same for everyone, and global MODs and ADMINs manage them. Names are unique ignoring case
+// and accents, as the table is utf8mb4_unicode_ci.
+model ShoppingCategory {
+  @@map("shopping_categories")
+  id             Int             @id @default(autoincrement()) @db.UnsignedInt
+  uuid           String          @unique @default(uuid()) @db.Char(36)
+  name           String          @unique @db.VarChar(64)
+  // Where the category comes in lists, lowest first, as in the aisles of a shop. Equal
+  // positions, from categories added at the same time, are ordered by name.
+  position       Int             @db.UnsignedInt
+  createdAt      DateTime        @default(now())
+  updatedAt      DateTime        @updatedAt
+  systemProducts SystemProduct[]
+  userProducts   UserProduct[]
+}
+
+// Products everyone can pick for a shopping list, managed by global MODs and ADMINs. Deleting a
+// category leaves its products without one.
+model SystemProduct {
+  @@map("system_products")
+  id         Int               @id @default(autoincrement()) @db.UnsignedInt
+  uuid       String            @unique @default(uuid()) @db.Char(36)
+  name       String            @unique @db.VarChar(64)
+  category   ShoppingCategory? @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  categoryId Int?              @db.UnsignedInt
+  createdAt  DateTime          @default(now())
+  updatedAt  DateTime          @updatedAt
+}
+
+// A user's own products, which only they see and pick. A user's names are unique ignoring case
+// and accents. Deleting the account deletes them; deleting a category leaves them without one.
+// They are kept apart from system_products because a unique index on (userId, name) with a NULL
+// userId for system products wouldn't keep those names unique.
+model UserProduct {
+  @@map("user_products")
+  id         Int               @id @default(autoincrement()) @db.UnsignedInt
+  uuid       String            @unique @default(uuid()) @db.Char(36)
+  user       User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId     Int               @db.UnsignedInt
+  name       String            @db.VarChar(64)
+  category   ShoppingCategory? @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  categoryId Int?              @db.UnsignedInt
+  createdAt  DateTime          @default(now())
+  updatedAt  DateTime          @updatedAt
+  @@unique([userId, name])
 }

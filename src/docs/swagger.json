@@ -86,6 +86,7 @@
 					"SETTINGS_ADMIN_ONLY",
 					"TOKENS_ADMIN_ONLY",
 					"ROLES_ADMIN_ONLY",
+					"CATALOG_MOD_ONLY",
 					"MEMO_NO_ACCESS",
 					"MEMO_EDIT_FORBIDDEN",
 					"MEMO_DELETE_FORBIDDEN",
@@ -101,7 +102,9 @@
 				"enum": [
 					"ROUTE_NOT_FOUND",
 					"USER_NOT_FOUND",
-					"NOT_ASSIGNED"
+					"NOT_ASSIGNED",
+					"CATEGORY_NOT_FOUND",
+					"PRODUCT_NOT_FOUND"
 				],
 				"description": "404 codes: something the request names doesn't exist."
 			},
@@ -111,7 +114,10 @@
 					"USERNAME_TAKEN",
 					"MEMO_CHANGED",
 					"ALREADY_ASSIGNED",
-					"LAST_ADMIN"
+					"LAST_ADMIN",
+					"CATEGORY_NAME_TAKEN",
+					"PRODUCT_NAME_TAKEN",
+					"CATEGORY_ORDER_CHANGED"
 				],
 				"description": "409 codes: the request clashes with what is already there."
 			},
@@ -300,6 +306,63 @@
 				"type": "object",
 				"additionalProperties": false
 			},
+			"ShoppingCategory": {
+				"description": "A category that products, and later shopping list items, are grouped by, such as Dairy.",
+				"properties": {
+					"uuid": {
+						"type": "string",
+						"example": "7c9e6679-7425-40de-944b-e07fc1f90ae7"
+					},
+					"name": {
+						"type": "string",
+						"example": "Dairy"
+					}
+				},
+				"required": [
+					"uuid",
+					"name"
+				],
+				"type": "object",
+				"additionalProperties": false
+			},
+			"ShoppingCategoryRequest": {
+				"description": "A new category, or a category's new name.",
+				"properties": {
+					"name": {
+						"type": "string",
+						"description": "Stored trimmed. Unique ignoring case and accents.",
+						"example": "Dairy",
+						"minLength": 1,
+						"maxLength": 64
+					}
+				},
+				"required": [
+					"name"
+				],
+				"type": "object",
+				"additionalProperties": false
+			},
+			"ShoppingCategoryOrderRequest": {
+				"description": "The categories' new order.",
+				"properties": {
+					"uuids": {
+						"items": {
+							"type": "string"
+						},
+						"type": "array",
+						"description": "The uuid of every category, each once, in the order lists should show them.",
+						"example": [
+							"7c9e6679-7425-40de-944b-e07fc1f90ae7",
+							"16fd2706-8baf-433b-82eb-8c7fada847da"
+						]
+					}
+				},
+				"required": [
+					"uuids"
+				],
+				"type": "object",
+				"additionalProperties": false
+			},
 			"SystemSettings": {
 				"description": "The settings of the whole system. Anyone may read them; only admins change them.",
 				"properties": {
@@ -307,10 +370,16 @@
 						"type": "boolean",
 						"description": "Whether `POST /auth/register` creates accounts. When it doesn't, it answers 403.",
 						"example": true
+					},
+					"currency": {
+						"type": "string",
+						"description": "The ISO 4217 code of the currency prices are in.",
+						"example": "PLN"
 					}
 				},
 				"required": [
-					"registrationEnabled"
+					"registrationEnabled",
+					"currency"
 				],
 				"type": "object",
 				"additionalProperties": false
@@ -322,6 +391,99 @@
 						"type": "boolean",
 						"description": "Whether `POST /auth/register` creates accounts.",
 						"example": false
+					},
+					"currency": {
+						"type": "string",
+						"description": "The ISO 4217 code of the currency prices are in, in capitals.",
+						"example": "EUR",
+						"pattern": "^[A-Z]{3}$"
+					}
+				},
+				"type": "object",
+				"additionalProperties": false
+			},
+			"Product": {
+				"description": "A product to pick for a shopping list: one everyone has (SYSTEM), or one of your own (CUSTOM).",
+				"properties": {
+					"uuid": {
+						"type": "string",
+						"example": "550e8400-e29b-41d4-a716-446655440000"
+					},
+					"name": {
+						"type": "string",
+						"example": "Milk"
+					},
+					"categoryUuid": {
+						"type": "string",
+						"nullable": true,
+						"description": "The category the product goes in by default; null if it has none.",
+						"example": "7c9e6679-7425-40de-944b-e07fc1f90ae7"
+					},
+					"source": {
+						"type": "string",
+						"enum": [
+							"SYSTEM",
+							"CUSTOM"
+						],
+						"example": "SYSTEM"
+					}
+				},
+				"required": [
+					"uuid",
+					"name",
+					"categoryUuid",
+					"source"
+				],
+				"type": "object",
+				"additionalProperties": false
+			},
+			"ProductCreateRequest": {
+				"description": "A new product.",
+				"properties": {
+					"name": {
+						"type": "string",
+						"description": "Stored trimmed. Unique ignoring case and accents: among the SYSTEM products, or among yours.",
+						"example": "Oat milk",
+						"minLength": 1,
+						"maxLength": 64
+					},
+					"categoryUuid": {
+						"type": "string",
+						"description": "The category the product goes in by default. Left out, it has none.",
+						"example": "7c9e6679-7425-40de-944b-e07fc1f90ae7"
+					},
+					"source": {
+						"type": "string",
+						"enum": [
+							"SYSTEM",
+							"CUSTOM"
+						],
+						"description": "SYSTEM for everyone, which needs the global role MOD or ADMIN; CUSTOM for only you.",
+						"example": "CUSTOM"
+					}
+				},
+				"required": [
+					"name",
+					"source"
+				],
+				"type": "object",
+				"additionalProperties": false
+			},
+			"ProductUpdateRequest": {
+				"description": "Changes to a product. Fields left out stay as they are.",
+				"properties": {
+					"name": {
+						"type": "string",
+						"description": "Stored trimmed. Unique ignoring case and accents: among the SYSTEM products, or among yours.",
+						"example": "Oat drink",
+						"minLength": 1,
+						"maxLength": 64
+					},
+					"categoryUuid": {
+						"type": "string",
+						"nullable": true,
+						"description": "The category the product goes in by default; null for none.",
+						"example": null
 					}
 				},
 				"type": "object",
@@ -1096,6 +1258,274 @@
 				"parameters": []
 			}
 		},
+		"/shopping-categories": {
+			"get": {
+				"operationId": "ListCategories",
+				"responses": {
+					"200": {
+						"description": "Ok",
+						"content": {
+							"application/json": {
+								"schema": {
+									"items": {
+										"$ref": "#/components/schemas/ShoppingCategory"
+									},
+									"type": "array"
+								}
+							}
+						}
+					}
+				},
+				"description": "Lists every category, in the order MODs gave them. Any signed-in user can do this.",
+				"tags": [
+					"Shopping catalog"
+				],
+				"security": [
+					{
+						"jwt": []
+					}
+				],
+				"parameters": []
+			},
+			"post": {
+				"operationId": "CreateCategory",
+				"responses": {
+					"201": {
+						"description": "Created",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ShoppingCategory"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Only MODs and admins can change the shopping categories",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorResponse"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "A category with this name already exists",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorResponse"
+								}
+							}
+						}
+					}
+				},
+				"description": "Adds a category after all the others. Only global MODs and ADMINs can do this.",
+				"tags": [
+					"Shopping catalog"
+				],
+				"security": [
+					{
+						"jwt": []
+					}
+				],
+				"parameters": [],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/ShoppingCategoryRequest"
+							}
+						}
+					}
+				}
+			}
+		},
+		"/shopping-categories/order": {
+			"put": {
+				"operationId": "ReorderCategories",
+				"responses": {
+					"200": {
+						"description": "Ok",
+						"content": {
+							"application/json": {
+								"schema": {
+									"items": {
+										"$ref": "#/components/schemas/ShoppingCategory"
+									},
+									"type": "array"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Only MODs and admins can change the shopping categories",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorResponse"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "The categories were changed meanwhile",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorResponse"
+								}
+							}
+						}
+					}
+				},
+				"description": "Puts the categories in a new order and returns them in it. `uuids` must name every category\nonce; if one was added or deleted meanwhile, nothing changes (409). Only global MODs and\nADMINs can do this.",
+				"tags": [
+					"Shopping catalog"
+				],
+				"security": [
+					{
+						"jwt": []
+					}
+				],
+				"parameters": [],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/ShoppingCategoryOrderRequest"
+							}
+						}
+					}
+				}
+			}
+		},
+		"/shopping-categories/{categoryUuid}": {
+			"patch": {
+				"operationId": "RenameCategory",
+				"responses": {
+					"200": {
+						"description": "Ok",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ShoppingCategory"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Only MODs and admins can change the shopping categories",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorResponse"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Category not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorResponse"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "A category with this name already exists",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorResponse"
+								}
+							}
+						}
+					}
+				},
+				"description": "Renames a category. Only global MODs and ADMINs can do this.",
+				"tags": [
+					"Shopping catalog"
+				],
+				"security": [
+					{
+						"jwt": []
+					}
+				],
+				"parameters": [
+					{
+						"in": "path",
+						"name": "categoryUuid",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/ShoppingCategoryRequest"
+							}
+						}
+					}
+				}
+			},
+			"delete": {
+				"operationId": "DeleteCategory",
+				"responses": {
+					"204": {
+						"description": "No content"
+					},
+					"403": {
+						"description": "Only MODs and admins can change the shopping categories",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorResponse"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Category not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorResponse"
+								}
+							}
+						}
+					}
+				},
+				"description": "Deletes a category. Its products stay, without a category. Only global MODs and ADMINs can\ndo this.",
+				"tags": [
+					"Shopping catalog"
+				],
+				"security": [
+					{
+						"jwt": []
+					}
+				],
+				"parameters": [
+					{
+						"in": "path",
+						"name": "categoryUuid",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					}
+				]
+			}
+		},
 		"/settings": {
 			"get": {
 				"operationId": "GetSettings",
@@ -1162,6 +1592,273 @@
 						}
 					}
 				}
+			}
+		},
+		"/products": {
+			"get": {
+				"operationId": "SearchProducts",
+				"responses": {
+					"200": {
+						"description": "Ok",
+						"content": {
+							"application/json": {
+								"schema": {
+									"items": {
+										"$ref": "#/components/schemas/Product"
+									},
+									"type": "array"
+								}
+							}
+						}
+					}
+				},
+				"description": "Lists products by name, SYSTEM before CUSTOM for equal names: the SYSTEM products and your\nown, or only one of them. Nobody else's CUSTOM products are ever listed.",
+				"tags": [
+					"Shopping catalog"
+				],
+				"security": [
+					{
+						"jwt": []
+					}
+				],
+				"parameters": [
+					{
+						"description": "Only products whose name contains this, ignoring case and accents.",
+						"in": "query",
+						"name": "search",
+						"required": false,
+						"schema": {
+							"type": "string",
+							"minLength": 1,
+							"maxLength": 64
+						}
+					},
+					{
+						"description": "`all` (the default), `system` or `mine`.",
+						"in": "query",
+						"name": "source",
+						"required": false,
+						"schema": {
+							"type": "string",
+							"enum": [
+								"all",
+								"system",
+								"mine"
+							]
+						}
+					},
+					{
+						"description": "How many products to return, 20 by default.",
+						"in": "query",
+						"name": "limit",
+						"required": false,
+						"schema": {
+							"format": "int32",
+							"type": "integer",
+							"minimum": 1,
+							"maximum": 50
+						}
+					},
+					{
+						"description": "How many products to skip, for paging.",
+						"in": "query",
+						"name": "offset",
+						"required": false,
+						"schema": {
+							"format": "int32",
+							"type": "integer",
+							"minimum": 0
+						}
+					}
+				]
+			},
+			"post": {
+				"operationId": "CreateProduct",
+				"responses": {
+					"201": {
+						"description": "Created",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Product"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Only MODs and admins can change the system products",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorResponse"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Category not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorResponse"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "A product with this name already exists",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorResponse"
+								}
+							}
+						}
+					}
+				},
+				"description": "Adds a product: SYSTEM for everyone, which only global MODs and ADMINs can do, or CUSTOM for\nonly you.",
+				"tags": [
+					"Shopping catalog"
+				],
+				"security": [
+					{
+						"jwt": []
+					}
+				],
+				"parameters": [],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/ProductCreateRequest"
+							}
+						}
+					}
+				}
+			}
+		},
+		"/products/{productUuid}": {
+			"patch": {
+				"operationId": "UpdateProduct",
+				"responses": {
+					"200": {
+						"description": "Ok",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Product"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Only MODs and admins can change the system products",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorResponse"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Product or category not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorResponse"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "A product with this name already exists",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorResponse"
+								}
+							}
+						}
+					}
+				},
+				"description": "Changes a product's name or category: a SYSTEM product if you are a global MOD or ADMIN, or one\nof your own. Anyone else's CUSTOM product is answered like one that doesn't exist (404).",
+				"tags": [
+					"Shopping catalog"
+				],
+				"security": [
+					{
+						"jwt": []
+					}
+				],
+				"parameters": [
+					{
+						"in": "path",
+						"name": "productUuid",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/ProductUpdateRequest"
+							}
+						}
+					}
+				}
+			},
+			"delete": {
+				"operationId": "DeleteProduct",
+				"responses": {
+					"204": {
+						"description": "No content"
+					},
+					"403": {
+						"description": "Only MODs and admins can change the system products",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorResponse"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Product not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorResponse"
+								}
+							}
+						}
+					}
+				},
+				"description": "Deletes a product, with the same rights as changing it.",
+				"tags": [
+					"Shopping catalog"
+				],
+				"security": [
+					{
+						"jwt": []
+					}
+				],
+				"parameters": [
+					{
+						"in": "path",
+						"name": "productUuid",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					}
+				]
 			}
 		},
 		"/memos": {

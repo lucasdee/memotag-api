@@ -17,6 +17,9 @@ export const resetDb = () =>
     prisma.refreshToken.deleteMany(),
     prisma.memo.deleteMany(),
     prisma.tag.deleteMany(),
+    prisma.userProduct.deleteMany(),
+    prisma.systemProduct.deleteMany(),
+    prisma.shoppingCategory.deleteMany(),
     prisma.user.deleteMany(),
     prisma.systemSettings.deleteMany(),
   ]);
@@ -98,6 +101,9 @@ export const snapshotDb = async () => ({
   tags: await prisma.tag.findMany({ orderBy: { id: 'asc' } }),
   memosOnTags: await prisma.memoOnTag.findMany({ orderBy: [{ memoId: 'asc' }, { tagId: 'asc' }] }),
   systemSettings: await prisma.systemSettings.findMany(),
+  shoppingCategories: await prisma.shoppingCategory.findMany({ orderBy: { id: 'asc' } }),
+  systemProducts: await prisma.systemProduct.findMany({ orderBy: { id: 'asc' } }),
+  userProducts: await prisma.userProduct.findMany({ orderBy: { id: 'asc' } }),
 });
 
 export { prisma };
