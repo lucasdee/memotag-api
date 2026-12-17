@@ -11,6 +11,8 @@ const { prisma } = vi.hoisted(() => ({
     user: { deleteMany: vi.fn() },
     memo: { deleteMany: vi.fn() },
     memoOnUser: { deleteMany: vi.fn() },
+    shoppingList: { deleteMany: vi.fn() },
+    shoppingListOnUser: { deleteMany: vi.fn() },
     $transaction: vi.fn(),
   },
 }));
@@ -47,13 +49,23 @@ describe('UserRepository.deleteUserWithContent retries', () => {
     // Stand-ins for the queries, to check that every attempt builds new ones.
     prisma.memo.deleteMany.mockReturnValue('memos');
     prisma.memoOnUser.deleteMany.mockReturnValue('assignments');
+    prisma.shoppingList.deleteMany.mockReturnValue('lists');
+    prisma.shoppingListOnUser.deleteMany.mockReturnValue('list assignments');
     prisma.user.deleteMany.mockReturnValue('user');
   });
 
   it('runs the transaction again, with new queries, after a deadlock', async () => {
     prisma.$transaction
       .mockRejectedValueOnce(prismaError('P2034', 'Transaction failed due to a deadlock'))
-      .mockResolvedValue([{ count: 0 }, { count: 1 }, { count: 0 }, { count: 1 }]);
+      .mockResolvedValue([
+        { count: 0 },
+        { count: 1 },
+        { count: 0 },
+        { count: 0 },
+        { count: 1 },
+        { count: 0 },
+        { count: 1 },
+      ]);
 
     expect(await userRepository.deleteUserWithContent(7)).toBe(true);
     expect(prisma.$transaction).toHaveBeenCalledTimes(2);

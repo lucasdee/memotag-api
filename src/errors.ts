@@ -26,7 +26,14 @@ export type ForbiddenErrorCode =
   | 'MEMO_ASSIGN_FORBIDDEN'
   | 'ROLE_NOT_ASSIGNABLE'
   | 'AUTHOR_NOT_REMOVABLE'
-  | 'ASSIGNMENT_REMOVE_FORBIDDEN';
+  | 'ASSIGNMENT_REMOVE_FORBIDDEN'
+  | 'SHOPPING_LIST_NO_ACCESS'
+  | 'SHOPPING_LIST_EDIT_FORBIDDEN'
+  | 'SHOPPING_LIST_DELETE_FORBIDDEN'
+  | 'SHOPPING_LIST_ASSIGN_FORBIDDEN'
+  | 'SHOPPING_LIST_ROLE_NOT_ASSIGNABLE'
+  | 'SHOPPING_LIST_AUTHOR_NOT_REMOVABLE'
+  | 'SHOPPING_LIST_ASSIGNMENT_REMOVE_FORBIDDEN';
 
 /** 404 codes: something the request names doesn't exist. */
 export type NotFoundErrorCode =
@@ -34,7 +41,8 @@ export type NotFoundErrorCode =
   | 'USER_NOT_FOUND'
   | 'NOT_ASSIGNED'
   | 'CATEGORY_NOT_FOUND'
-  | 'PRODUCT_NOT_FOUND';
+  | 'PRODUCT_NOT_FOUND'
+  | 'SHOPPING_LIST_NOT_ASSIGNED';
 
 /** 409 codes: the request clashes with what is already there. */
 export type ConflictErrorCode =
@@ -44,7 +52,9 @@ export type ConflictErrorCode =
   | 'LAST_ADMIN'
   | 'CATEGORY_NAME_TAKEN'
   | 'PRODUCT_NAME_TAKEN'
-  | 'CATEGORY_ORDER_CHANGED';
+  | 'CATEGORY_ORDER_CHANGED'
+  | 'SHOPPING_LIST_CHANGED'
+  | 'SHOPPING_LIST_ALREADY_ASSIGNED';
 
 /**
  * Codes for errors that aren't thrown as an AuthError, ForbiddenError, NotFoundError or

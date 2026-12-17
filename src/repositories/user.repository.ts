@@ -180,12 +180,13 @@ class UserRepository {
 
   /**
    * Deletes a user in one transaction, with:
-   * - the memos they wrote; the foreign keys cascade to all assignments and tag links on them,
-   * - the assignments they made to other users' memos, and their own assignments to them,
-   * - their refresh tokens, through the foreign key's cascade.
-   * Tags stay, as other memos may use them. Returns false if the user was already gone.
+   * - the memos and shopping lists they wrote; the foreign keys cascade to all assignments and
+   *   tag links on them,
+   * - the assignments they made to other users' memos and lists, and their own assignments to them,
+   * - their refresh tokens and own products, through the foreign keys' cascade.
+   * Tags stay, as other memos and lists may use them. Returns false if the user was already gone.
    *
-   * When an author and a user assigned to one of their memos are deleted at the same time,
+   * When an author and a user assigned to one of their memos or lists are deleted at the same time,
    * both transactions lock the same assignments, and the database can roll one of them back
    * as a deadlock (Prisma's P2034). That one is then run again.
    *
@@ -194,11 +195,14 @@ class UserRepository {
    * the whole table, locking every assignment, and deletions of unrelated users deadlock.
    */
   async deleteUserWithContent(id: number): Promise<boolean> {
-    const [, , , { count }] = await retryOnWriteConflict(() =>
+    const [, , , , , , { count }] = await retryOnWriteConflict(() =>
       prisma.$transaction([
         prisma.memo.deleteMany({ where: { authorId: id } }),
         prisma.memoOnUser.deleteMany({ where: { userId: id } }),
         prisma.memoOnUser.deleteMany({ where: { assignedById: id } }),
+        prisma.shoppingList.deleteMany({ where: { authorId: id } }),
+        prisma.shoppingListOnUser.deleteMany({ where: { userId: id } }),
+        prisma.shoppingListOnUser.deleteMany({ where: { assignedById: id } }),
         // deleteMany doesn't throw when a concurrent request already deleted the user.
         prisma.user.deleteMany({ where: { id } }),
       ]),
