@@ -4,6 +4,8 @@ import {
   Delete,
   Get,
   Middlewares,
+  Path,
+  Put,
   Route,
   Security,
   Tags,
@@ -13,7 +15,13 @@ import {
 } from '@tsoa/runtime';
 import { AuthenticatedRequest } from './types';
 import { userService } from '../services/user.service';
-import { DeleteAccountRequest, User, UserSummary } from '../dtos/user.dto';
+import {
+  DeleteAccountRequest,
+  User,
+  UserRoleUpdateRequest,
+  UserSummary,
+  UserWithRole,
+} from '../dtos/user.dto';
 import { deleteAccountRateLimit } from '../middlewares/rateLimit';
 import { clearRefreshCookie } from '../utils/cookie';
 import type { ErrorResponse } from '../dtos/error.dto';
@@ -44,6 +52,51 @@ export class UserController extends Controller {
     @QueryParam() offset?: number,
   ): Promise<UserSummary[]> {
     return await userService.searchUsers(req.user!.userId, { search, limit, offset });
+  }
+
+  /**
+   * Lists users with their global roles, ordered by username, for managing the roles. Without
+   * `search`, only the users whose role is MOD or ADMIN, you included. Only global ADMINs can
+   * do this.
+   * @param search Any user whose username or display name contains this, ignoring case and accents.
+   * @minLength search 1 Please provide at least 1 character to search for
+   * @maxLength search 64 Please provide at most 64 characters to search for
+   * @param limit How many users to return, 20 by default.
+   * @isInt limit Please provide a whole number
+   * @minimum limit 1 Please provide a limit of at least 1
+   * @maximum limit 50 Please provide a limit of at most 50
+   * @param offset How many users to skip, for paging.
+   * @isInt offset Please provide a whole number
+   * @minimum offset 0 Please provide an offset of at least 0
+   */
+  @Get('roles')
+  @Security('jwt')
+  @Response<ErrorResponse>(403, 'Only admins can manage global roles')
+  public async listUserRoles(
+    @Request() req: AuthenticatedRequest,
+    @QueryParam() search?: string,
+    @QueryParam() limit?: number,
+    @QueryParam() offset?: number,
+  ): Promise<UserWithRole[]> {
+    return await userService.listUserRoles(req.user!.userId, { search, limit, offset });
+  }
+
+  /**
+   * Gives a user another global role, and returns the user with it. It takes effect at once,
+   * without logging in again. Only global ADMINs can do this, also to themselves, but the last
+   * ADMIN can't be given another role.
+   */
+  @Put('{userUuid}/role')
+  @Security('jwt')
+  @Response<ErrorResponse>(403, 'Only admins can manage global roles')
+  @Response<ErrorResponse>(404, 'User not found')
+  @Response<ErrorResponse>(409, "The only admin can't be given another role")
+  public async setUserRole(
+    @Request() req: AuthenticatedRequest,
+    @Path() userUuid: string,
+    @Body() body: UserRoleUpdateRequest,
+  ): Promise<UserWithRole> {
+    return await userService.setUserRole(req.user!.userId, userUuid, body.role);
   }
 
   @Get('me')

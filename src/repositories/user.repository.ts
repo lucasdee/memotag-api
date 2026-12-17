@@ -1,5 +1,6 @@
 import { prisma } from '../config/db';
 import { Prisma } from '../generated/prisma/client';
+import { Role } from '../generated/prisma/enums';
 import { UserCreateInput, UserGetPayload, UserSelect } from '../generated/prisma/models';
 import { escapeLike } from '../utils/like';
 import { retryOnWriteConflict } from '../utils/retryOnWriteConflict';
@@ -31,6 +32,11 @@ export const userSummarySelect = {
 
 type UserSummaryRow = UserGetPayload<{ select: typeof userSummarySelect }>;
 
+/** Allowlist of user fields that admins see to manage global roles: the summary and the role. */
+export const userRoleSelect = { ...userSummarySelect, role: true } satisfies UserSelect;
+
+type UserRoleRow = UserGetPayload<{ select: typeof userRoleSelect }>;
+
 type UserSearch = {
   /** Left out of the results: the user who searches. */
   excludeId: number;
@@ -44,6 +50,11 @@ type UserCredentials = { id: number; password: string };
 
 /** A LIKE pattern matching values that contain `text`, with its wildcards escaped. */
 const likeContaining = (text: string) => `%${escapeLike(text)}%`;
+
+/** Users whose username or display name contains `text`, ignoring case and accents. */
+const nameContains = (text: string) =>
+  Prisma.sql`(username COLLATE utf8mb4_unicode_ci LIKE ${likeContaining(text)}
+    OR displayName COLLATE utf8mb4_unicode_ci LIKE ${likeContaining(text)})`;
 
 class UserRepository {
   async findById(id: number): Promise<PublicUser | null> {
@@ -62,16 +73,63 @@ class UserRepository {
    * `userSummarySelect`.
    */
   async searchUsers({ excludeId, search, limit, offset }: UserSearch): Promise<UserSummaryRow[]> {
-    const matches = search
-      ? Prisma.sql`AND (username COLLATE utf8mb4_unicode_ci LIKE ${likeContaining(search)}
-          OR displayName COLLATE utf8mb4_unicode_ci LIKE ${likeContaining(search)})`
-      : Prisma.empty;
+    const matches = search ? Prisma.sql`AND ${nameContains(search)}` : Prisma.empty;
     return prisma.$queryRaw<UserSummaryRow[]>`
       SELECT uuid, username, displayName
       FROM users
       WHERE id <> ${excludeId} ${matches}
       ORDER BY username COLLATE utf8mb4_unicode_ci, username
       LIMIT ${limit} OFFSET ${offset}`;
+  }
+
+  /**
+   * Users with their global roles, ordered by username like `searchUsers`. With `search`, any
+   * user whose username or display name contains it; without, only users whose role is above
+   * USER, the ones an admin looks after. Returns the same fields as `userRoleSelect`.
+   */
+  async searchUsersWithRoles({
+    search,
+    limit,
+    offset,
+  }: Omit<UserSearch, 'excludeId'>): Promise<UserRoleRow[]> {
+    const matches = search ? nameContains(search) : Prisma.sql`role <> ${Role.USER}`;
+    return prisma.$queryRaw<UserRoleRow[]>`
+      SELECT uuid, username, displayName, role
+      FROM users
+      WHERE ${matches}
+      ORDER BY username COLLATE utf8mb4_unicode_ci, username
+      LIMIT ${limit} OFFSET ${offset}`;
+  }
+
+  /**
+   * Gives the user with this uuid (in either case) the global role and returns them with it.
+   * Returns 'NOT_FOUND' if there is no such user, and 'LAST_ADMIN', changing nothing, if they
+   * are the only ADMIN and the role isn't ADMIN: someone must always be able to manage the system.
+   *
+   * The ADMIN rows are locked before they are counted. Of two admins demoting each other at
+   * once, the second then waits for the first and counts the one admin left; counting without
+   * the lock, both would see two admins and leave none. `role` has no index, so the locking
+   * read scans every row. Under the default REPEATABLE READ it would keep them all locked, and
+   * the gaps between them, holding back sign-ups and other users' changes; READ COMMITTED
+   * keeps only the rows that match, the ADMIN rows.
+   */
+  async setRole(uuid: string, role: Role): Promise<UserRoleRow | 'NOT_FOUND' | 'LAST_ADMIN'> {
+    const target = uuid.toLowerCase();
+    return retryOnWriteConflict(() =>
+      prisma.$transaction(
+        async (tx) => {
+          const admins = await tx.$queryRaw<{ uuid: string }[]>`
+            SELECT uuid FROM users WHERE role = ${Role.ADMIN} FOR UPDATE`;
+          if (role !== Role.ADMIN && admins.length === 1 && admins[0].uuid === target) {
+            return 'LAST_ADMIN' as const;
+          }
+          const { count } = await tx.user.updateMany({ where: { uuid: target }, data: { role } });
+          if (count === 0) return 'NOT_FOUND' as const;
+          return tx.user.findUniqueOrThrow({ where: { uuid: target }, select: userRoleSelect });
+        },
+        { isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted },
+      ),
+    );
   }
 
   async createUser(data: UserCreateInput): Promise<PublicUser> {

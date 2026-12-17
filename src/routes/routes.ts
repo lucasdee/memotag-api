@@ -34,15 +34,13 @@ const models: TsoaRoute.Models = {
         "additionalProperties": false,
     },
     // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
-    "User": {
+    "UserWithRole": {
         "dataType": "refObject",
         "properties": {
             "uuid": {"dataType":"string","required":true},
             "username": {"dataType":"string","required":true},
-            "email": {"dataType":"string","required":true},
             "displayName": {"dataType":"union","subSchemas":[{"dataType":"string"},{"dataType":"enum","enums":[null]}]},
             "role": {"dataType":"union","subSchemas":[{"dataType":"enum","enums":["USER"]},{"dataType":"enum","enums":["MOD"]},{"dataType":"enum","enums":["ADMIN"]}],"required":true},
-            "createdAt": {"dataType":"datetime","required":true},
         },
         "additionalProperties": false,
     },
@@ -54,7 +52,7 @@ const models: TsoaRoute.Models = {
     // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
     "ForbiddenErrorCode": {
         "dataType": "refAlias",
-        "type": {"dataType":"union","subSchemas":[{"dataType":"enum","enums":["REGISTRATION_CLOSED"]},{"dataType":"enum","enums":["INCORRECT_PASSWORD"]},{"dataType":"enum","enums":["SETTINGS_ADMIN_ONLY"]},{"dataType":"enum","enums":["TOKENS_ADMIN_ONLY"]},{"dataType":"enum","enums":["MEMO_NO_ACCESS"]},{"dataType":"enum","enums":["MEMO_EDIT_FORBIDDEN"]},{"dataType":"enum","enums":["MEMO_DELETE_FORBIDDEN"]},{"dataType":"enum","enums":["MEMO_ASSIGN_FORBIDDEN"]},{"dataType":"enum","enums":["ROLE_NOT_ASSIGNABLE"]},{"dataType":"enum","enums":["AUTHOR_NOT_REMOVABLE"]},{"dataType":"enum","enums":["ASSIGNMENT_REMOVE_FORBIDDEN"]}],"validators":{}},
+        "type": {"dataType":"union","subSchemas":[{"dataType":"enum","enums":["REGISTRATION_CLOSED"]},{"dataType":"enum","enums":["INCORRECT_PASSWORD"]},{"dataType":"enum","enums":["SETTINGS_ADMIN_ONLY"]},{"dataType":"enum","enums":["TOKENS_ADMIN_ONLY"]},{"dataType":"enum","enums":["ROLES_ADMIN_ONLY"]},{"dataType":"enum","enums":["MEMO_NO_ACCESS"]},{"dataType":"enum","enums":["MEMO_EDIT_FORBIDDEN"]},{"dataType":"enum","enums":["MEMO_DELETE_FORBIDDEN"]},{"dataType":"enum","enums":["MEMO_ASSIGN_FORBIDDEN"]},{"dataType":"enum","enums":["ROLE_NOT_ASSIGNABLE"]},{"dataType":"enum","enums":["AUTHOR_NOT_REMOVABLE"]},{"dataType":"enum","enums":["ASSIGNMENT_REMOVE_FORBIDDEN"]}],"validators":{}},
     },
     // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
     "NotFoundErrorCode": {
@@ -64,7 +62,7 @@ const models: TsoaRoute.Models = {
     // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
     "ConflictErrorCode": {
         "dataType": "refAlias",
-        "type": {"dataType":"union","subSchemas":[{"dataType":"enum","enums":["USERNAME_TAKEN"]},{"dataType":"enum","enums":["MEMO_CHANGED"]},{"dataType":"enum","enums":["ALREADY_ASSIGNED"]}],"validators":{}},
+        "type": {"dataType":"union","subSchemas":[{"dataType":"enum","enums":["USERNAME_TAKEN"]},{"dataType":"enum","enums":["MEMO_CHANGED"]},{"dataType":"enum","enums":["ALREADY_ASSIGNED"]},{"dataType":"enum","enums":["LAST_ADMIN"]}],"validators":{}},
     },
     // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
     "HandlerErrorCode": {
@@ -97,6 +95,27 @@ const models: TsoaRoute.Models = {
             "code": {"ref":"ErrorCode","required":true},
             "message": {"dataType":"string","required":true},
             "details": {"ref":"Record_string.FieldError_"},
+        },
+        "additionalProperties": false,
+    },
+    // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+    "UserRoleUpdateRequest": {
+        "dataType": "refObject",
+        "properties": {
+            "role": {"dataType":"union","subSchemas":[{"dataType":"enum","enums":["USER"]},{"dataType":"enum","enums":["MOD"]},{"dataType":"enum","enums":["ADMIN"]}],"required":true},
+        },
+        "additionalProperties": false,
+    },
+    // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+    "User": {
+        "dataType": "refObject",
+        "properties": {
+            "uuid": {"dataType":"string","required":true},
+            "username": {"dataType":"string","required":true},
+            "email": {"dataType":"string","required":true},
+            "displayName": {"dataType":"union","subSchemas":[{"dataType":"string"},{"dataType":"enum","enums":[null]}]},
+            "role": {"dataType":"union","subSchemas":[{"dataType":"enum","enums":["USER"]},{"dataType":"enum","enums":["MOD"]},{"dataType":"enum","enums":["ADMIN"]}],"required":true},
+            "createdAt": {"dataType":"datetime","required":true},
         },
         "additionalProperties": false,
     },
@@ -297,6 +316,73 @@ export function RegisterRoutes(app: Router) {
 
               await templateService.apiHandler({
                 methodName: 'searchUsers',
+                controller,
+                response,
+                next,
+                validatedArgs,
+                successStatus: undefined,
+              });
+            } catch (err) {
+                return next(err);
+            }
+        });
+        // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+        const argsUserController_listUserRoles: Record<string, TsoaRoute.ParameterSchema> = {
+                req: {"in":"request","name":"req","required":true,"dataType":"object"},
+                search: {"in":"query","name":"search","dataType":"string","validators":{"minLength":{"errorMsg":"Please provide at least 1 character to search for","value":1},"maxLength":{"errorMsg":"Please provide at most 64 characters to search for","value":64}}},
+                limit: {"in":"query","name":"limit","dataType":"integer","validators":{"isInt":{"errorMsg":"Please provide a whole number"},"minimum":{"errorMsg":"Please provide a limit of at least 1","value":1},"maximum":{"errorMsg":"Please provide a limit of at most 50","value":50}}},
+                offset: {"in":"query","name":"offset","dataType":"integer","validators":{"isInt":{"errorMsg":"Please provide a whole number"},"minimum":{"errorMsg":"Please provide an offset of at least 0","value":0}}},
+        };
+        app.get('/users/roles',
+            authenticateMiddleware([{"jwt":[]}]),
+            ...(fetchMiddlewares<RequestHandler>(UserController)),
+            ...(fetchMiddlewares<RequestHandler>(UserController.prototype.listUserRoles)),
+
+            async function UserController_listUserRoles(request: ExRequest, response: ExResponse, next: any) {
+
+            // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+
+            let validatedArgs: any[] = [];
+            try {
+                validatedArgs = templateService.getValidatedArgs({ args: argsUserController_listUserRoles, request, response, next });
+
+                const controller = new UserController();
+
+              await templateService.apiHandler({
+                methodName: 'listUserRoles',
+                controller,
+                response,
+                next,
+                validatedArgs,
+                successStatus: undefined,
+              });
+            } catch (err) {
+                return next(err);
+            }
+        });
+        // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+        const argsUserController_setUserRole: Record<string, TsoaRoute.ParameterSchema> = {
+                req: {"in":"request","name":"req","required":true,"dataType":"object"},
+                userUuid: {"in":"path","name":"userUuid","required":true,"dataType":"string"},
+                body: {"in":"body","name":"body","required":true,"ref":"UserRoleUpdateRequest"},
+        };
+        app.put('/users/:userUuid/role',
+            authenticateMiddleware([{"jwt":[]}]),
+            ...(fetchMiddlewares<RequestHandler>(UserController)),
+            ...(fetchMiddlewares<RequestHandler>(UserController.prototype.setUserRole)),
+
+            async function UserController_setUserRole(request: ExRequest, response: ExResponse, next: any) {
+
+            // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+
+            let validatedArgs: any[] = [];
+            try {
+                validatedArgs = templateService.getValidatedArgs({ args: argsUserController_setUserRole, request, response, next });
+
+                const controller = new UserController();
+
+              await templateService.apiHandler({
+                methodName: 'setUserRole',
                 controller,
                 response,
                 next,

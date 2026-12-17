@@ -189,6 +189,71 @@ describe('UserRepository', () => {
     });
   });
 
+  describe('searchUsersWithRoles', () => {
+    it('returns the role with the summary, and matches LIKE wildcards literally', async () => {
+      await seedUser({ username: '100%_sure', role: 'MOD' });
+      await seedUser({ username: 'a_e' });
+
+      const found = await userRepository.searchUsersWithRoles({
+        search: '%',
+        limit: 20,
+        offset: 0,
+      });
+
+      expect(found.map((u) => Object.keys(u).sort())).toEqual([
+        ['displayName', 'role', 'username', 'uuid'],
+      ]);
+      expect(found[0]).toMatchObject({ username: '100%_sure', role: 'MOD' });
+    });
+  });
+
+  describe('setRole', () => {
+    it('leaves one admin when the last two demote each other at the same time', async () => {
+      const bob = await seedUser({ username: 'bob', role: 'ADMIN' });
+      await prisma.user.update({ where: { id: alice.id }, data: { role: 'ADMIN' } });
+
+      const results = await Promise.all([
+        userRepository.setRole(alice.uuid, 'USER'),
+        userRepository.setRole(bob.uuid, 'USER'),
+      ]);
+
+      expect(results.filter((result) => result === 'LAST_ADMIN')).toHaveLength(1);
+      expect(await prisma.user.count({ where: { role: 'ADMIN' } })).toBe(1);
+    });
+
+    it('keeps only the ADMIN rows locked while it counts them', async () => {
+      const carol = await seedUser({ username: 'carol' });
+      const zed = await seedUser({ username: 'zed', role: 'ADMIN' });
+      let holding!: () => void;
+      const held = new Promise<void>((resolve) => (holding = resolve));
+      let release!: () => void;
+      const released = new Promise<void>((resolve) => (release = resolve));
+      // Holds zed's row, the last one, so setRole's locking read stops there, after alice's and
+      // carol's.
+      const holder = prisma.$transaction(async (tx) => {
+        await tx.$queryRaw`SELECT id FROM users WHERE id = ${zed.id} FOR UPDATE`;
+        holding();
+        await released;
+      });
+      await held;
+      const change = userRepository.setRole(carol.uuid, 'MOD');
+      await new Promise((resolve) => setTimeout(resolve, 300));
+
+      // Alice is no admin, so her row isn't kept locked: this finishes while setRole waits.
+      const updated = await Promise.race([
+        prisma.user
+          .update({ where: { id: alice.id }, data: { displayName: 'A' } })
+          .then(() => true),
+        new Promise((resolve) => setTimeout(() => resolve(false), 1000)),
+      ]);
+      release();
+      await holder;
+
+      expect(updated).toBe(true);
+      expect(await change).toMatchObject({ username: 'carol', role: 'MOD' });
+    });
+  });
+
   describe('deleteUserWithContent', () => {
     it('deletes the user with their memos, assignments and tokens, leaving tags', async () => {
       const bob = await seedUser({ username: 'bob' });

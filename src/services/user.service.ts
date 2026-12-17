@@ -8,7 +8,8 @@ import { settingsRepository } from '../repositories/settings.repository';
 import { LoginRequest, RegisterRequest } from '../dtos/auth.dto';
 import { AuthError, ConflictError, ForbiddenError, NotFoundError } from '../errors';
 import { AuthTokens } from './types';
-import { User, UserSummary } from '../dtos/user.dto';
+import { User, UserSummary, UserWithRole } from '../dtos/user.dto';
+import { Role } from '../generated/prisma/enums';
 import { assertPasswordFitsBcrypt } from '../utils/password';
 import { normalizeNewEmail } from '../utils/email';
 import { normalizeNewUsername, normalizeUsername } from '../utils/username';
@@ -26,6 +27,8 @@ const {
 export const USER_SEARCH_DEFAULT_LIMIT = 20;
 
 type UserSearchParams = { search?: string; limit?: number; offset?: number };
+
+const ROLES_ADMIN_ONLY = 'Only admins can manage global roles';
 
 /** bcrypt cost for stored passwords. */
 export const BCRYPT_COST = 12;
@@ -207,6 +210,35 @@ class UserService {
     { search, limit = USER_SEARCH_DEFAULT_LIMIT, offset = 0 }: UserSearchParams = {},
   ): Promise<UserSummary[]> {
     return userRepository.searchUsers({ excludeId: callerId, search, limit, offset });
+  }
+
+  /**
+   * Users with their global roles, for an admin managing them: without `search` the MODs and
+   * ADMINs, with it anyone matching. Only global ADMINs may list them.
+   */
+  async listUserRoles(
+    callerId: number,
+    { search, limit = USER_SEARCH_DEFAULT_LIMIT, offset = 0 }: UserSearchParams = {},
+  ): Promise<UserWithRole[]> {
+    await requireGlobalAdmin(callerId, 'ROLES_ADMIN_ONLY', ROLES_ADMIN_ONLY);
+    return userRepository.searchUsersWithRoles({ search, limit, offset });
+  }
+
+  /**
+   * Gives a user another global role. Only global ADMINs may, also to themselves, but the
+   * last ADMIN keeps the role, so that someone can always manage the system.
+   */
+  async setUserRole(callerId: number, userUuid: string, role: Role): Promise<UserWithRole> {
+    await requireGlobalAdmin(callerId, 'ROLES_ADMIN_ONLY', ROLES_ADMIN_ONLY);
+    const user = await userRepository.setRole(userUuid, role);
+    if (user === 'NOT_FOUND') throw new NotFoundError('USER_NOT_FOUND', 'User not found');
+    if (user === 'LAST_ADMIN') {
+      throw new ConflictError(
+        'LAST_ADMIN',
+        "The only admin can't be given another role; make someone else an admin first",
+      );
+    }
+    return user;
   }
 }
 

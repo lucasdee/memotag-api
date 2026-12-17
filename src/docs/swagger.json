@@ -31,7 +31,8 @@
 				"type": "object",
 				"additionalProperties": false
 			},
-			"User": {
+			"UserWithRole": {
+				"description": "A user with their global role, as admins see users to manage roles. No email address.",
 				"properties": {
 					"uuid": {
 						"type": "string",
@@ -39,11 +40,7 @@
 					},
 					"username": {
 						"type": "string",
-						"example": "admin"
-					},
-					"email": {
-						"type": "string",
-						"example": "admin@example.com"
+						"example": "jdoe"
 					},
 					"displayName": {
 						"type": "string",
@@ -57,20 +54,13 @@
 							"MOD",
 							"ADMIN"
 						],
-						"example": "USER"
-					},
-					"createdAt": {
-						"type": "string",
-						"format": "date-time",
-						"example": "2024-01-01T00:00:00.000Z"
+						"example": "MOD"
 					}
 				},
 				"required": [
 					"uuid",
 					"username",
-					"email",
-					"role",
-					"createdAt"
+					"role"
 				],
 				"type": "object",
 				"additionalProperties": false
@@ -95,6 +85,7 @@
 					"INCORRECT_PASSWORD",
 					"SETTINGS_ADMIN_ONLY",
 					"TOKENS_ADMIN_ONLY",
+					"ROLES_ADMIN_ONLY",
 					"MEMO_NO_ACCESS",
 					"MEMO_EDIT_FORBIDDEN",
 					"MEMO_DELETE_FORBIDDEN",
@@ -119,7 +110,8 @@
 				"enum": [
 					"USERNAME_TAKEN",
 					"MEMO_CHANGED",
-					"ALREADY_ASSIGNED"
+					"ALREADY_ASSIGNED",
+					"LAST_ADMIN"
 				],
 				"description": "409 codes: the request clashes with what is already there."
 			},
@@ -203,6 +195,70 @@
 				"required": [
 					"code",
 					"message"
+				],
+				"type": "object",
+				"additionalProperties": false
+			},
+			"UserRoleUpdateRequest": {
+				"description": "Gives a user another global role.",
+				"properties": {
+					"role": {
+						"type": "string",
+						"enum": [
+							"USER",
+							"MOD",
+							"ADMIN"
+						],
+						"description": "The user's new global role.",
+						"example": "MOD"
+					}
+				},
+				"required": [
+					"role"
+				],
+				"type": "object",
+				"additionalProperties": false
+			},
+			"User": {
+				"properties": {
+					"uuid": {
+						"type": "string",
+						"example": "123e4567-e89b-12d3-a456-426614174000"
+					},
+					"username": {
+						"type": "string",
+						"example": "admin"
+					},
+					"email": {
+						"type": "string",
+						"example": "admin@example.com"
+					},
+					"displayName": {
+						"type": "string",
+						"nullable": true,
+						"example": "John Doe"
+					},
+					"role": {
+						"type": "string",
+						"enum": [
+							"USER",
+							"MOD",
+							"ADMIN"
+						],
+						"example": "USER"
+					},
+					"createdAt": {
+						"type": "string",
+						"format": "date-time",
+						"example": "2024-01-01T00:00:00.000Z"
+					}
+				},
+				"required": [
+					"uuid",
+					"username",
+					"email",
+					"role",
+					"createdAt"
 				],
 				"type": "object",
 				"additionalProperties": false
@@ -763,6 +819,157 @@
 						}
 					}
 				]
+			}
+		},
+		"/users/roles": {
+			"get": {
+				"operationId": "ListUserRoles",
+				"responses": {
+					"200": {
+						"description": "Ok",
+						"content": {
+							"application/json": {
+								"schema": {
+									"items": {
+										"$ref": "#/components/schemas/UserWithRole"
+									},
+									"type": "array"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Only admins can manage global roles",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorResponse"
+								}
+							}
+						}
+					}
+				},
+				"description": "Lists users with their global roles, ordered by username, for managing the roles. Without\n`search`, only the users whose role is MOD or ADMIN, you included. Only global ADMINs can\ndo this.",
+				"tags": [
+					"Users"
+				],
+				"security": [
+					{
+						"jwt": []
+					}
+				],
+				"parameters": [
+					{
+						"description": "Any user whose username or display name contains this, ignoring case and accents.",
+						"in": "query",
+						"name": "search",
+						"required": false,
+						"schema": {
+							"type": "string",
+							"minLength": 1,
+							"maxLength": 64
+						}
+					},
+					{
+						"description": "How many users to return, 20 by default.",
+						"in": "query",
+						"name": "limit",
+						"required": false,
+						"schema": {
+							"format": "int32",
+							"type": "integer",
+							"minimum": 1,
+							"maximum": 50
+						}
+					},
+					{
+						"description": "How many users to skip, for paging.",
+						"in": "query",
+						"name": "offset",
+						"required": false,
+						"schema": {
+							"format": "int32",
+							"type": "integer",
+							"minimum": 0
+						}
+					}
+				]
+			}
+		},
+		"/users/{userUuid}/role": {
+			"put": {
+				"operationId": "SetUserRole",
+				"responses": {
+					"200": {
+						"description": "Ok",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/UserWithRole"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Only admins can manage global roles",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorResponse"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "User not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorResponse"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "The only admin can't be given another role",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorResponse"
+								}
+							}
+						}
+					}
+				},
+				"description": "Gives a user another global role, and returns the user with it. It takes effect at once,\nwithout logging in again. Only global ADMINs can do this, also to themselves, but the last\nADMIN can't be given another role.",
+				"tags": [
+					"Users"
+				],
+				"security": [
+					{
+						"jwt": []
+					}
+				],
+				"parameters": [
+					{
+						"in": "path",
+						"name": "userUuid",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/UserRoleUpdateRequest"
+							}
+						}
+					}
+				}
 			}
 		},
 		"/users/me": {

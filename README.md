@@ -10,6 +10,7 @@ The REST API behind Memotag: memos written in markdown, tagged, and shared betwe
 - JWT authentication: short-lived access tokens, and refresh tokens rotated on every use, with reuse detection that ends the affected device's session
 - Memos with tags, shared between users with a role per memo: create, read, edit, delete, assign
 - System settings that admins change at runtime, such as turning registration off
+- Global roles (`USER`, `MOD`, `ADMIN`) that admins manage through the API
 - Per-IP rate limiting on login, register, refresh and account deletion
 - Liveness and readiness health checks, and graceful shutdown
 - Access log file, rotated daily
@@ -177,7 +178,7 @@ To redeploy or roll back, run the workflow by hand (Actions → Deploy → Run w
   - If one that has already been used turns up again, it's treated as stolen. Every token from that login is revoked, so that device, and whoever copied the token, must log in again. The user's other devices stay logged in.
   - Two refreshes with the same token at the same moment don't count as reuse: one succeeds and the other gets 401.
 - `POST /auth/logout` needs only the cookie, so it also works once the access token has expired. It ends that login's session and always clears the cookie.
-- `POST /auth/revoke-expired-tokens` deletes every expired refresh token, of all users, and returns 204. Expired tokens no longer work, but nothing else deletes them, so they pile up in the database. It needs the access token of a global `ADMIN` (see [System Settings](#system-settings)); anyone else gets 403 `TOKENS_ADMIN_ONLY`.
+- `POST /auth/revoke-expired-tokens` deletes every expired refresh token, of all users, and returns 204. Expired tokens no longer work, but nothing else deletes them, so they pile up in the database. It needs the access token of a global `ADMIN` (see [Global roles](#memos-tags--users)); anyone else gets 403 `TOKENS_ADMIN_ONLY`.
 
 Since the cookie is `SameSite=Strict`, the frontend must be on the same site as the API: the ports may differ, as with `localhost:5173` and `localhost:3000`. It must also send its requests with credentials, e.g. `credentials: 'include'` in `fetch`.
 
@@ -235,9 +236,16 @@ A memo you have no access to gets the same 403 `MEMO_NO_ACCESS` as one that does
 
 - `GET /users` lists other users, sorted by username ignoring case (names that differ only in case are ordered by their exact spelling), for example to pick whom to assign a memo to. It returns only their uuid, username and display name, and never lists you. `search` matches the username or display name, ignoring case and accents: `alice` also finds `Ålice`. `limit` (1–50, 20 by default) and `offset` page through the results.
 
+**Global roles**
+
+Every user has a global role, `USER`, `MOD` or `ADMIN` (`USER` for new accounts), returned as `role` by `GET /users/me`. It is separate from the roles on memos. Global `ADMIN`s change roles with the endpoints below; anyone else gets 403 `ROLES_ADMIN_ONLY`. The first admin has to be set in the database (`UPDATE users SET role = 'ADMIN' WHERE username = '…'`). Roles are read from the database on every request that checks them, so a change takes effect at once, without logging in again.
+
+- `GET /users/roles` lists users with their global roles (uuid, username, display name and role, no email address), sorted by username like `GET /users`. Without `search` it lists only the `MOD`s and `ADMIN`s, you included; with `search`, every user whose username or display name contains it, ignoring case and accents. `limit` (1–50, 20 by default) and `offset` page through the results.
+- `PUT /users/{userUuid}/role` gives a user another role, as `{"role": "MOD"}`, and returns the user with it. Admins may change their own role too, but the last `ADMIN` can't be given another one (409 `LAST_ADMIN`), so there is always someone who can manage the system. An unknown user is 404 `USER_NOT_FOUND`.
+
 ## System Settings
 
-Every user has a global role, `USER`, `MOD` or `ADMIN` (`USER` for new accounts), returned as `role` by `GET /users/me`. It is set in the database; no endpoint changes it. Only global `ADMIN`s may change the system settings.
+Only global `ADMIN`s (see [Global roles](#memos-tags--users)) may change the system settings.
 
 - `GET /settings` returns the system settings. It needs no access token, so that a client can tell before anyone logs in whether registration is open.
 - `PATCH /settings` changes them and returns them all. It needs the access token of a global `ADMIN`; anyone else gets 403 `SETTINGS_ADMIN_ONLY`. Settings left out stay as they are.
@@ -283,6 +291,7 @@ The codes are the `ErrorCode` type in `src/errors.ts`, and in the OpenAPI spec a
 | 403    | `INCORRECT_PASSWORD`          | Wrong password when deleting your account                                       |
 | 403    | `SETTINGS_ADMIN_ONLY`         | Only global `ADMIN`s may change the system settings                             |
 | 403    | `TOKENS_ADMIN_ONLY`           | Only global `ADMIN`s may revoke expired tokens                                  |
+| 403    | `ROLES_ADMIN_ONLY`            | Only global `ADMIN`s may list or change global roles                            |
 | 403    | `MEMO_NO_ACCESS`              | The memo doesn't exist, or you have no access to it                             |
 | 403    | `MEMO_EDIT_FORBIDDEN`         | Your role doesn't allow editing the memo                                        |
 | 403    | `MEMO_DELETE_FORBIDDEN`       | Your role doesn't allow deleting the memo                                       |
@@ -298,6 +307,7 @@ The codes are the `ErrorCode` type in `src/errors.ts`, and in the OpenAPI spec a
 | 409    | `DUPLICATE_VALUE`             | A value that must be unique is already used, such as a registered email address |
 | 409    | `MEMO_CHANGED`                | The memo changed since the `expectedVersion` the edit was made to               |
 | 409    | `ALREADY_ASSIGNED`            | The user is already assigned to the memo                                        |
+| 409    | `LAST_ADMIN`                  | The last global `ADMIN` can't be given another role                             |
 | 422    | `VALIDATION_FAILED`           | Invalid body or query parameters; see `details`                                 |
 | 429    | `TOO_MANY_REQUESTS`           | Over the rate limit                                                             |
 | 500    | `INTERNAL_ERROR`              | Anything unexpected; the details are only logged                                |
