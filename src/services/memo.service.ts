@@ -1,6 +1,5 @@
 import {
   memoRepository,
-  type AssignmentAccess,
   type PublicMemo,
   type PublicMemoAssignment,
   type PublicMemoOnUser,
@@ -12,7 +11,9 @@ import { TagCount } from '../dtos/tag.dto';
 import { Role } from '../generated/prisma/enums';
 import { ConflictError, ForbiddenError, NotFoundError } from '../errors';
 import { isPrismaError } from '../utils/prismaError';
-import { decodeMemoCursor, encodeMemoCursor } from '../utils/memoCursor';
+import { decodeListCursor, encodeListCursor } from '../utils/listCursor';
+import { normalizeTags } from '../utils/tags';
+import { canAssign, canDelete, canEdit, canGiveRole, canRemoveAssignment } from './sharing';
 
 const toMemo = (memo: PublicMemo): Memo => ({
   uuid: memo.uuid,
@@ -58,11 +59,6 @@ const toMemoAssignment = (link: PublicMemoAssignment): MemoAssignment => ({
 const byAssignedAt = (a: MemoAssignment, b: MemoAssignment) =>
   a.assignedAt.getTime() - b.assignedAt.getTime() || a.username.localeCompare(b.username);
 
-/** Trims, lowercases and de-duplicates tag names. */
-export const normalizeTags = (tags: string[] = []): string[] => [
-  ...new Set(tags.map((tag) => tag.trim().toLowerCase())),
-];
-
 /** How many memos a page of the list has when the caller doesn't say. */
 export const MEMO_LIST_DEFAULT_LIMIT = 20;
 
@@ -82,32 +78,6 @@ const MEMO_CHANGED = 'This memo was changed since you started editing it';
  * role on it, and whether they wrote it.
  */
 type CallerAccess = { id: number; authorId: number; role?: Role; isAuthor: boolean };
-
-/** A memo's author and its MODs and ADMINs may change its title, content and tags. */
-const canEdit = ({ role, isAuthor }: CallerAccess) =>
-  isAuthor || role === Role.MOD || role === Role.ADMIN;
-
-/** How much each role on a memo allows; no role ranks below USER. */
-const roleRank = (role?: Role) => (role ? [Role.USER, Role.MOD, Role.ADMIN].indexOf(role) : -1);
-
-/**
- * Whether the caller may remove someone's assignment to a memo, other than the author's,
- * which nobody may remove. Anyone may remove their own (leave the memo), and ones they
- * made if their role is at least as high as the assignee's. ADMINs may remove any, and
- * MODs those with the USER role.
- */
-const canRemoveAssignment = (
-  access: CallerAccess,
-  callerId: number,
-  target: AssignmentAccess,
-): boolean => {
-  if (target.userId === callerId) return true;
-  if (target.assignedById === callerId && roleRank(access.role) >= roleRank(target.role)) {
-    return true;
-  }
-  if (access.role === Role.ADMIN) return true;
-  return access.role === Role.MOD && target.role === Role.USER;
-};
 
 const NOT_ASSIGNED = 'The user is not assigned to the memo';
 
@@ -226,7 +196,7 @@ class MemoService {
     userId: number,
     { tags, match = 'all', q, limit = MEMO_LIST_DEFAULT_LIMIT, cursor }: MemoListParams = {},
   ): Promise<MemoPage> {
-    const after = cursor === undefined ? undefined : decodeMemoCursor(cursor);
+    const after = cursor === undefined ? undefined : decodeListCursor(cursor);
     // One more than asked for tells whether another page follows, without a second query.
     const links = await memoRepository.listUserMemos(
       userId,
@@ -237,7 +207,7 @@ class MemoService {
     const last = items.at(-1);
     return {
       items: items.map(toMemoOnUserWithMemo),
-      nextCursor: links.length > limit && last ? encodeMemoCursor(last.memo) : null,
+      nextCursor: links.length > limit && last ? encodeListCursor(last.memo) : null,
     };
   }
 
@@ -265,7 +235,7 @@ class MemoService {
    */
   async deleteMemo(memoUuid: string, userId: number): Promise<void> {
     const access = await this.requireAccess(memoUuid, userId);
-    if (!access.isAuthor && access.role !== Role.ADMIN) {
+    if (!canDelete(access)) {
       throw new ForbiddenError(
         'MEMO_DELETE_FORBIDDEN',
         "Only the memo's author and ADMINs can delete it",
@@ -290,13 +260,13 @@ class MemoService {
     }
 
     // A memo's ADMINs can share it with any role, its MODs only as USER.
-    if (callerRole === Role.USER) {
+    if (!canAssign(callerRole)) {
       throw new ForbiddenError(
         'MEMO_ASSIGN_FORBIDDEN',
         'Only users with sufficient permissions can assign memos to other users',
       );
     }
-    if (callerRole !== Role.ADMIN && role !== Role.USER) {
+    if (!canGiveRole(callerRole, role)) {
       throw new ForbiddenError(
         'ROLE_NOT_ASSIGNABLE',
         `Only the memo's ADMINs can assign the ${role} role`,

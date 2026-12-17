@@ -2,7 +2,9 @@ import { randomUUID } from 'crypto';
 import { prisma } from '../config/db';
 import { Role } from '../generated/prisma/enums';
 import { userSummarySelect } from './user.repository';
+import { connectTags, ensureTags } from './tags';
 import { escapeLike } from '../utils/like';
+import type { ListPosition } from '../utils/listCursor';
 import { retryOnWriteConflict } from '../utils/retryOnWriteConflict';
 import {
   MemoGetPayload,
@@ -77,29 +79,6 @@ type MemoListFilter = { tags: string[]; match: 'all' | 'any'; q?: string };
 /** A tag on the user's memos, with how many of them carry it. */
 type UserTagCount = { name: string; _count: { memos: number } };
 
-/**
- * Creates the tags that don't exist yet, with `client` (a transaction's, or the default).
- *
- * INSERT IGNORE skips tags that exist already, but concurrent inserts of the same new names
- * can still deadlock: each statement that finds a name taken holds a shared lock on it, and
- * then waits to insert the next name into a gap another one has locked. MariaDB rolls one of
- * them back (P2034). On its own, that statement is simply run again; in a transaction, the
- * caller retries the whole transaction instead. Inserting the names sorted makes every
- * statement take its locks in the same order, which keeps such deadlocks rare.
- */
-const ensureTags = async (names: string[], client?: Pick<typeof prisma, 'tag'>) => {
-  if (names.length === 0) return;
-  const data = [...names].sort().map((name) => ({ name }));
-  if (client) {
-    await client.tag.createMany({ data, skipDuplicates: true });
-  } else {
-    await retryOnWriteConflict(() => prisma.tag.createMany({ data, skipDuplicates: true }));
-  }
-};
-
-/** Nested writes linking a memo to existing tags. */
-const connectTags = (names: string[]) => names.map((name) => ({ tag: { connect: { name } } }));
-
 const tagWhere = (filter?: MemoListFilter): MemoOnUserWhereInput => {
   if (!filter || filter.tags.length === 0) return {};
   if (filter.match === 'any') {
@@ -115,17 +94,14 @@ const tagWhere = (filter?: MemoListFilter): MemoOnUserWhereInput => {
 const titleWhere = (filter?: MemoListFilter): MemoOnUserWhereInput =>
   filter?.q ? { memo: { title: { contains: escapeLike(filter.q) } } } : {};
 
-/** A memo's place in a list ordered newest first: by creation time, then uuid for ties. */
-export type MemoListPosition = { createdAt: Date; uuid: string };
-
 /** Which part of a list to return: at most `take` entries, starting after `after`. */
-type ListPage = { take?: number; after?: MemoListPosition };
+type ListPage = { take?: number; after?: ListPosition };
 
 /**
  * Memos after the position, newest first. Equal creation times are told apart by uuid. It
  * compares the assignment's copies of them, which the list's index covers.
  */
-const afterWhere = (after?: MemoListPosition): MemoOnUserWhereInput => {
+const afterWhere = (after?: ListPosition): MemoOnUserWhereInput => {
   if (!after) return {};
   const { createdAt, uuid } = after;
   return {
