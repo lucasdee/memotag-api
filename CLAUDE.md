@@ -97,6 +97,7 @@ Requests flow **controller → service → repository → Prisma**. Keep each la
 - Prefer `deleteMany`/`updateMany` with a count where a concurrent request may already have removed the row.
 - Every assignment (`memos_on_users`) carries copies of its memo's `createdAt` and `uuid` (`memoCreatedAt`, `memoUuid`), for sorting the memo list from an index of the user's assignments. Code that creates an assignment sets them; that is why `createMemo` sets the memo's uuid and creation time itself. They never go stale, since a memo's `createdAt` and `uuid` never change. Tests that change a memo's creation time use `setMemoCreatedAt`, which moves the copies too. See `docs/memo-list-paging.md`.
 - Memo edits are checked against the memo's `version` by the conditional `updateMany` that raises it (`MemoRepository.updateMemo`), never by reading the version first: the update locks the row, so of two edits of the same version only one matches. Anything else the edit writes (new tags, tag links) goes in the same transaction, after that check, so a refused edit (409) changes nothing.
+- Global roles change only through `UserRepository.setRole`, which counts the ADMIN rows with `SELECT … FOR UPDATE` before demoting one, in the same transaction. Counted without the lock, two admins demoting each other at once would both succeed and leave no admin. The transaction is READ COMMITTED, so that the read, which scans every row (`role` has no index), keeps only the ADMIN rows locked.
 
 ## Changing the API (tsoa)
 

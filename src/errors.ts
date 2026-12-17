@@ -18,6 +18,7 @@ export type ForbiddenErrorCode =
   | 'INCORRECT_PASSWORD'
   | 'SETTINGS_ADMIN_ONLY'
   | 'TOKENS_ADMIN_ONLY'
+  | 'ROLES_ADMIN_ONLY'
   | 'MEMO_NO_ACCESS'
   | 'MEMO_EDIT_FORBIDDEN'
   | 'MEMO_DELETE_FORBIDDEN'
@@ -30,7 +31,8 @@ export type ForbiddenErrorCode =
 export type NotFoundErrorCode = 'ROUTE_NOT_FOUND' | 'USER_NOT_FOUND' | 'NOT_ASSIGNED';
 
 /** 409 codes: the request clashes with what is already there. */
-export type ConflictErrorCode = 'USERNAME_TAKEN' | 'MEMO_CHANGED' | 'ALREADY_ASSIGNED';
+export type ConflictErrorCode =
+  'USERNAME_TAKEN' | 'MEMO_CHANGED' | 'ALREADY_ASSIGNED' | 'LAST_ADMIN';
 
 /**
  * Codes for errors that aren't thrown as an AuthError, ForbiddenError, NotFoundError or

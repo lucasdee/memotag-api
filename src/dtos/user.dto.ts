@@ -32,6 +32,19 @@ export class UserSummary {
   displayName?: string | null;
 }
 
+/** A user with their global role, as admins see users to manage roles. No email address. */
+export class UserWithRole extends UserSummary {
+  @Example('MOD')
+  role!: 'USER' | 'MOD' | 'ADMIN';
+}
+
+/** Gives a user another global role. */
+export class UserRoleUpdateRequest {
+  /** The user's new global role. */
+  @Example('MOD')
+  role!: 'USER' | 'MOD' | 'ADMIN';
+}
+
 /** Confirms deleting your own account. */
 export class DeleteAccountRequest {
   /**

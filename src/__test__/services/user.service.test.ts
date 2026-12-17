@@ -23,6 +23,8 @@ vi.mock('../../repositories/user.repository', () => ({
     deleteUserWithContent: vi.fn(),
     findById: vi.fn(),
     searchUsers: vi.fn(),
+    searchUsersWithRoles: vi.fn(),
+    setRole: vi.fn(),
   },
 }));
 
@@ -481,5 +483,75 @@ describe('UserService.searchUsers', () => {
       limit: 5,
       offset: 15,
     });
+  });
+});
+
+describe('UserService.listUserRoles', () => {
+  it('lists users with roles for an admin, with the default limit and offset', async () => {
+    const found = [{ uuid: 'u-2', username: 'bob', displayName: null, role: 'MOD' as const }];
+    users.findById.mockResolvedValue({ role: 'ADMIN' } as never);
+    users.searchUsersWithRoles.mockResolvedValue(found);
+
+    expect(await userService.listUserRoles(1)).toBe(found);
+    expect(users.searchUsersWithRoles).toHaveBeenCalledWith({
+      search: undefined,
+      limit: USER_SEARCH_DEFAULT_LIMIT,
+      offset: 0,
+    });
+  });
+
+  it.each([
+    ['a USER', { role: 'USER' }],
+    ['a MOD', { role: 'MOD' }],
+    ['a deleted user', null],
+  ])('forbids %s', async (_label, user) => {
+    users.findById.mockResolvedValue(user as never);
+
+    await expect(userService.listUserRoles(1, { search: 'bo' })).rejects.toThrow(
+      new ForbiddenError('ROLES_ADMIN_ONLY', 'Only admins can manage global roles'),
+    );
+    expect(users.searchUsersWithRoles).not.toHaveBeenCalled();
+  });
+});
+
+describe('UserService.setUserRole', () => {
+  beforeEach(() => {
+    users.findById.mockResolvedValue({ role: 'ADMIN' } as never);
+  });
+
+  it('returns the user with the new role', async () => {
+    const bob = { uuid: 'u-2', username: 'bob', displayName: null, role: 'MOD' as const };
+    users.setRole.mockResolvedValue(bob);
+
+    expect(await userService.setUserRole(1, 'u-2', 'MOD')).toBe(bob);
+    expect(users.setRole).toHaveBeenCalledWith('u-2', 'MOD');
+  });
+
+  it('answers NotFoundError for an unknown user', async () => {
+    users.setRole.mockResolvedValue('NOT_FOUND');
+
+    await expect(userService.setUserRole(1, 'u-2', 'MOD')).rejects.toThrow(
+      new NotFoundError('USER_NOT_FOUND', 'User not found'),
+    );
+  });
+
+  it('answers ConflictError for the last admin', async () => {
+    users.setRole.mockResolvedValue('LAST_ADMIN');
+
+    await expect(userService.setUserRole(1, 'u-1', 'USER')).rejects.toThrow(
+      new ConflictError(
+        'LAST_ADMIN',
+        "The only admin can't be given another role; make someone else an admin first",
+      ),
+    );
+  });
+
+  it('forbids anyone but an admin before changing anything', async () => {
+    users.findById.mockResolvedValue({ role: 'MOD' } as never);
+
+    await expect(userService.setUserRole(1, 'u-1', 'ADMIN')).rejects.toThrow(
+      new ForbiddenError('ROLES_ADMIN_ONLY', 'Only admins can manage global roles'),
+    );
+    expect(users.setRole).not.toHaveBeenCalled();
   });
 });
