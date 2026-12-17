@@ -5,26 +5,34 @@ import { prisma } from '../helpers/test-db';
 describe('SettingsRepository', () => {
   it('returns the defaults while there is no settings row', async () => {
     await expect(settingsRepository.getSettings()).resolves.toEqual(DEFAULT_SETTINGS);
-    expect(DEFAULT_SETTINGS).toEqual({ registrationEnabled: true });
+    expect(DEFAULT_SETTINGS).toEqual({ registrationEnabled: true, currency: 'PLN' });
   });
 
   it('creates the row on the first change and updates it after that', async () => {
     await expect(
       settingsRepository.updateSettings({ registrationEnabled: false }),
-    ).resolves.toEqual({ registrationEnabled: false });
-    await expect(settingsRepository.getSettings()).resolves.toEqual({ registrationEnabled: false });
+    ).resolves.toEqual({ registrationEnabled: false, currency: 'PLN' });
+    await expect(settingsRepository.getSettings()).resolves.toEqual({
+      registrationEnabled: false,
+      currency: 'PLN',
+    });
 
     await settingsRepository.updateSettings({ registrationEnabled: true });
 
-    await expect(settingsRepository.getSettings()).resolves.toEqual({ registrationEnabled: true });
+    await expect(settingsRepository.getSettings()).resolves.toEqual({
+      registrationEnabled: true,
+      currency: 'PLN',
+    });
     expect(await prisma.systemSettings.count()).toBe(1);
   });
 
   it('keeps the settings that a change leaves out', async () => {
     await settingsRepository.updateSettings({ registrationEnabled: false });
+    await settingsRepository.updateSettings({ currency: 'EUR' });
 
     await expect(settingsRepository.updateSettings({})).resolves.toEqual({
       registrationEnabled: false,
+      currency: 'EUR',
     });
   });
 
@@ -35,7 +43,7 @@ describe('SettingsRepository', () => {
       ),
     );
 
-    expect(results).toEqual(Array(5).fill({ registrationEnabled: false }));
+    expect(results).toEqual(Array(5).fill({ registrationEnabled: false, currency: 'PLN' }));
     expect(await prisma.systemSettings.count()).toBe(1);
   });
 

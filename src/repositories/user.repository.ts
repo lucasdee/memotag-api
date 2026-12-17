@@ -2,7 +2,7 @@ import { prisma } from '../config/db';
 import { Prisma } from '../generated/prisma/client';
 import { Role } from '../generated/prisma/enums';
 import { UserCreateInput, UserGetPayload, UserSelect } from '../generated/prisma/models';
-import { escapeLike } from '../utils/like';
+import { likeContaining } from '../utils/like';
 import { retryOnWriteConflict } from '../utils/retryOnWriteConflict';
 
 /**
@@ -47,9 +47,6 @@ type UserSearch = {
 };
 
 type UserCredentials = { id: number; password: string };
-
-/** A LIKE pattern matching values that contain `text`, with its wildcards escaped. */
-const likeContaining = (text: string) => `%${escapeLike(text)}%`;
 
 /** Users whose username or display name contains `text`, ignoring case and accents. */
 const nameContains = (text: string) =>

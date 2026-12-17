@@ -19,6 +19,7 @@ export type ForbiddenErrorCode =
   | 'SETTINGS_ADMIN_ONLY'
   | 'TOKENS_ADMIN_ONLY'
   | 'ROLES_ADMIN_ONLY'
+  | 'CATALOG_MOD_ONLY'
   | 'MEMO_NO_ACCESS'
   | 'MEMO_EDIT_FORBIDDEN'
   | 'MEMO_DELETE_FORBIDDEN'
@@ -28,11 +29,22 @@ export type ForbiddenErrorCode =
   | 'ASSIGNMENT_REMOVE_FORBIDDEN';
 
 /** 404 codes: something the request names doesn't exist. */
-export type NotFoundErrorCode = 'ROUTE_NOT_FOUND' | 'USER_NOT_FOUND' | 'NOT_ASSIGNED';
+export type NotFoundErrorCode =
+  | 'ROUTE_NOT_FOUND'
+  | 'USER_NOT_FOUND'
+  | 'NOT_ASSIGNED'
+  | 'CATEGORY_NOT_FOUND'
+  | 'PRODUCT_NOT_FOUND';
 
 /** 409 codes: the request clashes with what is already there. */
 export type ConflictErrorCode =
-  'USERNAME_TAKEN' | 'MEMO_CHANGED' | 'ALREADY_ASSIGNED' | 'LAST_ADMIN';
+  | 'USERNAME_TAKEN'
+  | 'MEMO_CHANGED'
+  | 'ALREADY_ASSIGNED'
+  | 'LAST_ADMIN'
+  | 'CATEGORY_NAME_TAKEN'
+  | 'PRODUCT_NAME_TAKEN'
+  | 'CATEGORY_ORDER_CHANGED';
 
 /**
  * Codes for errors that aren't thrown as an AuthError, ForbiddenError, NotFoundError or

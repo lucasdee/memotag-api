@@ -11,6 +11,7 @@ The REST API behind Memotag: memos written in markdown, tagged, and shared betwe
 - Memos with tags, shared between users with a role per memo: create, read, edit, delete, assign
 - System settings that admins change at runtime, such as turning registration off
 - Global roles (`USER`, `MOD`, `ADMIN`) that admins manage through the API
+- A shopping catalog: categories in an order MODs set, products for everyone, and each user's own products
 - Per-IP rate limiting on login, register, refresh and account deletion
 - Liveness and readiness health checks, and graceful shutdown
 - Access log file, rotated daily
@@ -230,6 +231,7 @@ A memo you have no access to gets the same 403 `MEMO_NO_ACCESS` as one that does
 - `DELETE /users/me` deletes your account and returns 204. It needs your current password as `{"password": "..."}`; a wrong one returns 403 and deletes nothing. Deleted with the account:
   - the memos you wrote, for everyone they are assigned to, with their assignments and tag links,
   - the assignments you made to other users' memos, and your own assignments to them,
+  - your own (`CUSTOM`) products,
   - all your sessions, and the response clears the refresh cookie.
 
   Tags stay, and so do other users' memos you edited, which no longer name you as their last editor. Access tokens already issued keep passing authentication until they expire, but no longer find the account: `GET /users/me` returns 404. The endpoint is rate-limited per client IP like login, with its own count.
@@ -243,6 +245,23 @@ Every user has a global role, `USER`, `MOD` or `ADMIN` (`USER` for new accounts)
 - `GET /users/roles` lists users with their global roles (uuid, username, display name and role, no email address), sorted by username like `GET /users`. Without `search` it lists only the `MOD`s and `ADMIN`s, you included; with `search`, every user whose username or display name contains it, ignoring case and accents. `limit` (1–50, 20 by default) and `offset` page through the results.
 - `PUT /users/{userUuid}/role` gives a user another role, as `{"role": "MOD"}`, and returns the user with it. Admins may change their own role too, but the last `ADMIN` can't be given another one (409 `LAST_ADMIN`), so there is always someone who can manage the system. An unknown user is 404 `USER_NOT_FOUND`.
 
+## Shopping Catalog
+
+The categories and products that shopping lists will be built from. Every endpoint needs an access token. Names are stored trimmed, are at most 64 characters long, and are unique ignoring case and accents (`Café` and `cafe` clash), among the categories, among the `SYSTEM` products, and among each user's own products.
+
+**Categories** are the same for everyone, in an order that global `MOD`s and `ADMIN`s set, like the aisles of a shop. Anyone may list them; changing them needs the global role `MOD` or `ADMIN` (403 `CATALOG_MOD_ONLY` otherwise).
+
+- `GET /shopping-categories` lists them in their order, as `{ uuid, name }`.
+- `POST /shopping-categories` adds one, `{"name": "Dairy"}`, after all the others (201). A name taken is 409 `CATEGORY_NAME_TAKEN`.
+- `PATCH /shopping-categories/{categoryUuid}` renames one; `DELETE` deletes one (204), and its products stay, without a category. An unknown category is 404 `CATEGORY_NOT_FOUND`.
+- `PUT /shopping-categories/order` sets the order, `{"uuids": [...]}` with every category's uuid once, and returns the categories in it. If a category was added or deleted since the caller loaded them, nothing changes (409 `CATEGORY_ORDER_CHANGED`); a uuid listed twice is 422.
+
+**Products** are what a user picks for a shopping list: `SYSTEM` ones, which everyone sees and global `MOD`s and `ADMIN`s manage, and each user's own `CUSTOM` ones, which only they see and manage. A product has a `name`, the `categoryUuid` it goes in by default (or null) and its `source`.
+
+- `GET /products` lists products by name, `SYSTEM` before `CUSTOM` for equal names: `source=all` (the default) the `SYSTEM` ones and yours, `system` or `mine` only one of them. Nobody else's `CUSTOM` products are ever listed. `search` matches part of the name, ignoring case and accents. `limit` (1–50, 20 by default) and `offset` page through the results.
+- `POST /products` adds one, `{"name": "Oat milk", "categoryUuid": "…", "source": "CUSTOM"}` (201). `SYSTEM` needs the global role `MOD` or `ADMIN` (403 `CATALOG_MOD_ONLY`). A name taken is 409 `PRODUCT_NAME_TAKEN`, an unknown category 404 `CATEGORY_NOT_FOUND`.
+- `PATCH /products/{productUuid}` changes the name or the category (`null` removes it); `DELETE` deletes the product (204). A `SYSTEM` product needs the global role `MOD` or `ADMIN`; a `CUSTOM` one is only found by its owner: for anyone else it is 404 `PRODUCT_NOT_FOUND`, like a product that doesn't exist.
+
 ## System Settings
 
 Only global `ADMIN`s (see [Global roles](#memos-tags--users)) may change the system settings.
@@ -250,9 +269,10 @@ Only global `ADMIN`s (see [Global roles](#memos-tags--users)) may change the sys
 - `GET /settings` returns the system settings. It needs no access token, so that a client can tell before anyone logs in whether registration is open.
 - `PATCH /settings` changes them and returns them all. It needs the access token of a global `ADMIN`; anyone else gets 403 `SETTINGS_ADMIN_ONLY`. Settings left out stay as they are.
 
-| Setting               | Default | Meaning                                                                                       |
-| --------------------- | ------- | --------------------------------------------------------------------------------------------- |
-| `registrationEnabled` | `true`  | Whether `POST /auth/register` creates accounts. Turning it off doesn't affect existing users. |
+| Setting               | Default | Meaning                                                                                                     |
+| --------------------- | ------- | ----------------------------------------------------------------------------------------------------------- |
+| `registrationEnabled` | `true`  | Whether `POST /auth/register` creates accounts. Turning it off doesn't affect existing users.               |
+| `currency`            | `PLN`   | The ISO 4217 code of the currency prices are in, in capitals; one the runtime's `Intl` doesn't know is 422. |
 
 The settings are one row of the `system_settings` table, created by the first change; until then every setting has its default.
 
@@ -275,42 +295,48 @@ Every error response has the same body: a `code`, a stable name for what went wr
 
 The codes are the `ErrorCode` type in `src/errors.ts`, and in the OpenAPI spec and `generated/api.ts`. How they are defined, the rules for them, and how to add one are in [docs/error-codes.md](docs/error-codes.md):
 
-| Status | Code                          | When                                                                            |
-| ------ | ----------------------------- | ------------------------------------------------------------------------------- |
-| 400    | `VALUE_TOO_LONG`              | A value is too long for the database                                            |
-| 400    | `REFERENCE_MISSING`           | Something the request refers to was deleted meanwhile                           |
-| 4xx    | `BAD_REQUEST`                 | The request itself is malformed, e.g. invalid JSON or a body that is too large  |
-| 401    | `TOKEN_MISSING`               | No access token was sent                                                        |
-| 401    | `TOKEN_INVALID`               | The access token is invalid or expired                                          |
-| 401    | `REFRESH_TOKEN_MISSING`       | No refresh token cookie was sent                                                |
-| 401    | `REFRESH_TOKEN_INVALID`       | The refresh token is invalid, unknown (revoked), or belongs to another user     |
-| 401    | `REFRESH_TOKEN_REUSED`        | The refresh token was already used                                              |
-| 401    | `REFRESH_TOKEN_EXPIRED`       | The refresh token has expired                                                   |
-| 401    | `INVALID_CREDENTIALS`         | Wrong username or password at login                                             |
-| 403    | `REGISTRATION_CLOSED`         | Registration is turned off                                                      |
-| 403    | `INCORRECT_PASSWORD`          | Wrong password when deleting your account                                       |
-| 403    | `SETTINGS_ADMIN_ONLY`         | Only global `ADMIN`s may change the system settings                             |
-| 403    | `TOKENS_ADMIN_ONLY`           | Only global `ADMIN`s may revoke expired tokens                                  |
-| 403    | `ROLES_ADMIN_ONLY`            | Only global `ADMIN`s may list or change global roles                            |
-| 403    | `MEMO_NO_ACCESS`              | The memo doesn't exist, or you have no access to it                             |
-| 403    | `MEMO_EDIT_FORBIDDEN`         | Your role doesn't allow editing the memo                                        |
-| 403    | `MEMO_DELETE_FORBIDDEN`       | Your role doesn't allow deleting the memo                                       |
-| 403    | `MEMO_ASSIGN_FORBIDDEN`       | Your role doesn't allow assigning the memo                                      |
-| 403    | `ROLE_NOT_ASSIGNABLE`         | Your role doesn't allow assigning that role                                     |
-| 403    | `AUTHOR_NOT_REMOVABLE`        | The author's assignment can't be removed                                        |
-| 403    | `ASSIGNMENT_REMOVE_FORBIDDEN` | Your role doesn't allow removing that assignment                                |
-| 404    | `ROUTE_NOT_FOUND`             | No such endpoint                                                                |
-| 404    | `USER_NOT_FOUND`              | The user doesn't exist                                                          |
-| 404    | `NOT_ASSIGNED`                | The user isn't assigned to the memo                                             |
-| 404    | `RESOURCE_NOT_FOUND`          | Something the request needs was deleted meanwhile                               |
-| 409    | `USERNAME_TAKEN`              | The username is already taken                                                   |
-| 409    | `DUPLICATE_VALUE`             | A value that must be unique is already used, such as a registered email address |
-| 409    | `MEMO_CHANGED`                | The memo changed since the `expectedVersion` the edit was made to               |
-| 409    | `ALREADY_ASSIGNED`            | The user is already assigned to the memo                                        |
-| 409    | `LAST_ADMIN`                  | The last global `ADMIN` can't be given another role                             |
-| 422    | `VALIDATION_FAILED`           | Invalid body or query parameters; see `details`                                 |
-| 429    | `TOO_MANY_REQUESTS`           | Over the rate limit                                                             |
-| 500    | `INTERNAL_ERROR`              | Anything unexpected; the details are only logged                                |
+| Status | Code                          | When                                                                                     |
+| ------ | ----------------------------- | ---------------------------------------------------------------------------------------- |
+| 400    | `VALUE_TOO_LONG`              | A value is too long for the database                                                     |
+| 400    | `REFERENCE_MISSING`           | Something the request refers to was deleted meanwhile                                    |
+| 4xx    | `BAD_REQUEST`                 | The request itself is malformed, e.g. invalid JSON or a body that is too large           |
+| 401    | `TOKEN_MISSING`               | No access token was sent                                                                 |
+| 401    | `TOKEN_INVALID`               | The access token is invalid or expired                                                   |
+| 401    | `REFRESH_TOKEN_MISSING`       | No refresh token cookie was sent                                                         |
+| 401    | `REFRESH_TOKEN_INVALID`       | The refresh token is invalid, unknown (revoked), or belongs to another user              |
+| 401    | `REFRESH_TOKEN_REUSED`        | The refresh token was already used                                                       |
+| 401    | `REFRESH_TOKEN_EXPIRED`       | The refresh token has expired                                                            |
+| 401    | `INVALID_CREDENTIALS`         | Wrong username or password at login                                                      |
+| 403    | `REGISTRATION_CLOSED`         | Registration is turned off                                                               |
+| 403    | `INCORRECT_PASSWORD`          | Wrong password when deleting your account                                                |
+| 403    | `SETTINGS_ADMIN_ONLY`         | Only global `ADMIN`s may change the system settings                                      |
+| 403    | `TOKENS_ADMIN_ONLY`           | Only global `ADMIN`s may revoke expired tokens                                           |
+| 403    | `ROLES_ADMIN_ONLY`            | Only global `ADMIN`s may list or change global roles                                     |
+| 403    | `CATALOG_MOD_ONLY`            | Only global `MOD`s and `ADMIN`s may change the shopping categories and `SYSTEM` products |
+| 403    | `MEMO_NO_ACCESS`              | The memo doesn't exist, or you have no access to it                                      |
+| 403    | `MEMO_EDIT_FORBIDDEN`         | Your role doesn't allow editing the memo                                                 |
+| 403    | `MEMO_DELETE_FORBIDDEN`       | Your role doesn't allow deleting the memo                                                |
+| 403    | `MEMO_ASSIGN_FORBIDDEN`       | Your role doesn't allow assigning the memo                                               |
+| 403    | `ROLE_NOT_ASSIGNABLE`         | Your role doesn't allow assigning that role                                              |
+| 403    | `AUTHOR_NOT_REMOVABLE`        | The author's assignment can't be removed                                                 |
+| 403    | `ASSIGNMENT_REMOVE_FORBIDDEN` | Your role doesn't allow removing that assignment                                         |
+| 404    | `ROUTE_NOT_FOUND`             | No such endpoint                                                                         |
+| 404    | `USER_NOT_FOUND`              | The user doesn't exist                                                                   |
+| 404    | `NOT_ASSIGNED`                | The user isn't assigned to the memo                                                      |
+| 404    | `CATEGORY_NOT_FOUND`          | The shopping category doesn't exist                                                      |
+| 404    | `PRODUCT_NOT_FOUND`           | The product doesn't exist, or is another user's own                                      |
+| 404    | `RESOURCE_NOT_FOUND`          | Something the request needs was deleted meanwhile                                        |
+| 409    | `USERNAME_TAKEN`              | The username is already taken                                                            |
+| 409    | `DUPLICATE_VALUE`             | A value that must be unique is already used, such as a registered email address          |
+| 409    | `MEMO_CHANGED`                | The memo changed since the `expectedVersion` the edit was made to                        |
+| 409    | `ALREADY_ASSIGNED`            | The user is already assigned to the memo                                                 |
+| 409    | `LAST_ADMIN`                  | The last global `ADMIN` can't be given another role                                      |
+| 409    | `CATEGORY_NAME_TAKEN`         | A shopping category with this name already exists                                        |
+| 409    | `PRODUCT_NAME_TAKEN`          | A product with this name already exists (among the `SYSTEM` products, or among yours)    |
+| 409    | `CATEGORY_ORDER_CHANGED`      | A shopping category was added or deleted since the order was loaded                      |
+| 422    | `VALIDATION_FAILED`           | Invalid body or query parameters; see `details`                                          |
+| 429    | `TOO_MANY_REQUESTS`           | Over the rate limit                                                                      |
+| 500    | `INTERNAL_ERROR`              | Anything unexpected; the details are only logged                                         |
 
 ## Logging
 
