@@ -9,6 +9,8 @@ import { UserController } from './../controllers/user.controller';
 // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
 import { TagsController } from './../controllers/tag.controller';
 // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+import { ShoppingListsController } from './../controllers/shoppingList.controller';
+// WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
 import { ShoppingCategoriesController } from './../controllers/shoppingCategory.controller';
 // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
 import { SettingsController } from './../controllers/settings.controller';
@@ -56,17 +58,17 @@ const models: TsoaRoute.Models = {
     // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
     "ForbiddenErrorCode": {
         "dataType": "refAlias",
-        "type": {"dataType":"union","subSchemas":[{"dataType":"enum","enums":["REGISTRATION_CLOSED"]},{"dataType":"enum","enums":["INCORRECT_PASSWORD"]},{"dataType":"enum","enums":["SETTINGS_ADMIN_ONLY"]},{"dataType":"enum","enums":["TOKENS_ADMIN_ONLY"]},{"dataType":"enum","enums":["ROLES_ADMIN_ONLY"]},{"dataType":"enum","enums":["CATALOG_MOD_ONLY"]},{"dataType":"enum","enums":["MEMO_NO_ACCESS"]},{"dataType":"enum","enums":["MEMO_EDIT_FORBIDDEN"]},{"dataType":"enum","enums":["MEMO_DELETE_FORBIDDEN"]},{"dataType":"enum","enums":["MEMO_ASSIGN_FORBIDDEN"]},{"dataType":"enum","enums":["ROLE_NOT_ASSIGNABLE"]},{"dataType":"enum","enums":["AUTHOR_NOT_REMOVABLE"]},{"dataType":"enum","enums":["ASSIGNMENT_REMOVE_FORBIDDEN"]}],"validators":{}},
+        "type": {"dataType":"union","subSchemas":[{"dataType":"enum","enums":["REGISTRATION_CLOSED"]},{"dataType":"enum","enums":["INCORRECT_PASSWORD"]},{"dataType":"enum","enums":["SETTINGS_ADMIN_ONLY"]},{"dataType":"enum","enums":["TOKENS_ADMIN_ONLY"]},{"dataType":"enum","enums":["ROLES_ADMIN_ONLY"]},{"dataType":"enum","enums":["CATALOG_MOD_ONLY"]},{"dataType":"enum","enums":["MEMO_NO_ACCESS"]},{"dataType":"enum","enums":["MEMO_EDIT_FORBIDDEN"]},{"dataType":"enum","enums":["MEMO_DELETE_FORBIDDEN"]},{"dataType":"enum","enums":["MEMO_ASSIGN_FORBIDDEN"]},{"dataType":"enum","enums":["ROLE_NOT_ASSIGNABLE"]},{"dataType":"enum","enums":["AUTHOR_NOT_REMOVABLE"]},{"dataType":"enum","enums":["ASSIGNMENT_REMOVE_FORBIDDEN"]},{"dataType":"enum","enums":["SHOPPING_LIST_NO_ACCESS"]},{"dataType":"enum","enums":["SHOPPING_LIST_EDIT_FORBIDDEN"]},{"dataType":"enum","enums":["SHOPPING_LIST_DELETE_FORBIDDEN"]},{"dataType":"enum","enums":["SHOPPING_LIST_ASSIGN_FORBIDDEN"]},{"dataType":"enum","enums":["SHOPPING_LIST_ROLE_NOT_ASSIGNABLE"]},{"dataType":"enum","enums":["SHOPPING_LIST_AUTHOR_NOT_REMOVABLE"]},{"dataType":"enum","enums":["SHOPPING_LIST_ASSIGNMENT_REMOVE_FORBIDDEN"]}],"validators":{}},
     },
     // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
     "NotFoundErrorCode": {
         "dataType": "refAlias",
-        "type": {"dataType":"union","subSchemas":[{"dataType":"enum","enums":["ROUTE_NOT_FOUND"]},{"dataType":"enum","enums":["USER_NOT_FOUND"]},{"dataType":"enum","enums":["NOT_ASSIGNED"]},{"dataType":"enum","enums":["CATEGORY_NOT_FOUND"]},{"dataType":"enum","enums":["PRODUCT_NOT_FOUND"]}],"validators":{}},
+        "type": {"dataType":"union","subSchemas":[{"dataType":"enum","enums":["ROUTE_NOT_FOUND"]},{"dataType":"enum","enums":["USER_NOT_FOUND"]},{"dataType":"enum","enums":["NOT_ASSIGNED"]},{"dataType":"enum","enums":["CATEGORY_NOT_FOUND"]},{"dataType":"enum","enums":["PRODUCT_NOT_FOUND"]},{"dataType":"enum","enums":["SHOPPING_LIST_NOT_ASSIGNED"]}],"validators":{}},
     },
     // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
     "ConflictErrorCode": {
         "dataType": "refAlias",
-        "type": {"dataType":"union","subSchemas":[{"dataType":"enum","enums":["USERNAME_TAKEN"]},{"dataType":"enum","enums":["MEMO_CHANGED"]},{"dataType":"enum","enums":["ALREADY_ASSIGNED"]},{"dataType":"enum","enums":["LAST_ADMIN"]},{"dataType":"enum","enums":["CATEGORY_NAME_TAKEN"]},{"dataType":"enum","enums":["PRODUCT_NAME_TAKEN"]},{"dataType":"enum","enums":["CATEGORY_ORDER_CHANGED"]}],"validators":{}},
+        "type": {"dataType":"union","subSchemas":[{"dataType":"enum","enums":["USERNAME_TAKEN"]},{"dataType":"enum","enums":["MEMO_CHANGED"]},{"dataType":"enum","enums":["ALREADY_ASSIGNED"]},{"dataType":"enum","enums":["LAST_ADMIN"]},{"dataType":"enum","enums":["CATEGORY_NAME_TAKEN"]},{"dataType":"enum","enums":["PRODUCT_NAME_TAKEN"]},{"dataType":"enum","enums":["CATEGORY_ORDER_CHANGED"]},{"dataType":"enum","enums":["SHOPPING_LIST_CHANGED"]},{"dataType":"enum","enums":["SHOPPING_LIST_ALREADY_ASSIGNED"]}],"validators":{}},
     },
     // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
     "HandlerErrorCode": {
@@ -137,6 +139,108 @@ const models: TsoaRoute.Models = {
         "properties": {
             "name": {"dataType":"string","required":true},
             "memoCount": {"dataType":"double","required":true},
+        },
+        "additionalProperties": false,
+    },
+    // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+    "ShoppingListTagCount": {
+        "dataType": "refObject",
+        "properties": {
+            "name": {"dataType":"string","required":true},
+            "listCount": {"dataType":"double","required":true},
+        },
+        "additionalProperties": false,
+    },
+    // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+    "ShoppingList": {
+        "dataType": "refObject",
+        "properties": {
+            "uuid": {"dataType":"string","required":true},
+            "title": {"dataType":"string","required":true},
+            "description": {"dataType":"string","required":true},
+            "authorUuid": {"dataType":"string","required":true},
+            "authorUsername": {"dataType":"string","required":true},
+            "authorDisplayName": {"dataType":"union","subSchemas":[{"dataType":"string"},{"dataType":"enum","enums":[null]}],"required":true},
+            "createdAt": {"dataType":"datetime","required":true},
+            "updatedAt": {"dataType":"datetime","required":true},
+            "updatedByUuid": {"dataType":"union","subSchemas":[{"dataType":"string"},{"dataType":"enum","enums":[null]}],"required":true},
+            "updatedByUsername": {"dataType":"union","subSchemas":[{"dataType":"string"},{"dataType":"enum","enums":[null]}],"required":true},
+            "updatedByDisplayName": {"dataType":"union","subSchemas":[{"dataType":"string"},{"dataType":"enum","enums":[null]}],"required":true},
+            "version": {"dataType":"double","required":true},
+            "tags": {"dataType":"array","array":{"dataType":"string"},"required":true},
+        },
+        "additionalProperties": false,
+    },
+    // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+    "ShoppingListOnUser": {
+        "dataType": "refObject",
+        "properties": {
+            "listUuid": {"dataType":"string","required":true},
+            "userUuid": {"dataType":"string","required":true},
+            "assignedByUuid": {"dataType":"string","required":true},
+            "assignedAt": {"dataType":"datetime","required":true},
+            "role": {"dataType":"union","subSchemas":[{"dataType":"enum","enums":["USER"]},{"dataType":"enum","enums":["MOD"]},{"dataType":"enum","enums":["ADMIN"]}],"required":true},
+            "list": {"ref":"ShoppingList"},
+        },
+        "additionalProperties": false,
+    },
+    // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+    "ShoppingListPage": {
+        "dataType": "refObject",
+        "properties": {
+            "items": {"dataType":"array","array":{"dataType":"refObject","ref":"ShoppingListOnUser"},"required":true},
+            "nextCursor": {"dataType":"union","subSchemas":[{"dataType":"string"},{"dataType":"enum","enums":[null]}],"required":true},
+        },
+        "additionalProperties": false,
+    },
+    // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+    "TagName": {
+        "dataType": "refAlias",
+        "type": {"dataType":"string","validators":{"pattern":{"value":"^[A-Za-z0-9][A-Za-z0-9_-]{0,31}$","errorMsg":"Tags may only contain letters, digits, \"-\" and \"_\", start with a letter or digit, and be at most 32 characters long"}}},
+    },
+    // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+    "ShoppingListCreateRequest": {
+        "dataType": "refObject",
+        "properties": {
+            "title": {"dataType":"string","required":true,"validators":{"isString":{"errorMsg":"Please provide a valid title"},"minLength":{"errorMsg":"Please provide a title that is at least 3 characters long","value":3},"maxLength":{"errorMsg":"Please provide a title that is at most 128 characters long","value":128}}},
+            "description": {"dataType":"string","validators":{"isString":{"errorMsg":"Please provide a valid description"},"maxLength":{"errorMsg":"Please provide a description that is at most 21845 characters long","value":21845}}},
+            "tags": {"dataType":"array","array":{"dataType":"refAlias","ref":"TagName"},"validators":{"maxItems":{"errorMsg":"Please provide at most 10 tags","value":10}}},
+        },
+        "additionalProperties": false,
+    },
+    // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+    "ShoppingListAssignment": {
+        "dataType": "refObject",
+        "properties": {
+            "userUuid": {"dataType":"string","required":true},
+            "username": {"dataType":"string","required":true},
+            "displayName": {"dataType":"union","subSchemas":[{"dataType":"string"},{"dataType":"enum","enums":[null]}],"required":true},
+            "role": {"dataType":"union","subSchemas":[{"dataType":"enum","enums":["USER"]},{"dataType":"enum","enums":["MOD"]},{"dataType":"enum","enums":["ADMIN"]}],"required":true},
+            "assignedAt": {"dataType":"datetime","required":true},
+            "assignedByUuid": {"dataType":"string","required":true},
+            "assignedByUsername": {"dataType":"string","required":true},
+            "assignedByDisplayName": {"dataType":"union","subSchemas":[{"dataType":"string"},{"dataType":"enum","enums":[null]}],"required":true},
+        },
+        "additionalProperties": false,
+    },
+    // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+    "ShoppingListUpdateRequest": {
+        "dataType": "refObject",
+        "properties": {
+            "title": {"dataType":"string","validators":{"isString":{"errorMsg":"Please provide a valid title"},"minLength":{"errorMsg":"Please provide a title that is at least 3 characters long","value":3},"maxLength":{"errorMsg":"Please provide a title that is at most 128 characters long","value":128}}},
+            "description": {"dataType":"string","validators":{"isString":{"errorMsg":"Please provide a valid description"},"maxLength":{"errorMsg":"Please provide a description that is at most 21845 characters long","value":21845}}},
+            "tags": {"dataType":"array","array":{"dataType":"refAlias","ref":"TagName"},"validators":{"maxItems":{"errorMsg":"Please provide at most 10 tags","value":10}}},
+            "expectedVersion": {"dataType":"integer","validators":{"isInt":{"errorMsg":"Please provide the list's version as a whole number"},"minimum":{"errorMsg":"Please provide the list's version as a whole number of at least 1","value":1}}},
+        },
+        "additionalProperties": false,
+    },
+    // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+    "ShoppingListOnUserCreateRequest": {
+        "dataType": "refObject",
+        "properties": {
+            "listUuid": {"dataType":"string","required":true,"validators":{"isString":{"errorMsg":"Please provide a valid shopping list UUID"},"pattern":{"value":"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$","errorMsg":"Please provide a valid shopping list UUID"}}},
+            "userUuid": {"dataType":"string","required":true,"validators":{"isString":{"errorMsg":"Please provide a valid user UUID"},"pattern":{"value":"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$","errorMsg":"Please provide a valid user UUID"}}},
+            "role": {"dataType":"union","subSchemas":[{"dataType":"enum","enums":["USER"]},{"dataType":"enum","enums":["MOD"]},{"dataType":"enum","enums":["ADMIN"]}]},
         },
         "additionalProperties": false,
     },
@@ -254,11 +358,6 @@ const models: TsoaRoute.Models = {
             "nextCursor": {"dataType":"union","subSchemas":[{"dataType":"string"},{"dataType":"enum","enums":[null]}],"required":true},
         },
         "additionalProperties": false,
-    },
-    // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
-    "TagName": {
-        "dataType": "refAlias",
-        "type": {"dataType":"string","validators":{"pattern":{"value":"^[A-Za-z0-9][A-Za-z0-9_-]{0,31}$","errorMsg":"Tags may only contain letters, digits, \"-\" and \"_\", start with a letter or digit, and be at most 32 characters long"}}},
     },
     // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
     "MemoCreateRequest": {
@@ -543,6 +642,299 @@ export function RegisterRoutes(app: Router) {
                 next,
                 validatedArgs,
                 successStatus: undefined,
+              });
+            } catch (err) {
+                return next(err);
+            }
+        });
+        // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+        const argsTagsController_listMyShoppingListTags: Record<string, TsoaRoute.ParameterSchema> = {
+                req: {"in":"request","name":"req","required":true,"dataType":"object"},
+        };
+        app.get('/tags/shopping-lists',
+            authenticateMiddleware([{"jwt":[]}]),
+            ...(fetchMiddlewares<RequestHandler>(TagsController)),
+            ...(fetchMiddlewares<RequestHandler>(TagsController.prototype.listMyShoppingListTags)),
+
+            async function TagsController_listMyShoppingListTags(request: ExRequest, response: ExResponse, next: any) {
+
+            // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+
+            let validatedArgs: any[] = [];
+            try {
+                validatedArgs = templateService.getValidatedArgs({ args: argsTagsController_listMyShoppingListTags, request, response, next });
+
+                const controller = new TagsController();
+
+              await templateService.apiHandler({
+                methodName: 'listMyShoppingListTags',
+                controller,
+                response,
+                next,
+                validatedArgs,
+                successStatus: undefined,
+              });
+            } catch (err) {
+                return next(err);
+            }
+        });
+        // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+        const argsShoppingListsController_listMyLists: Record<string, TsoaRoute.ParameterSchema> = {
+                req: {"in":"request","name":"req","required":true,"dataType":"object"},
+                tags: {"in":"query","name":"tags","dataType":"array","array":{"dataType":"refAlias","ref":"TagName"},"validators":{"maxItems":{"errorMsg":"Please provide at most 10 tags","value":10}}},
+                match: {"in":"query","name":"match","dataType":"union","subSchemas":[{"dataType":"enum","enums":["all"]},{"dataType":"enum","enums":["any"]}]},
+                q: {"in":"query","name":"q","dataType":"string","validators":{"minLength":{"errorMsg":"Please provide at least 1 character to search for","value":1},"maxLength":{"errorMsg":"Please provide at most 128 characters to search for","value":128}}},
+                limit: {"in":"query","name":"limit","dataType":"integer","validators":{"isInt":{"errorMsg":"Please provide a whole number"},"minimum":{"errorMsg":"Please provide a limit of at least 1","value":1},"maximum":{"errorMsg":"Please provide a limit of at most 50","value":50}}},
+                cursor: {"in":"query","name":"cursor","dataType":"string","validators":{"maxLength":{"errorMsg":"Please provide the nextCursor of a previous page as the cursor","value":256}}},
+        };
+        app.get('/shopping-lists',
+            authenticateMiddleware([{"jwt":[]}]),
+            ...(fetchMiddlewares<RequestHandler>(ShoppingListsController)),
+            ...(fetchMiddlewares<RequestHandler>(ShoppingListsController.prototype.listMyLists)),
+
+            async function ShoppingListsController_listMyLists(request: ExRequest, response: ExResponse, next: any) {
+
+            // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+
+            let validatedArgs: any[] = [];
+            try {
+                validatedArgs = templateService.getValidatedArgs({ args: argsShoppingListsController_listMyLists, request, response, next });
+
+                const controller = new ShoppingListsController();
+
+              await templateService.apiHandler({
+                methodName: 'listMyLists',
+                controller,
+                response,
+                next,
+                validatedArgs,
+                successStatus: undefined,
+              });
+            } catch (err) {
+                return next(err);
+            }
+        });
+        // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+        const argsShoppingListsController_createList: Record<string, TsoaRoute.ParameterSchema> = {
+                req: {"in":"request","name":"req","required":true,"dataType":"object"},
+                body: {"in":"body","name":"body","required":true,"ref":"ShoppingListCreateRequest"},
+        };
+        app.post('/shopping-lists/create',
+            authenticateMiddleware([{"jwt":[]}]),
+            ...(fetchMiddlewares<RequestHandler>(ShoppingListsController)),
+            ...(fetchMiddlewares<RequestHandler>(ShoppingListsController.prototype.createList)),
+
+            async function ShoppingListsController_createList(request: ExRequest, response: ExResponse, next: any) {
+
+            // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+
+            let validatedArgs: any[] = [];
+            try {
+                validatedArgs = templateService.getValidatedArgs({ args: argsShoppingListsController_createList, request, response, next });
+
+                const controller = new ShoppingListsController();
+
+              await templateService.apiHandler({
+                methodName: 'createList',
+                controller,
+                response,
+                next,
+                validatedArgs,
+                successStatus: 201,
+              });
+            } catch (err) {
+                return next(err);
+            }
+        });
+        // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+        const argsShoppingListsController_getList: Record<string, TsoaRoute.ParameterSchema> = {
+                req: {"in":"request","name":"req","required":true,"dataType":"object"},
+                listUuid: {"in":"path","name":"listUuid","required":true,"dataType":"string"},
+        };
+        app.get('/shopping-lists/:listUuid',
+            authenticateMiddleware([{"jwt":[]}]),
+            ...(fetchMiddlewares<RequestHandler>(ShoppingListsController)),
+            ...(fetchMiddlewares<RequestHandler>(ShoppingListsController.prototype.getList)),
+
+            async function ShoppingListsController_getList(request: ExRequest, response: ExResponse, next: any) {
+
+            // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+
+            let validatedArgs: any[] = [];
+            try {
+                validatedArgs = templateService.getValidatedArgs({ args: argsShoppingListsController_getList, request, response, next });
+
+                const controller = new ShoppingListsController();
+
+              await templateService.apiHandler({
+                methodName: 'getList',
+                controller,
+                response,
+                next,
+                validatedArgs,
+                successStatus: undefined,
+              });
+            } catch (err) {
+                return next(err);
+            }
+        });
+        // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+        const argsShoppingListsController_listAssignments: Record<string, TsoaRoute.ParameterSchema> = {
+                req: {"in":"request","name":"req","required":true,"dataType":"object"},
+                listUuid: {"in":"path","name":"listUuid","required":true,"dataType":"string"},
+        };
+        app.get('/shopping-lists/:listUuid/assignments',
+            authenticateMiddleware([{"jwt":[]}]),
+            ...(fetchMiddlewares<RequestHandler>(ShoppingListsController)),
+            ...(fetchMiddlewares<RequestHandler>(ShoppingListsController.prototype.listAssignments)),
+
+            async function ShoppingListsController_listAssignments(request: ExRequest, response: ExResponse, next: any) {
+
+            // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+
+            let validatedArgs: any[] = [];
+            try {
+                validatedArgs = templateService.getValidatedArgs({ args: argsShoppingListsController_listAssignments, request, response, next });
+
+                const controller = new ShoppingListsController();
+
+              await templateService.apiHandler({
+                methodName: 'listAssignments',
+                controller,
+                response,
+                next,
+                validatedArgs,
+                successStatus: undefined,
+              });
+            } catch (err) {
+                return next(err);
+            }
+        });
+        // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+        const argsShoppingListsController_removeAssignment: Record<string, TsoaRoute.ParameterSchema> = {
+                req: {"in":"request","name":"req","required":true,"dataType":"object"},
+                listUuid: {"in":"path","name":"listUuid","required":true,"dataType":"string"},
+                userUuid: {"in":"path","name":"userUuid","required":true,"dataType":"string"},
+        };
+        app.delete('/shopping-lists/:listUuid/assignments/:userUuid',
+            authenticateMiddleware([{"jwt":[]}]),
+            ...(fetchMiddlewares<RequestHandler>(ShoppingListsController)),
+            ...(fetchMiddlewares<RequestHandler>(ShoppingListsController.prototype.removeAssignment)),
+
+            async function ShoppingListsController_removeAssignment(request: ExRequest, response: ExResponse, next: any) {
+
+            // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+
+            let validatedArgs: any[] = [];
+            try {
+                validatedArgs = templateService.getValidatedArgs({ args: argsShoppingListsController_removeAssignment, request, response, next });
+
+                const controller = new ShoppingListsController();
+
+              await templateService.apiHandler({
+                methodName: 'removeAssignment',
+                controller,
+                response,
+                next,
+                validatedArgs,
+                successStatus: undefined,
+              });
+            } catch (err) {
+                return next(err);
+            }
+        });
+        // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+        const argsShoppingListsController_updateList: Record<string, TsoaRoute.ParameterSchema> = {
+                req: {"in":"request","name":"req","required":true,"dataType":"object"},
+                listUuid: {"in":"path","name":"listUuid","required":true,"dataType":"string"},
+                body: {"in":"body","name":"body","required":true,"ref":"ShoppingListUpdateRequest"},
+        };
+        app.patch('/shopping-lists/:listUuid',
+            authenticateMiddleware([{"jwt":[]}]),
+            ...(fetchMiddlewares<RequestHandler>(ShoppingListsController)),
+            ...(fetchMiddlewares<RequestHandler>(ShoppingListsController.prototype.updateList)),
+
+            async function ShoppingListsController_updateList(request: ExRequest, response: ExResponse, next: any) {
+
+            // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+
+            let validatedArgs: any[] = [];
+            try {
+                validatedArgs = templateService.getValidatedArgs({ args: argsShoppingListsController_updateList, request, response, next });
+
+                const controller = new ShoppingListsController();
+
+              await templateService.apiHandler({
+                methodName: 'updateList',
+                controller,
+                response,
+                next,
+                validatedArgs,
+                successStatus: undefined,
+              });
+            } catch (err) {
+                return next(err);
+            }
+        });
+        // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+        const argsShoppingListsController_deleteList: Record<string, TsoaRoute.ParameterSchema> = {
+                req: {"in":"request","name":"req","required":true,"dataType":"object"},
+                listUuid: {"in":"path","name":"listUuid","required":true,"dataType":"string"},
+        };
+        app.delete('/shopping-lists/:listUuid',
+            authenticateMiddleware([{"jwt":[]}]),
+            ...(fetchMiddlewares<RequestHandler>(ShoppingListsController)),
+            ...(fetchMiddlewares<RequestHandler>(ShoppingListsController.prototype.deleteList)),
+
+            async function ShoppingListsController_deleteList(request: ExRequest, response: ExResponse, next: any) {
+
+            // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+
+            let validatedArgs: any[] = [];
+            try {
+                validatedArgs = templateService.getValidatedArgs({ args: argsShoppingListsController_deleteList, request, response, next });
+
+                const controller = new ShoppingListsController();
+
+              await templateService.apiHandler({
+                methodName: 'deleteList',
+                controller,
+                response,
+                next,
+                validatedArgs,
+                successStatus: undefined,
+              });
+            } catch (err) {
+                return next(err);
+            }
+        });
+        // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+        const argsShoppingListsController_assignList: Record<string, TsoaRoute.ParameterSchema> = {
+                req: {"in":"request","name":"req","required":true,"dataType":"object"},
+                body: {"in":"body","name":"body","required":true,"ref":"ShoppingListOnUserCreateRequest"},
+        };
+        app.post('/shopping-lists/assign',
+            authenticateMiddleware([{"jwt":[]}]),
+            ...(fetchMiddlewares<RequestHandler>(ShoppingListsController)),
+            ...(fetchMiddlewares<RequestHandler>(ShoppingListsController.prototype.assignList)),
+
+            async function ShoppingListsController_assignList(request: ExRequest, response: ExResponse, next: any) {
+
+            // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+
+            let validatedArgs: any[] = [];
+            try {
+                validatedArgs = templateService.getValidatedArgs({ args: argsShoppingListsController_assignList, request, response, next });
+
+                const controller = new ShoppingListsController();
+
+              await templateService.apiHandler({
+                methodName: 'assignList',
+                controller,
+                response,
+                next,
+                validatedArgs,
+                successStatus: 201,
               });
             } catch (err) {
                 return next(err);

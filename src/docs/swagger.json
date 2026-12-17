@@ -93,7 +93,14 @@
 					"MEMO_ASSIGN_FORBIDDEN",
 					"ROLE_NOT_ASSIGNABLE",
 					"AUTHOR_NOT_REMOVABLE",
-					"ASSIGNMENT_REMOVE_FORBIDDEN"
+					"ASSIGNMENT_REMOVE_FORBIDDEN",
+					"SHOPPING_LIST_NO_ACCESS",
+					"SHOPPING_LIST_EDIT_FORBIDDEN",
+					"SHOPPING_LIST_DELETE_FORBIDDEN",
+					"SHOPPING_LIST_ASSIGN_FORBIDDEN",
+					"SHOPPING_LIST_ROLE_NOT_ASSIGNABLE",
+					"SHOPPING_LIST_AUTHOR_NOT_REMOVABLE",
+					"SHOPPING_LIST_ASSIGNMENT_REMOVE_FORBIDDEN"
 				],
 				"description": "403 codes: the caller may not do this."
 			},
@@ -104,7 +111,8 @@
 					"USER_NOT_FOUND",
 					"NOT_ASSIGNED",
 					"CATEGORY_NOT_FOUND",
-					"PRODUCT_NOT_FOUND"
+					"PRODUCT_NOT_FOUND",
+					"SHOPPING_LIST_NOT_ASSIGNED"
 				],
 				"description": "404 codes: something the request names doesn't exist."
 			},
@@ -117,7 +125,9 @@
 					"LAST_ADMIN",
 					"CATEGORY_NAME_TAKEN",
 					"PRODUCT_NAME_TAKEN",
-					"CATEGORY_ORDER_CHANGED"
+					"CATEGORY_ORDER_CHANGED",
+					"SHOPPING_LIST_CHANGED",
+					"SHOPPING_LIST_ALREADY_ASSIGNED"
 				],
 				"description": "409 codes: the request clashes with what is already there."
 			},
@@ -302,6 +312,352 @@
 				"required": [
 					"name",
 					"memoCount"
+				],
+				"type": "object",
+				"additionalProperties": false
+			},
+			"ShoppingListTagCount": {
+				"properties": {
+					"name": {
+						"type": "string",
+						"example": "groceries"
+					},
+					"listCount": {
+						"type": "number",
+						"format": "double",
+						"description": "How many of the caller's shopping lists carry the tag.",
+						"example": 3
+					}
+				},
+				"required": [
+					"name",
+					"listCount"
+				],
+				"type": "object",
+				"additionalProperties": false
+			},
+			"ShoppingList": {
+				"properties": {
+					"uuid": {
+						"type": "string",
+						"example": "0b6e2f8a-5d1c-4f3e-9a7b-2c8d4e6f1a3b"
+					},
+					"title": {
+						"type": "string",
+						"example": "Weekend shopping"
+					},
+					"description": {
+						"type": "string",
+						"description": "Markdown, like a memo's content; empty when the list has none.",
+						"example": "For the barbecue on Saturday."
+					},
+					"authorUuid": {
+						"type": "string",
+						"example": "5f0c1a2b-3c4d-4e5f-8a9b-0c1d2e3f4a5b"
+					},
+					"authorUsername": {
+						"type": "string",
+						"example": "alice"
+					},
+					"authorDisplayName": {
+						"type": "string",
+						"nullable": true,
+						"description": "The author's display name, or null if they have not set one.",
+						"example": "Alice"
+					},
+					"createdAt": {
+						"type": "string",
+						"format": "date-time",
+						"example": "2024-01-01T00:00:00.000Z"
+					},
+					"updatedAt": {
+						"type": "string",
+						"format": "date-time",
+						"description": "When the list's title, description or tags were last edited; its creation time if never.",
+						"example": "2024-01-02T00:00:00.000Z"
+					},
+					"updatedByUuid": {
+						"type": "string",
+						"nullable": true,
+						"description": "Who last edited the list; null if no one has, or their account was deleted since.",
+						"example": "9b2d7c1e-4f3a-4b6c-9d8e-7f6a5b4c3d2e"
+					},
+					"updatedByUsername": {
+						"type": "string",
+						"nullable": true,
+						"description": "The last editor's username; null like `updatedByUuid`.",
+						"example": "bob"
+					},
+					"updatedByDisplayName": {
+						"type": "string",
+						"nullable": true,
+						"description": "The last editor's display name; null if they have not set one, or like `updatedByUuid`.",
+						"example": "Bob"
+					},
+					"version": {
+						"type": "number",
+						"format": "double",
+						"description": "Starts at 1 and goes up with every edit of the title, description or tags. Send it back as\n`expectedVersion` when saving an edit, so the save is refused if someone else changed the\nlist meanwhile.",
+						"example": 2
+					},
+					"tags": {
+						"items": {
+							"type": "string"
+						},
+						"type": "array",
+						"description": "The list's tags, lowercased and sorted.",
+						"example": [
+							"groceries",
+							"weekend"
+						]
+					}
+				},
+				"required": [
+					"uuid",
+					"title",
+					"description",
+					"authorUuid",
+					"authorUsername",
+					"authorDisplayName",
+					"createdAt",
+					"updatedAt",
+					"updatedByUuid",
+					"updatedByUsername",
+					"updatedByDisplayName",
+					"version",
+					"tags"
+				],
+				"type": "object",
+				"additionalProperties": false
+			},
+			"ShoppingListOnUser": {
+				"description": "Your assignment to a shopping list, with the list where it is included.",
+				"properties": {
+					"listUuid": {
+						"type": "string",
+						"example": "0b6e2f8a-5d1c-4f3e-9a7b-2c8d4e6f1a3b"
+					},
+					"userUuid": {
+						"type": "string",
+						"example": "9b2d7c1e-4f3a-4b6c-9d8e-7f6a5b4c3d2e"
+					},
+					"assignedByUuid": {
+						"type": "string",
+						"example": "5f0c1a2b-3c4d-4e5f-8a9b-0c1d2e3f4a5b"
+					},
+					"assignedAt": {
+						"type": "string",
+						"format": "date-time",
+						"example": "2024-01-01T00:00:00.000Z"
+					},
+					"role": {
+						"type": "string",
+						"enum": [
+							"USER",
+							"MOD",
+							"ADMIN"
+						],
+						"description": "Your role on the list, not your global role.",
+						"example": "USER"
+					},
+					"list": {
+						"$ref": "#/components/schemas/ShoppingList"
+					}
+				},
+				"required": [
+					"listUuid",
+					"userUuid",
+					"assignedByUuid",
+					"assignedAt",
+					"role"
+				],
+				"type": "object",
+				"additionalProperties": false
+			},
+			"ShoppingListPage": {
+				"description": "A page of the shopping lists assigned to you, newest first.",
+				"properties": {
+					"items": {
+						"items": {
+							"$ref": "#/components/schemas/ShoppingListOnUser"
+						},
+						"type": "array"
+					},
+					"nextCursor": {
+						"type": "string",
+						"nullable": true,
+						"description": "Pass it as `cursor` to get the next page; null on the last page. It is opaque: send it\nback unchanged, and don't build or read it, as its format may change.",
+						"example": "eyJzIjoibmV3ZXN0IiwiYyI6IjIwMjQtMDEtMDFUMDA6MDA6MDAuMDAwWiIsInUiOiIwYjZlMmY4YS01ZDFjLTRmM2UtOWE3Yi0yYzhkNGU2ZjFhM2IifQ"
+					}
+				},
+				"required": [
+					"items",
+					"nextCursor"
+				],
+				"type": "object",
+				"additionalProperties": false
+			},
+			"TagName": {
+				"type": "string",
+				"description": "A tag name. It is stored lowercased, so \"Home\" and \"home\" are the same tag.",
+				"pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,31}$"
+			},
+			"ShoppingListCreateRequest": {
+				"properties": {
+					"title": {
+						"type": "string",
+						"example": "Weekend shopping",
+						"minLength": 3,
+						"maxLength": 128
+					},
+					"description": {
+						"type": "string",
+						"description": "Markdown. Left out, the list has none.",
+						"example": "For the barbecue on Saturday.",
+						"maxLength": 21845
+					},
+					"tags": {
+						"items": {
+							"$ref": "#/components/schemas/TagName"
+						},
+						"type": "array",
+						"description": "Tags to put on the list. Duplicates (ignoring case) are merged.",
+						"example": [
+							"groceries",
+							"weekend"
+						],
+						"maxItems": 10
+					}
+				},
+				"required": [
+					"title"
+				],
+				"type": "object",
+				"additionalProperties": false
+			},
+			"ShoppingListAssignment": {
+				"description": "A user a shopping list is assigned to, with their role on it and who assigned them.",
+				"properties": {
+					"userUuid": {
+						"type": "string",
+						"example": "9b2d7c1e-4f3a-4b6c-9d8e-7f6a5b4c3d2e"
+					},
+					"username": {
+						"type": "string",
+						"example": "bob"
+					},
+					"displayName": {
+						"type": "string",
+						"nullable": true,
+						"description": "The assignee's display name, or null if they have not set one.",
+						"example": "Bob"
+					},
+					"role": {
+						"type": "string",
+						"enum": [
+							"USER",
+							"MOD",
+							"ADMIN"
+						],
+						"description": "The assignee's role on the list, not their global role.",
+						"example": "USER"
+					},
+					"assignedAt": {
+						"type": "string",
+						"format": "date-time",
+						"example": "2024-01-01T00:00:00.000Z"
+					},
+					"assignedByUuid": {
+						"type": "string",
+						"example": "5f0c1a2b-3c4d-4e5f-8a9b-0c1d2e3f4a5b"
+					},
+					"assignedByUsername": {
+						"type": "string",
+						"example": "alice"
+					},
+					"assignedByDisplayName": {
+						"type": "string",
+						"nullable": true,
+						"description": "The display name of whoever assigned the user, or null if they have not set one.",
+						"example": "Alice"
+					}
+				},
+				"required": [
+					"userUuid",
+					"username",
+					"displayName",
+					"role",
+					"assignedAt",
+					"assignedByUuid",
+					"assignedByUsername",
+					"assignedByDisplayName"
+				],
+				"type": "object",
+				"additionalProperties": false
+			},
+			"ShoppingListUpdateRequest": {
+				"description": "Changes to a shopping list. Fields left out stay as they are.",
+				"properties": {
+					"title": {
+						"type": "string",
+						"example": "Saturday shopping",
+						"minLength": 3,
+						"maxLength": 128
+					},
+					"description": {
+						"type": "string",
+						"description": "Markdown; an empty string removes it.",
+						"example": "For the barbecue.",
+						"maxLength": 21845
+					},
+					"tags": {
+						"items": {
+							"$ref": "#/components/schemas/TagName"
+						},
+						"type": "array",
+						"description": "The list's new tags, replacing all current ones. An empty list removes them all.\nDuplicates (ignoring case) are merged.",
+						"example": [
+							"groceries"
+						],
+						"maxItems": 10
+					},
+					"expectedVersion": {
+						"type": "integer",
+						"format": "int32",
+						"description": "The list's `version` the changes were made to. If the list has another version by now,\nsomeone else changed it, and nothing is saved (409). Leave it out to save regardless.",
+						"example": 2,
+						"minimum": 1
+					}
+				},
+				"type": "object",
+				"additionalProperties": false
+			},
+			"ShoppingListOnUserCreateRequest": {
+				"properties": {
+					"listUuid": {
+						"type": "string",
+						"example": "0b6e2f8a-5d1c-4f3e-9a7b-2c8d4e6f1a3b",
+						"pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+					},
+					"userUuid": {
+						"type": "string",
+						"example": "9b2d7c1e-4f3a-4b6c-9d8e-7f6a5b4c3d2e",
+						"pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+					},
+					"role": {
+						"type": "string",
+						"enum": [
+							"USER",
+							"MOD",
+							"ADMIN"
+						],
+						"description": "The assignee's role on the list. Defaults to USER. Only the list's ADMINs can assign MOD\nor ADMIN.",
+						"example": "USER"
+					}
+				},
+				"required": [
+					"listUuid",
+					"userUuid"
 				],
 				"type": "object",
 				"additionalProperties": false
@@ -646,11 +1002,6 @@
 				],
 				"type": "object",
 				"additionalProperties": false
-			},
-			"TagName": {
-				"type": "string",
-				"description": "A tag name. It is stored lowercased, so \"Home\" and \"home\" are the same tag.",
-				"pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,31}$"
 			},
 			"MemoCreateRequest": {
 				"properties": {
@@ -1206,7 +1557,7 @@
 						}
 					}
 				},
-				"description": "Deletes your account, after checking your password. With it go the memos you wrote\n(for everyone they are assigned to), the assignments you made to other users' memos,\nyour own assignments to them, and all your sessions. Tags stay. This can't be undone.\nAccess tokens already issued stay valid until they expire, but no longer find the account.",
+				"description": "Deletes your account, after checking your password. With it go the memos and shopping lists\nyou wrote (for everyone they are assigned to), the assignments you made to other users'\nmemos and lists, your own assignments to them, your own products, and all your sessions.\nTags stay. This can't be undone.\nAccess tokens already issued stay valid until they expire, but no longer find the account.",
 				"tags": [
 					"Users"
 				],
@@ -1256,6 +1607,480 @@
 					}
 				],
 				"parameters": []
+			}
+		},
+		"/tags/shopping-lists": {
+			"get": {
+				"operationId": "ListMyShoppingListTags",
+				"responses": {
+					"200": {
+						"description": "Ok",
+						"content": {
+							"application/json": {
+								"schema": {
+									"items": {
+										"$ref": "#/components/schemas/ShoppingListTagCount"
+									},
+									"type": "array"
+								}
+							}
+						}
+					}
+				},
+				"description": "Lists the tags on shopping lists assigned to you, sorted by name, with how many of them\ncarry each.",
+				"tags": [
+					"Tags"
+				],
+				"security": [
+					{
+						"jwt": []
+					}
+				],
+				"parameters": []
+			}
+		},
+		"/shopping-lists": {
+			"get": {
+				"operationId": "ListMyLists",
+				"responses": {
+					"200": {
+						"description": "Ok",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ShoppingListPage"
+								}
+							}
+						}
+					}
+				},
+				"description": "Lists the shopping lists assigned to you, newest first, one page at a time, optionally\nfiltered by tags and title. For the next page, pass the response's `nextCursor` back as\n`cursor`, with the same filters.",
+				"tags": [
+					"Shopping lists"
+				],
+				"security": [
+					{
+						"jwt": []
+					}
+				],
+				"parameters": [
+					{
+						"description": "Only lists with these tags. Repeat the parameter for several: `?tags=a&tags=b`.",
+						"in": "query",
+						"name": "tags",
+						"required": false,
+						"schema": {
+							"type": "array",
+							"items": {
+								"$ref": "#/components/schemas/TagName"
+							},
+							"maxItems": 10
+						}
+					},
+					{
+						"description": "`all` (the default): lists carrying every given tag. `any`: lists carrying at least one.",
+						"in": "query",
+						"name": "match",
+						"required": false,
+						"schema": {
+							"type": "string",
+							"enum": [
+								"all",
+								"any"
+							]
+						}
+					},
+					{
+						"description": "Only lists whose title contains this, ignoring case and accents.",
+						"in": "query",
+						"name": "q",
+						"required": false,
+						"schema": {
+							"type": "string",
+							"minLength": 1,
+							"maxLength": 128
+						}
+					},
+					{
+						"description": "How many lists to return, 20 by default.",
+						"in": "query",
+						"name": "limit",
+						"required": false,
+						"schema": {
+							"format": "int32",
+							"type": "integer",
+							"minimum": 1,
+							"maximum": 50
+						}
+					},
+					{
+						"description": "Where the page starts: the previous page's `nextCursor`, unchanged.",
+						"in": "query",
+						"name": "cursor",
+						"required": false,
+						"schema": {
+							"type": "string",
+							"maxLength": 256
+						}
+					}
+				]
+			}
+		},
+		"/shopping-lists/create": {
+			"post": {
+				"operationId": "CreateList",
+				"responses": {
+					"201": {
+						"description": "Created",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ShoppingList"
+								}
+							}
+						}
+					}
+				},
+				"description": "Creates a shopping list; you are its author and its ADMIN.",
+				"tags": [
+					"Shopping lists"
+				],
+				"security": [
+					{
+						"jwt": []
+					}
+				],
+				"parameters": [],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/ShoppingListCreateRequest"
+							}
+						}
+					}
+				}
+			}
+		},
+		"/shopping-lists/{listUuid}": {
+			"get": {
+				"operationId": "GetList",
+				"responses": {
+					"200": {
+						"description": "Ok",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ShoppingListOnUser"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Shopping list not found or you do not have access to it",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorResponse"
+								}
+							}
+						}
+					}
+				},
+				"description": "Returns your assignment to a shopping list, with the list.",
+				"tags": [
+					"Shopping lists"
+				],
+				"security": [
+					{
+						"jwt": []
+					}
+				],
+				"parameters": [
+					{
+						"in": "path",
+						"name": "listUuid",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					}
+				]
+			},
+			"patch": {
+				"operationId": "UpdateList",
+				"responses": {
+					"200": {
+						"description": "Ok",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ShoppingList"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Shopping list not found or you do not have access to it, or you are neither its author nor one of its ADMINs or MODs",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorResponse"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "This shopping list was changed since you started editing it",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorResponse"
+								}
+							}
+						}
+					}
+				},
+				"description": "Changes a shopping list's title, description and tags, and raises its version. Fields left\nout stay as they are. Only the list's author, ADMINs and MODs can do this. With\n`expectedVersion`, the changes are only saved while the list still has that version.",
+				"tags": [
+					"Shopping lists"
+				],
+				"security": [
+					{
+						"jwt": []
+					}
+				],
+				"parameters": [
+					{
+						"in": "path",
+						"name": "listUuid",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/ShoppingListUpdateRequest"
+							}
+						}
+					}
+				}
+			},
+			"delete": {
+				"operationId": "DeleteList",
+				"responses": {
+					"204": {
+						"description": "No content"
+					},
+					"403": {
+						"description": "Shopping list not found or you do not have access to it, or you are neither its author nor one of its ADMINs",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorResponse"
+								}
+							}
+						}
+					}
+				},
+				"description": "Deletes a shopping list for everyone it is assigned to, with its assignments and tag links.\nOnly the list's author and ADMINs can do this.",
+				"tags": [
+					"Shopping lists"
+				],
+				"security": [
+					{
+						"jwt": []
+					}
+				],
+				"parameters": [
+					{
+						"in": "path",
+						"name": "listUuid",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					}
+				]
+			}
+		},
+		"/shopping-lists/{listUuid}/assignments": {
+			"get": {
+				"operationId": "ListAssignments",
+				"responses": {
+					"200": {
+						"description": "Ok",
+						"content": {
+							"application/json": {
+								"schema": {
+									"items": {
+										"$ref": "#/components/schemas/ShoppingListAssignment"
+									},
+									"type": "array"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Shopping list not found or you do not have access to it",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorResponse"
+								}
+							}
+						}
+					}
+				},
+				"description": "Lists everyone a shopping list is assigned to, with their role on it and who assigned them,\noldest assignment first. Anyone with access to the list can do this.",
+				"tags": [
+					"Shopping lists"
+				],
+				"security": [
+					{
+						"jwt": []
+					}
+				],
+				"parameters": [
+					{
+						"in": "path",
+						"name": "listUuid",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					}
+				]
+			}
+		},
+		"/shopping-lists/{listUuid}/assignments/{userUuid}": {
+			"delete": {
+				"operationId": "RemoveAssignment",
+				"responses": {
+					"204": {
+						"description": "No content"
+					},
+					"403": {
+						"description": "Shopping list not found or you do not have access to it, or you may not remove this assignment",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorResponse"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "The user is not assigned to the shopping list",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorResponse"
+								}
+							}
+						}
+					}
+				},
+				"description": "Removes a user's assignment to a shopping list, with the same rules as for memos: anyone can\nremove their own (leave the list), and the ones they made if their role is at least as high\nas the assignee's. ADMINs can remove any, MODs those with the USER role. The author's\nassignment can't be removed.",
+				"tags": [
+					"Shopping lists"
+				],
+				"security": [
+					{
+						"jwt": []
+					}
+				],
+				"parameters": [
+					{
+						"in": "path",
+						"name": "listUuid",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"in": "path",
+						"name": "userUuid",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					}
+				]
+			}
+		},
+		"/shopping-lists/assign": {
+			"post": {
+				"operationId": "AssignList",
+				"responses": {
+					"201": {
+						"description": "Created",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ShoppingListOnUser"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Shopping list not found or you do not have access to it, or your role on it does not allow this assignment",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorResponse"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "User not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorResponse"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "The user is already assigned to the shopping list",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorResponse"
+								}
+							}
+						}
+					}
+				},
+				"description": "Assigns a shopping list to another user. The list's ADMINs can assign any role, its MODs\nonly USER.",
+				"tags": [
+					"Shopping lists"
+				],
+				"security": [
+					{
+						"jwt": []
+					}
+				],
+				"parameters": [],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/ShoppingListOnUserCreateRequest"
+							}
+						}
+					}
+				}
 			}
 		},
 		"/shopping-categories": {

@@ -107,9 +107,10 @@ export class UserController extends Controller {
   }
 
   /**
-   * Deletes your account, after checking your password. With it go the memos you wrote
-   * (for everyone they are assigned to), the assignments you made to other users' memos,
-   * your own assignments to them, and all your sessions. Tags stay. This can't be undone.
+   * Deletes your account, after checking your password. With it go the memos and shopping lists
+   * you wrote (for everyone they are assigned to), the assignments you made to other users'
+   * memos and lists, your own assignments to them, your own products, and all your sessions.
+   * Tags stay. This can't be undone.
    * Access tokens already issued stay valid until they expire, but no longer find the account.
    */
   @Delete('me')

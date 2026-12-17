@@ -36,6 +36,10 @@ model User {
   memosUpdated  Memo[] @relation("updatedBy")
   memosAssigned MemoOnUser[] @relation("assignedBy")
   products      UserProduct[]
+  shoppingLists ShoppingListOnUser[] @relation("listAssignee")
+  listsAuthored ShoppingList[] @relation("listAuthor")
+  listsUpdated  ShoppingList[] @relation("listUpdatedBy")
+  listsAssigned ShoppingListOnUser[] @relation("listAssignedBy")
 }
 
 model RefreshToken {
@@ -101,6 +105,7 @@ model Tag {
   // Stored lowercased by the service, so a tag is unique regardless of case.
   name  String      @unique @db.VarChar(32)
   memos MemoOnTag[]
+  shoppingLists ShoppingListOnTag[]
 }
 
 model MemoOnTag {
@@ -172,4 +177,56 @@ model UserProduct {
   createdAt  DateTime          @default(now())
   updatedAt  DateTime          @updatedAt
   @@unique([userId, name])
+}
+
+// A shopping list, shared like a memo: whoever creates it is its author and is assigned as its
+// ADMIN, and the same rules decide who may edit, delete and assign it (services/sharing.ts).
+model ShoppingList {
+  @@map("shopping_lists")
+  id          Int       @id @default(autoincrement()) @db.UnsignedInt
+  uuid        String    @unique @default(uuid()) @db.Char(36)
+  title       String    @db.VarChar(128)
+  // Markdown, like a memo's content, but optional: empty when there is none.
+  description String    @db.Text
+  author      User      @relation("listAuthor", fields: [authorId], references: [id])
+  authorId    Int       @db.UnsignedInt
+  createdAt   DateTime  @default(now())
+  // Raised by every edit of the title, description or tags; PATCH compares it, as for memos.
+  version     Int       @default(1) @db.UnsignedInt
+  updatedAt   DateTime  @updatedAt
+  // Who made the last edit; null until the first one, or once their account is deleted.
+  updatedBy   User?     @relation("listUpdatedBy", fields: [updatedById], references: [id], onDelete: SetNull)
+  updatedById Int?      @db.UnsignedInt
+  users       ShoppingListOnUser[]
+  tags        ShoppingListOnTag[]
+}
+
+model ShoppingListOnUser {
+  @@map("shopping_lists_on_users")
+  // Deleting a list removes its assignments.
+  list          ShoppingList @relation(fields: [listId], references: [id], onDelete: Cascade)
+  listId        Int          @db.UnsignedInt
+  user          User         @relation("listAssignee", fields: [userId], references: [id])
+  userId        Int          @db.UnsignedInt
+  assignedAt    DateTime     @default(now())
+  assignedBy    User         @relation("listAssignedBy", fields: [assignedById], references: [id])
+  assignedById  Int          @db.UnsignedInt
+  role          Role         @default(USER)
+  // Copies of the list's createdAt and uuid, which never change, so a user's lists are read
+  // newest first from the index below, as memos are (see docs/memo-list-paging.md).
+  listCreatedAt DateTime
+  listUuid      String       @db.Char(36)
+  @@id([listId, userId])
+  @@index([userId, listCreatedAt, listUuid])
+}
+
+model ShoppingListOnTag {
+  @@map("shopping_lists_on_tags")
+  list   ShoppingList @relation(fields: [listId], references: [id], onDelete: Cascade)
+  listId Int          @db.UnsignedInt
+  tag    Tag          @relation(fields: [tagId], references: [id])
+  tagId  Int          @db.UnsignedInt
+  @@id([listId, tagId])
+  // Finds a tag's lists when filtering by tag; the primary key covers list -> tags.
+  @@index([tagId])
 }

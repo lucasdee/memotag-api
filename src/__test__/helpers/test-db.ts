@@ -14,6 +14,9 @@ export const resetDb = () =>
   prisma.$transaction([
     prisma.memoOnTag.deleteMany(),
     prisma.memoOnUser.deleteMany(),
+    prisma.shoppingListOnTag.deleteMany(),
+    prisma.shoppingListOnUser.deleteMany(),
+    prisma.shoppingList.deleteMany(),
     prisma.refreshToken.deleteMany(),
     prisma.memo.deleteMany(),
     prisma.tag.deleteMany(),
@@ -71,6 +74,18 @@ export const setMemoCreatedAt = async (memoId: number, createdAt: Date) => {
   await prisma.memoOnUser.updateMany({ where: { memoId }, data: { memoCreatedAt: createdAt } });
 };
 
+/**
+ * Changes when a shopping list was created, with its assignments' copies of that time, which the
+ * lists are sorted by. Tests use it to give lists a known order.
+ */
+export const setListCreatedAt = async (listUuid: string, createdAt: Date) => {
+  await prisma.shoppingList.update({ where: { uuid: listUuid }, data: { createdAt } });
+  await prisma.shoppingListOnUser.updateMany({
+    where: { listUuid },
+    data: { listCreatedAt: createdAt },
+  });
+};
+
 /** The where clause for the user's assignment to the memo. */
 const assignmentOf = async (user: Pick<User, 'id'>, memoUuid: string) => ({
   memoId_userId: { memoId: (await memoIdOf(memoUuid))!, userId: user.id },
@@ -104,6 +119,13 @@ export const snapshotDb = async () => ({
   shoppingCategories: await prisma.shoppingCategory.findMany({ orderBy: { id: 'asc' } }),
   systemProducts: await prisma.systemProduct.findMany({ orderBy: { id: 'asc' } }),
   userProducts: await prisma.userProduct.findMany({ orderBy: { id: 'asc' } }),
+  shoppingLists: await prisma.shoppingList.findMany({ orderBy: { id: 'asc' } }),
+  shoppingListsOnUsers: await prisma.shoppingListOnUser.findMany({
+    orderBy: [{ listId: 'asc' }, { userId: 'asc' }],
+  }),
+  shoppingListsOnTags: await prisma.shoppingListOnTag.findMany({
+    orderBy: [{ listId: 'asc' }, { tagId: 'asc' }],
+  }),
 });
 
 export { prisma };
