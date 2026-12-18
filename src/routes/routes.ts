@@ -332,11 +332,17 @@ const models: TsoaRoute.Models = {
         "additionalProperties": false,
     },
     // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+    "CategoryIcon": {
+        "dataType": "refAlias",
+        "type": {"dataType":"union","subSchemas":[{"dataType":"enum","enums":["FRUIT"]},{"dataType":"enum","enums":["VEGETABLES"]},{"dataType":"enum","enums":["BREAD"]},{"dataType":"enum","enums":["DAIRY"]},{"dataType":"enum","enums":["MEAT"]},{"dataType":"enum","enums":["COLD_CUTS"]},{"dataType":"enum","enums":["FISH_SEAFOOD"]},{"dataType":"enum","enums":["FROZEN"]},{"dataType":"enum","enums":["PASTA_RICE_GRAINS"]},{"dataType":"enum","enums":["BAKING"]},{"dataType":"enum","enums":["CANNED_PRESERVES"]},{"dataType":"enum","enums":["SPICES"]},{"dataType":"enum","enums":["SAUCES_CONDIMENTS"]},{"dataType":"enum","enums":["OILS_VINEGARS"]},{"dataType":"enum","enums":["SWEETS"]},{"dataType":"enum","enums":["SALTY_SNACKS"]},{"dataType":"enum","enums":["COFFEE_TEA"]},{"dataType":"enum","enums":["DRINKS"]},{"dataType":"enum","enums":["ALCOHOL"]},{"dataType":"enum","enums":["READY_MEALS"]},{"dataType":"enum","enums":["HOUSEHOLD_CHEMICALS"]},{"dataType":"enum","enums":["COSMETICS_HYGIENE"]},{"dataType":"enum","enums":["PAPER_PRODUCTS"]},{"dataType":"enum","enums":["BABY"]},{"dataType":"enum","enums":["PETS"]}],"validators":{}},
+    },
+    // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
     "ShoppingCategory": {
         "dataType": "refObject",
         "properties": {
             "uuid": {"dataType":"string","required":true},
             "name": {"dataType":"string","required":true},
+            "icon": {"dataType":"union","subSchemas":[{"ref":"CategoryIcon"},{"dataType":"enum","enums":[null]}],"required":true},
         },
         "additionalProperties": false,
     },
@@ -345,6 +351,7 @@ const models: TsoaRoute.Models = {
         "dataType": "refObject",
         "properties": {
             "name": {"dataType":"string","required":true,"validators":{"isString":{"errorMsg":"Please provide a valid name"},"minLength":{"errorMsg":"Please provide a name that is at least 1 character long","value":1},"maxLength":{"errorMsg":"Please provide a name that is at most 64 characters long","value":64}}},
+            "icon": {"ref":"CategoryIcon"},
         },
         "additionalProperties": false,
     },
@@ -353,6 +360,15 @@ const models: TsoaRoute.Models = {
         "dataType": "refObject",
         "properties": {
             "uuids": {"dataType":"array","array":{"dataType":"string"},"required":true},
+        },
+        "additionalProperties": false,
+    },
+    // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+    "ShoppingCategoryUpdateRequest": {
+        "dataType": "refObject",
+        "properties": {
+            "name": {"dataType":"string","validators":{"isString":{"errorMsg":"Please provide a valid name"},"minLength":{"errorMsg":"Please provide a name that is at least 1 character long","value":1},"maxLength":{"errorMsg":"Please provide a name that is at most 64 characters long","value":64}}},
+            "icon": {"dataType":"union","subSchemas":[{"ref":"CategoryIcon"},{"dataType":"enum","enums":[null]}]},
         },
         "additionalProperties": false,
     },
@@ -1354,28 +1370,28 @@ export function RegisterRoutes(app: Router) {
             }
         });
         // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
-        const argsShoppingCategoriesController_renameCategory: Record<string, TsoaRoute.ParameterSchema> = {
+        const argsShoppingCategoriesController_updateCategory: Record<string, TsoaRoute.ParameterSchema> = {
                 req: {"in":"request","name":"req","required":true,"dataType":"object"},
                 categoryUuid: {"in":"path","name":"categoryUuid","required":true,"dataType":"string"},
-                body: {"in":"body","name":"body","required":true,"ref":"ShoppingCategoryRequest"},
+                body: {"in":"body","name":"body","required":true,"ref":"ShoppingCategoryUpdateRequest"},
         };
         app.patch('/shopping-categories/:categoryUuid',
             authenticateMiddleware([{"jwt":[]}]),
             ...(fetchMiddlewares<RequestHandler>(ShoppingCategoriesController)),
-            ...(fetchMiddlewares<RequestHandler>(ShoppingCategoriesController.prototype.renameCategory)),
+            ...(fetchMiddlewares<RequestHandler>(ShoppingCategoriesController.prototype.updateCategory)),
 
-            async function ShoppingCategoriesController_renameCategory(request: ExRequest, response: ExResponse, next: any) {
+            async function ShoppingCategoriesController_updateCategory(request: ExRequest, response: ExResponse, next: any) {
 
             // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
 
             let validatedArgs: any[] = [];
             try {
-                validatedArgs = templateService.getValidatedArgs({ args: argsShoppingCategoriesController_renameCategory, request, response, next });
+                validatedArgs = templateService.getValidatedArgs({ args: argsShoppingCategoriesController_updateCategory, request, response, next });
 
                 const controller = new ShoppingCategoriesController();
 
               await templateService.apiHandler({
-                methodName: 'renameCategory',
+                methodName: 'updateCategory',
                 controller,
                 response,
                 next,

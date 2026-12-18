@@ -9,6 +9,8 @@ import {
   ProductCreateRequest,
   ProductUpdateRequest,
   ShoppingCategory,
+  ShoppingCategoryRequest,
+  ShoppingCategoryUpdateRequest,
 } from '../dtos/catalog.dto';
 import { Role } from '../generated/prisma/enums';
 import { ConflictError, NotFoundError } from '../errors';
@@ -68,21 +70,29 @@ class CatalogService {
   }
 
   /** Adds a category after all the others. */
-  async createCategory(userId: number, name: string): Promise<ShoppingCategory> {
+  async createCategory(
+    userId: number,
+    { name, icon }: ShoppingCategoryRequest,
+  ): Promise<ShoppingCategory> {
     await requireCatalogMod(userId);
     const normalized = normalizeName(name);
     return withUniqueName(
-      () => catalogRepository.createCategory(normalized),
+      () => catalogRepository.createCategory(normalized, icon),
       'CATEGORY_NAME_TAKEN',
       CATEGORY_TAKEN,
     );
   }
 
-  async renameCategory(userId: number, uuid: string, name: string): Promise<ShoppingCategory> {
+  /** Changes a category's name or icon; fields left out stay as they are. */
+  async updateCategory(
+    userId: number,
+    uuid: string,
+    { name, icon }: ShoppingCategoryUpdateRequest,
+  ): Promise<ShoppingCategory> {
     await requireCatalogMod(userId);
-    const normalized = normalizeName(name);
+    const changes = { name: name === undefined ? undefined : normalizeName(name), icon };
     const category = await withUniqueName(
-      () => catalogRepository.renameCategory(uuid, normalized),
+      () => catalogRepository.updateCategory(uuid, changes),
       'CATEGORY_NAME_TAKEN',
       CATEGORY_TAKEN,
     );

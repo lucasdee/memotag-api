@@ -27,6 +27,36 @@ enum ItemUnit {
   M
 }
 
+// The icon a shopping category shows. The PWA has a drawing for each, so a new one is added
+// there too.
+enum CategoryIcon {
+  FRUIT
+  VEGETABLES
+  BREAD
+  DAIRY
+  MEAT
+  COLD_CUTS
+  FISH_SEAFOOD
+  FROZEN
+  PASTA_RICE_GRAINS
+  BAKING
+  CANNED_PRESERVES
+  SPICES
+  SAUCES_CONDIMENTS
+  OILS_VINEGARS
+  SWEETS
+  SALTY_SNACKS
+  COFFEE_TEA
+  DRINKS
+  ALCOHOL
+  READY_MEALS
+  HOUSEHOLD_CHEMICALS
+  COSMETICS_HYGIENE
+  PAPER_PRODUCTS
+  BABY
+  PETS
+}
+
 // The table compares bytes (utf8mb4_bin, set in the migration 20261202120000_users_table_binary,
 // as Prisma can't declare a collation), so usernames are case-sensitive. A changed column takes
 // the table's collation, so migrations generated for this model need no edits. The service
@@ -157,6 +187,8 @@ model ShoppingCategory {
   // Where the category comes in lists, lowest first, as in the aisles of a shop. Equal
   // positions, from categories added at the same time, are ordered by name.
   position       Int             @db.UnsignedInt
+  // Null for none. No default, so the previous release still adds categories while it migrates.
+  icon           CategoryIcon?
   createdAt      DateTime        @default(now())
   updatedAt      DateTime        @updatedAt
   systemProducts SystemProduct[]

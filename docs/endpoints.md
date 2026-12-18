@@ -103,9 +103,9 @@ The categories that shopping lists group their items by, and the products their 
 
 Categories are the same for everyone, in an order that global `MOD`s and `ADMIN`s set, like the aisles of a shop. Anyone may list them; changing them needs the global role `MOD` or `ADMIN` (403 `CATALOG_MOD_ONLY` otherwise).
 
-- `GET /shopping-categories` lists them in their order, as `{ uuid, name }`.
-- `POST /shopping-categories` adds one, `{"name": "Dairy"}`, after all the others (201). A name taken is 409 `CATEGORY_NAME_TAKEN`.
-- `PATCH /shopping-categories/{categoryUuid}` renames one; `DELETE` deletes one (204), and its products stay, without a category. An unknown category is 404 `CATEGORY_NOT_FOUND`.
+- `GET /shopping-categories` lists them in their order, as `{ uuid, name, icon }`. `icon` is null or one of a fixed set of keys, such as `DAIRY` (the `CategoryIcon` schema lists them all), each a drawing the PWA has.
+- `POST /shopping-categories` adds one, `{"name": "Dairy", "icon": "DAIRY"}` (`icon` optional), after all the others (201). A name taken is 409 `CATEGORY_NAME_TAKEN`, an unknown icon 422.
+- `PATCH /shopping-categories/{categoryUuid}` changes the name or the icon (`null` removes it); `DELETE` deletes one (204), and its products stay, without a category. An unknown category is 404 `CATEGORY_NOT_FOUND`.
 - `PUT /shopping-categories/order` sets the order, `{"uuids": [...]}` with every category's uuid once, and returns the categories in it. If a category was added or deleted since the caller loaded them, nothing changes (409 `CATEGORY_ORDER_CHANGED`); a uuid listed twice is 422.
 
 ### Products
