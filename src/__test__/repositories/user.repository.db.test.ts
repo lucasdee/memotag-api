@@ -4,7 +4,15 @@ import { memoRepository } from '../../repositories/memo.repository';
 import { userRepository } from '../../repositories/user.repository';
 import { prisma, seedRefreshToken, seedUser } from '../helpers/test-db';
 
-const PUBLIC_USER_KEYS = ['createdAt', 'displayName', 'email', 'role', 'username', 'uuid'];
+const PUBLIC_USER_KEYS = [
+  'createdAt',
+  'currency',
+  'displayName',
+  'email',
+  'role',
+  'username',
+  'uuid',
+];
 
 let alice: User;
 

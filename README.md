@@ -228,7 +228,8 @@ A memo you have no access to gets the same 403 `MEMO_NO_ACCESS` as one that does
 
 **Users**
 
-- `GET /users/me` returns your profile.
+- `GET /users/me` returns your profile, with the `currency` your new shopping lists are in (an ISO 4217 code; `USD` for a new account).
+- `PATCH /users/me` changes your `displayName` (stored trimmed; `null` or only spaces removes it) or your `currency` (three capitals that the runtime's `Intl` knows, or 422), and returns your profile. Lists you already have keep their currency.
 - `DELETE /users/me` deletes your account and returns 204. It needs your current password as `{"password": "..."}`; a wrong one returns 403 and deletes nothing. Deleted with the account:
   - the memos and shopping lists you wrote, for everyone they are assigned to, with their assignments and tag links,
   - the assignments you made to other users' memos and lists, and your own assignments to them,
@@ -248,18 +249,19 @@ Every user has a global role, `USER`, `MOD` or `ADMIN` (`USER` for new accounts)
 
 ## Shopping Lists
 
-Shopping lists are shared and tagged like memos, by the same rules: whoever creates one is its author and its `ADMIN`, and the table under [Memos, Tags & Users](#memos-tags--users) says what each role may do with it (read it for "list" instead of "memo"). Someone without access to a list gets the same 403 `SHOPPING_LIST_NO_ACCESS` as for a list that doesn't exist. Every endpoint needs an access token. A list has a `title` (3–128 characters), a `description` in markdown (optional, empty when there is none, at most 21845 characters), `tags`, and the same author, `updatedBy*` and `version` fields as a memo, plus `itemCount`, `checkedCount`, `completed` (every item checked; a list without items isn't completed) and `totalMinor`, what its priced items cost together (null if none has a price).
+Shopping lists are shared and tagged like memos, by the same rules: whoever creates one is its author and its `ADMIN`, and the table under [Memos, Tags & Users](#memos-tags--users) says what each role may do with it (read it for "list" instead of "memo"). Someone without access to a list gets the same 403 `SHOPPING_LIST_NO_ACCESS` as for a list that doesn't exist. Every endpoint needs an access token. A list has a `title` (3–128 characters), a `description` in markdown (optional, empty when there is none, at most 21845 characters), `tags`, a `currency` (its prices' ISO 4217 code: its author's default when it was created), and the same author, `updatedBy*` and `version` fields as a memo, plus `itemCount`, `checkedCount`, `completed` (every item checked; a list without items isn't completed) and `totalMinor`, what its priced items cost together (null if none has a price).
 
 - `GET /shopping-lists` lists the lists assigned to you, newest first, a page at a time, with the same `tags`, `match`, `q`, `limit` and `cursor` as `GET /memos`; `q` matches the title or the name of any of the list's items.
 - `POST /shopping-lists/create` creates one, `{"title": "Weekend shopping", "description": "…", "tags": ["party"]}` (201).
 - `GET /shopping-lists/{listUuid}` returns your assignment to it, with the list.
 - `PATCH /shopping-lists/{listUuid}` changes the title, description and tags, with `expectedVersion` as for memos (409 `SHOPPING_LIST_CHANGED`). Its author, `ADMIN`s and `MOD`s may; others get 403 `SHOPPING_LIST_EDIT_FORBIDDEN`.
+- `PUT /shopping-lists/{listUuid}/currency`, `{"currency": "EUR"}`, sets the currency of its prices while none of its items has one: as prices are kept in the minor unit, they would change their worth (409 `SHOPPING_LIST_CURRENCY_LOCKED`). Setting the currency it has always succeeds. The same users may as for `PATCH`; it doesn't raise the `version`.
 - `DELETE /shopping-lists/{listUuid}` deletes it for everyone (204). Its author and `ADMIN`s may; others get 403 `SHOPPING_LIST_DELETE_FORBIDDEN`.
 - `POST /shopping-lists/assign`, `{"listUuid": "…", "userUuid": "…", "role": "USER"}`, shares it (201). `ADMIN`s may give any role, `MOD`s only `USER` (403 `SHOPPING_LIST_ASSIGN_FORBIDDEN` or `SHOPPING_LIST_ROLE_NOT_ASSIGNABLE`). A second assignment is 409 `SHOPPING_LIST_ALREADY_ASSIGNED`, an unknown user 404 `USER_NOT_FOUND`.
 - `GET /shopping-lists/{listUuid}/assignments` lists everyone it is shared with, oldest assignment first.
 - `DELETE /shopping-lists/{listUuid}/assignments/{userUuid}` removes an assignment, by the memo rules (204): 403 `SHOPPING_LIST_AUTHOR_NOT_REMOVABLE` or `SHOPPING_LIST_ASSIGNMENT_REMOVE_FORBIDDEN`, 404 `SHOPPING_LIST_NOT_ASSIGNED`.
 
-**Items.** An item has a `name` (1–64 characters, stored trimmed), a `quantity` (0.01–9999.99, at most 2 decimals; 1 unless set) of a `unit` (`PIECE`, the default, `KG`, `L`, `PACK` or `M`), and optionally a `description` (up to 256), a `unitPriceMinor`, the price of one unit in the currency's minor unit (grosze for PLN; the currency is a system setting), and a `categoryUuid`. An item costs `quantity × unitPriceMinor`, rounded half up to the minor unit; a list's `totalMinor` adds these up. Picked from a product, it keeps its own copy of the name, category and unit, and a `productUuid` link with its `source` (`SYSTEM` or `CUSTOM`); renaming or deleting the product never changes the list, and deleting it only clears the link. Checking or editing items doesn't change the list's `version`, so it never blocks an edit of the title.
+**Items.** An item has a `name` (1–64 characters, stored trimmed), a `quantity` (0.01–9999.99, at most 2 decimals; 1 unless set) of a `unit` (`PIECE`, the default, `KG`, `L`, `PACK` or `M`), and optionally a `description` (up to 256), a `unitPriceMinor`, the price of one unit in the minor unit of the list's currency (grosze for PLN), and a `categoryUuid`. An item costs `quantity × unitPriceMinor`, rounded half up to the minor unit; a list's `totalMinor` adds these up. Picked from a product, it keeps its own copy of the name, category and unit, and a `productUuid` link with its `source` (`SYSTEM` or `CUSTOM`); renaming or deleting the product never changes the list, and deleting it only clears the link. Checking or editing items doesn't change the list's `version`, so it never blocks an edit of the title.
 
 - `GET /shopping-lists/{listUuid}/items` lists the items, oldest first, for anyone with access to the list.
 - `POST /shopping-lists/{listUuid}/items` adds one (201): `{"name": "Milk", "quantity": 2, "unit": "L", "unitPriceMinor": 399, "categoryUuid": "…", "productUuid": "…"}`. `productUuid` must be a `SYSTEM` product or one of yours: anyone else's is 404 `PRODUCT_NOT_FOUND`, like an unknown category (404 `CATEGORY_NOT_FOUND`). A list has at most 200 items (409 `SHOPPING_LIST_FULL`).
@@ -291,10 +293,9 @@ Only global `ADMIN`s (see [Global roles](#memos-tags--users)) may change the sys
 - `GET /settings` returns the system settings. It needs no access token, so that a client can tell before anyone logs in whether registration is open.
 - `PATCH /settings` changes them and returns them all. It needs the access token of a global `ADMIN`; anyone else gets 403 `SETTINGS_ADMIN_ONLY`. Settings left out stay as they are.
 
-| Setting               | Default | Meaning                                                                                                     |
-| --------------------- | ------- | ----------------------------------------------------------------------------------------------------------- |
-| `registrationEnabled` | `true`  | Whether `POST /auth/register` creates accounts. Turning it off doesn't affect existing users.               |
-| `currency`            | `PLN`   | The ISO 4217 code of the currency prices are in, in capitals; one the runtime's `Intl` doesn't know is 422. |
+| Setting               | Default | Meaning                                                                                       |
+| --------------------- | ------- | --------------------------------------------------------------------------------------------- |
+| `registrationEnabled` | `true`  | Whether `POST /auth/register` creates accounts. Turning it off doesn't affect existing users. |
 
 The settings are one row of the `system_settings` table, created by the first change; until then every setting has its default.
 
@@ -364,6 +365,7 @@ The codes are the `ErrorCode` type in `src/errors.ts`, and in the OpenAPI spec a
 | 409    | `SHOPPING_LIST_CHANGED`                     | The shopping list changed since the `expectedVersion` the edit was made to               |
 | 409    | `SHOPPING_LIST_ALREADY_ASSIGNED`            | The user is already assigned to the shopping list                                        |
 | 409    | `SHOPPING_LIST_FULL`                        | The shopping list already has 200 items                                                  |
+| 409    | `SHOPPING_LIST_CURRENCY_LOCKED`             | The shopping list's currency can't change once its items have prices                     |
 | 409    | `LAST_ADMIN`                                | The last global `ADMIN` can't be given another role                                      |
 | 409    | `CATEGORY_NAME_TAKEN`                       | A shopping category with this name already exists                                        |
 | 409    | `PRODUCT_NAME_TAKEN`                        | A product with this name already exists (among the `SYSTEM` products, or among yours)    |

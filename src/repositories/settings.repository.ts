@@ -8,7 +8,6 @@ import { SystemSettingsGetPayload, SystemSettingsSelect } from '../generated/pri
  */
 const publicSettingsSelect = {
   registrationEnabled: true,
-  currency: true,
 } satisfies SystemSettingsSelect;
 
 type PublicSettings = SystemSettingsGetPayload<{ select: typeof publicSettingsSelect }>;
@@ -17,7 +16,7 @@ type PublicSettings = SystemSettingsGetPayload<{ select: typeof publicSettingsSe
 const SETTINGS_ID = 1;
 
 /** The settings until an admin changes one; they match the column defaults in schema.prisma. */
-export const DEFAULT_SETTINGS: PublicSettings = { registrationEnabled: true, currency: 'PLN' };
+export const DEFAULT_SETTINGS: PublicSettings = { registrationEnabled: true };
 
 class SettingsRepository {
   /** The current settings, or the defaults while no admin has changed any. */

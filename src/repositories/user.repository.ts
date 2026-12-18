@@ -15,6 +15,7 @@ export const publicUserSelect = {
   email: true,
   displayName: true,
   role: true,
+  currency: true,
   createdAt: true,
 } satisfies UserSelect;
 
@@ -59,6 +60,18 @@ class UserRepository {
       where: { id },
       select: publicUserSelect,
     });
+  }
+
+  /**
+   * Changes the user's own fields and returns them; null if the account is gone. Undefined
+   * fields stay as they are. The update's count can't tell: with nothing to change it is 0.
+   */
+  async updateUser(
+    id: number,
+    changes: { displayName?: string | null; currency?: string },
+  ): Promise<PublicUser | null> {
+    await prisma.user.updateMany({ where: { id }, data: changes });
+    return this.findById(id);
   }
 
   /**

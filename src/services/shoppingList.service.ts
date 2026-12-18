@@ -21,6 +21,7 @@ import { Role } from '../generated/prisma/enums';
 import { ConflictError, ForbiddenError, NotFoundError } from '../errors';
 import { isPrismaError } from '../utils/prismaError';
 import { decodeListCursor, encodeListCursor } from '../utils/listCursor';
+import { requireKnownCurrency } from '../utils/currency';
 import { normalizeTags } from '../utils/tags';
 import { canAssign, canDelete, canEdit, canGiveRole, canRemoveAssignment } from './sharing';
 
@@ -34,6 +35,7 @@ const toList = (
   uuid: list.uuid,
   title: list.title,
   description: list.description,
+  currency: list.currency,
   authorUuid: list.author.uuid,
   authorUsername: list.author.username,
   authorDisplayName: list.author.displayName,
@@ -238,14 +240,45 @@ class ShoppingListService {
       .sort((a, b) => a.name.localeCompare(b.name));
   }
 
+  /** Creates a list in its author's default currency. */
   async createList(
     { title, description = '', tags }: { title: string; description?: string; tags?: string[] },
     createdById: number,
   ): Promise<ShoppingList> {
+    const author = await userRepository.findById(createdById);
     return toList(
-      await shoppingListRepository.createList(title, description, createdById, normalizeTags(tags)),
+      await shoppingListRepository.createList(
+        title,
+        description,
+        createdById,
+        normalizeTags(tags),
+        author?.currency,
+      ),
       NO_ITEMS,
     );
+  }
+
+  /**
+   * Sets a list's currency, which its author, ADMINs and MODs may, while none of its items has a
+   * price (409 otherwise): prices are kept in the minor unit, so they would change their worth.
+   */
+  async setCurrency(listUuid: string, currency: string, userId: number): Promise<ShoppingList> {
+    const access = await this.requireAccess(listUuid, userId);
+    if (!canEdit(access)) {
+      throw new ForbiddenError(
+        'SHOPPING_LIST_EDIT_FORBIDDEN',
+        "Only the shopping list's author, ADMINs and MODs can edit it",
+      );
+    }
+    requireKnownCurrency(currency);
+    const list = await shoppingListRepository.setCurrency(access.id, currency, userId);
+    if (!list) {
+      throw new ConflictError(
+        'SHOPPING_LIST_CURRENCY_LOCKED',
+        "The currency can't change once items have prices",
+      );
+    }
+    return toList(list, await countsOf(listUuid));
   }
 
   /** Deletes a list, with its assignments and tag links. Only its author and ADMINs may. */

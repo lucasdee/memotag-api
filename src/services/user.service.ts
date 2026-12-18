@@ -8,8 +8,10 @@ import { settingsRepository } from '../repositories/settings.repository';
 import { LoginRequest, RegisterRequest } from '../dtos/auth.dto';
 import { AuthError, ConflictError, ForbiddenError, NotFoundError } from '../errors';
 import { AuthTokens } from './types';
-import { User, UserSummary, UserWithRole } from '../dtos/user.dto';
+import { User, UserSummary, UserUpdateRequest, UserWithRole } from '../dtos/user.dto';
 import { Role } from '../generated/prisma/enums';
+import { bodyValidationError } from '../utils/bodyValidationError';
+import { requireKnownCurrency } from '../utils/currency';
 import { assertPasswordFitsBcrypt } from '../utils/password';
 import { normalizeNewEmail } from '../utils/email';
 import { normalizeNewUsername, normalizeUsername } from '../utils/username';
@@ -22,6 +24,9 @@ const {
   accessTokenExpiresInMinutes,
   refreshTokenExpiresInDays,
 } = env.jwt;
+
+/** The same limit as the DTOs' `displayName`; the column is VARCHAR(64). */
+const MAX_DISPLAY_NAME_LENGTH = 64;
 
 /** How many users a search returns when the caller doesn't say. */
 export const USER_SEARCH_DEFAULT_LIMIT = 20;
@@ -200,6 +205,28 @@ class UserService {
   /** The user's own profile. A deleted account's still valid access token finds none (404). */
   async getProfile(id: number): Promise<User> {
     const user = await userRepository.findById(id);
+    if (!user) throw new NotFoundError('USER_NOT_FOUND', 'User not found');
+    return user;
+  }
+
+  /**
+   * Changes the user's own display name or default currency. The display name is stored trimmed
+   * and in NFC, its length checked again after (NFC lengthens a few characters); null or only
+   * spaces removes it.
+   */
+  async updateProfile(id: number, { displayName, currency }: UserUpdateRequest): Promise<User> {
+    requireKnownCurrency(currency);
+    const name = displayName?.normalize('NFC').trim();
+    if (name && name.length > MAX_DISPLAY_NAME_LENGTH) {
+      throw bodyValidationError(
+        'displayName',
+        `Please provide a display name that is at most ${MAX_DISPLAY_NAME_LENGTH} characters long`,
+      );
+    }
+    const user = await userRepository.updateUser(id, {
+      displayName: displayName === undefined ? undefined : name || null,
+      currency,
+    });
     if (!user) throw new NotFoundError('USER_NOT_FOUND', 'User not found');
     return user;
   }

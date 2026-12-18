@@ -22,6 +22,7 @@ export const publicListSelect = {
   uuid: true,
   title: true,
   description: true,
+  currency: true,
   createdAt: true,
   updatedAt: true,
   version: true,
@@ -196,6 +197,7 @@ class ShoppingListRepository {
     description: string,
     createdById: number,
     tagNames: string[] = [],
+    currency?: string,
   ): Promise<PublicList> {
     await ensureTags(tagNames);
     const uuid = randomUUID();
@@ -205,6 +207,7 @@ class ShoppingListRepository {
         uuid,
         title,
         description,
+        currency,
         authorId: createdById,
         createdAt,
         updatedAt: createdAt,
@@ -263,6 +266,29 @@ class ShoppingListRepository {
         });
       }),
     );
+  }
+
+  /**
+   * Sets a list's currency and records who did, without raising its version; null, changing
+   * nothing, while one of its items has a price (unless the list already has this currency), or
+   * once the list is gone. The condition is part of the update, so it is checked in one statement.
+   * shortcut: an item priced at the same moment can slip past it; lock the list row in a
+   * transaction if that ever matters.
+   */
+  async setCurrency(
+    listId: number,
+    currency: string,
+    updatedById: number,
+  ): Promise<PublicList | null> {
+    const { count } = await prisma.shoppingList.updateMany({
+      where: {
+        id: listId,
+        OR: [{ currency }, { items: { none: { unitPriceMinor: { not: null } } } }],
+      },
+      data: { currency, updatedById },
+    });
+    if (count === 0) return null;
+    return prisma.shoppingList.findUnique({ where: { id: listId }, select: publicListSelect });
   }
 
   /** Deletes a list; the foreign keys cascade to its assignments and tag links. */

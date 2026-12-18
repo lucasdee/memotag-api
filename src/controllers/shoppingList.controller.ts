@@ -6,6 +6,7 @@ import {
   Patch,
   Path,
   Post,
+  Put,
   QueryParam,
   Request,
   Response,
@@ -20,6 +21,7 @@ import {
   ShoppingList,
   ShoppingListAssignment,
   ShoppingListCreateRequest,
+  ShoppingListCurrencyRequest,
   ShoppingListOnUser,
   ShoppingListOnUserCreateRequest,
   ShoppingListPage,
@@ -145,6 +147,27 @@ export class ShoppingListsController extends Controller {
     @Body() body: ShoppingListUpdateRequest,
   ): Promise<ShoppingList> {
     return await shoppingListService.updateList(listUuid, body, req.user!.userId);
+  }
+
+  /**
+   * Sets the currency of a shopping list's prices, while none of its items has a price: prices
+   * are kept in the currency's minor unit, so they would change their worth. Setting the
+   * currency it has always succeeds. Only the list's author, ADMINs and MODs can do this. It
+   * doesn't raise the list's version, so it never blocks an edit of the title.
+   */
+  @Put('{listUuid}/currency')
+  @Security('jwt')
+  @Response<ErrorResponse>(
+    403,
+    'Shopping list not found or you do not have access to it, or you are neither its author nor one of its ADMINs or MODs',
+  )
+  @Response<ErrorResponse>(409, "The currency can't change once items have prices")
+  public async setCurrency(
+    @Request() req: AuthenticatedRequest,
+    @Path() listUuid: string,
+    @Body() body: ShoppingListCurrencyRequest,
+  ): Promise<ShoppingList> {
+    return await shoppingListService.setCurrency(listUuid, body.currency, req.user!.userId);
   }
 
   /**

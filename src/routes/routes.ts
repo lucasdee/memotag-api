@@ -70,7 +70,7 @@ const models: TsoaRoute.Models = {
     // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
     "ConflictErrorCode": {
         "dataType": "refAlias",
-        "type": {"dataType":"union","subSchemas":[{"dataType":"enum","enums":["USERNAME_TAKEN"]},{"dataType":"enum","enums":["MEMO_CHANGED"]},{"dataType":"enum","enums":["ALREADY_ASSIGNED"]},{"dataType":"enum","enums":["LAST_ADMIN"]},{"dataType":"enum","enums":["CATEGORY_NAME_TAKEN"]},{"dataType":"enum","enums":["PRODUCT_NAME_TAKEN"]},{"dataType":"enum","enums":["CATEGORY_ORDER_CHANGED"]},{"dataType":"enum","enums":["SHOPPING_LIST_CHANGED"]},{"dataType":"enum","enums":["SHOPPING_LIST_ALREADY_ASSIGNED"]},{"dataType":"enum","enums":["SHOPPING_LIST_FULL"]}],"validators":{}},
+        "type": {"dataType":"union","subSchemas":[{"dataType":"enum","enums":["USERNAME_TAKEN"]},{"dataType":"enum","enums":["MEMO_CHANGED"]},{"dataType":"enum","enums":["ALREADY_ASSIGNED"]},{"dataType":"enum","enums":["LAST_ADMIN"]},{"dataType":"enum","enums":["CATEGORY_NAME_TAKEN"]},{"dataType":"enum","enums":["PRODUCT_NAME_TAKEN"]},{"dataType":"enum","enums":["CATEGORY_ORDER_CHANGED"]},{"dataType":"enum","enums":["SHOPPING_LIST_CHANGED"]},{"dataType":"enum","enums":["SHOPPING_LIST_ALREADY_ASSIGNED"]},{"dataType":"enum","enums":["SHOPPING_LIST_FULL"]},{"dataType":"enum","enums":["SHOPPING_LIST_CURRENCY_LOCKED"]}],"validators":{}},
     },
     // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
     "HandlerErrorCode": {
@@ -123,7 +123,17 @@ const models: TsoaRoute.Models = {
             "email": {"dataType":"string","required":true},
             "displayName": {"dataType":"union","subSchemas":[{"dataType":"string"},{"dataType":"enum","enums":[null]}]},
             "role": {"dataType":"union","subSchemas":[{"dataType":"enum","enums":["USER"]},{"dataType":"enum","enums":["MOD"]},{"dataType":"enum","enums":["ADMIN"]}],"required":true},
+            "currency": {"dataType":"string","required":true},
             "createdAt": {"dataType":"datetime","required":true},
+        },
+        "additionalProperties": false,
+    },
+    // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+    "UserUpdateRequest": {
+        "dataType": "refObject",
+        "properties": {
+            "displayName": {"dataType":"union","subSchemas":[{"dataType":"string"},{"dataType":"enum","enums":[null]}],"validators":{"isString":{"errorMsg":"Please provide a valid display name"},"maxLength":{"errorMsg":"Please provide a display name that is at most 64 characters long","value":64}}},
+            "currency": {"dataType":"string","validators":{"pattern":{"value":"^[A-Z]{3}$","errorMsg":"Please provide a currency as a three-letter ISO 4217 code, such as PLN"}}},
         },
         "additionalProperties": false,
     },
@@ -236,6 +246,7 @@ const models: TsoaRoute.Models = {
             "checkedCount": {"dataType":"double","required":true},
             "completed": {"dataType":"boolean","required":true},
             "totalMinor": {"dataType":"union","subSchemas":[{"dataType":"double"},{"dataType":"enum","enums":[null]}],"required":true},
+            "currency": {"dataType":"string","required":true},
         },
         "additionalProperties": false,
     },
@@ -303,6 +314,14 @@ const models: TsoaRoute.Models = {
         "additionalProperties": false,
     },
     // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+    "ShoppingListCurrencyRequest": {
+        "dataType": "refObject",
+        "properties": {
+            "currency": {"dataType":"string","required":true,"validators":{"pattern":{"value":"^[A-Z]{3}$","errorMsg":"Please provide a currency as a three-letter ISO 4217 code, such as PLN"}}},
+        },
+        "additionalProperties": false,
+    },
+    // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
     "ShoppingListOnUserCreateRequest": {
         "dataType": "refObject",
         "properties": {
@@ -342,7 +361,6 @@ const models: TsoaRoute.Models = {
         "dataType": "refObject",
         "properties": {
             "registrationEnabled": {"dataType":"boolean","required":true},
-            "currency": {"dataType":"string","required":true},
         },
         "additionalProperties": false,
     },
@@ -351,7 +369,6 @@ const models: TsoaRoute.Models = {
         "dataType": "refObject",
         "properties": {
             "registrationEnabled": {"dataType":"boolean","validators":{"isBoolean":{"errorMsg":"Please provide true or false for whether registration is enabled"}}},
-            "currency": {"dataType":"string","validators":{"pattern":{"value":"^[A-Z]{3}$","errorMsg":"Please provide a currency as a three-letter ISO 4217 code, such as PLN"}}},
         },
         "additionalProperties": false,
     },
@@ -645,6 +662,38 @@ export function RegisterRoutes(app: Router) {
 
               await templateService.apiHandler({
                 methodName: 'getProfile',
+                controller,
+                response,
+                next,
+                validatedArgs,
+                successStatus: undefined,
+              });
+            } catch (err) {
+                return next(err);
+            }
+        });
+        // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+        const argsUserController_updateProfile: Record<string, TsoaRoute.ParameterSchema> = {
+                req: {"in":"request","name":"req","required":true,"dataType":"object"},
+                body: {"in":"body","name":"body","required":true,"ref":"UserUpdateRequest"},
+        };
+        app.patch('/users/me',
+            authenticateMiddleware([{"jwt":[]}]),
+            ...(fetchMiddlewares<RequestHandler>(UserController)),
+            ...(fetchMiddlewares<RequestHandler>(UserController.prototype.updateProfile)),
+
+            async function UserController_updateProfile(request: ExRequest, response: ExResponse, next: any) {
+
+            // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+
+            let validatedArgs: any[] = [];
+            try {
+                validatedArgs = templateService.getValidatedArgs({ args: argsUserController_updateProfile, request, response, next });
+
+                const controller = new UserController();
+
+              await templateService.apiHandler({
+                methodName: 'updateProfile',
                 controller,
                 response,
                 next,
@@ -1103,6 +1152,39 @@ export function RegisterRoutes(app: Router) {
 
               await templateService.apiHandler({
                 methodName: 'updateList',
+                controller,
+                response,
+                next,
+                validatedArgs,
+                successStatus: undefined,
+              });
+            } catch (err) {
+                return next(err);
+            }
+        });
+        // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+        const argsShoppingListsController_setCurrency: Record<string, TsoaRoute.ParameterSchema> = {
+                req: {"in":"request","name":"req","required":true,"dataType":"object"},
+                listUuid: {"in":"path","name":"listUuid","required":true,"dataType":"string"},
+                body: {"in":"body","name":"body","required":true,"ref":"ShoppingListCurrencyRequest"},
+        };
+        app.put('/shopping-lists/:listUuid/currency',
+            authenticateMiddleware([{"jwt":[]}]),
+            ...(fetchMiddlewares<RequestHandler>(ShoppingListsController)),
+            ...(fetchMiddlewares<RequestHandler>(ShoppingListsController.prototype.setCurrency)),
+
+            async function ShoppingListsController_setCurrency(request: ExRequest, response: ExResponse, next: any) {
+
+            // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+
+            let validatedArgs: any[] = [];
+            try {
+                validatedArgs = templateService.getValidatedArgs({ args: argsShoppingListsController_setCurrency, request, response, next });
+
+                const controller = new ShoppingListsController();
+
+              await templateService.apiHandler({
+                methodName: 'setCurrency',
                 controller,
                 response,
                 next,

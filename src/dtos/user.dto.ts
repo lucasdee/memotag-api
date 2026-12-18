@@ -16,8 +16,30 @@ export class User {
   @Example('USER')
   role!: 'USER' | 'MOD' | 'ADMIN';
 
+  /** The ISO 4217 code of the currency your new shopping lists are in; USD for a new account. */
+  @Example('PLN')
+  currency!: string;
+
   @Example('2024-01-01T00:00:00.000Z')
   createdAt!: Date;
+}
+
+/** Changes to your own account. Fields left out stay as they are. */
+export class UserUpdateRequest {
+  /**
+   * Stored trimmed; null or only spaces removes it.
+   * @isString Please provide a valid display name
+   * @maxLength 64 Please provide a display name that is at most 64 characters long
+   */
+  @Example('John Doe')
+  displayName?: string | null;
+
+  /**
+   * The currency your new shopping lists are in. Lists you already have keep theirs.
+   * @pattern ^[A-Z]{3}$ Please provide a currency as a three-letter ISO 4217 code, such as PLN
+   */
+  @Example('EUR')
+  currency?: string;
 }
 
 /** What other users may see of a user: enough to pick them, nothing private. */
