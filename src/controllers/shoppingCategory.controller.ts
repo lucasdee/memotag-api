@@ -20,6 +20,7 @@ import {
   ShoppingCategory,
   ShoppingCategoryOrderRequest,
   ShoppingCategoryRequest,
+  ShoppingCategoryUpdateRequest,
 } from '../dtos/catalog.dto';
 import type { ErrorResponse } from '../dtos/error.dto';
 
@@ -43,7 +44,7 @@ export class ShoppingCategoriesController extends Controller {
     @Request() req: AuthenticatedRequest,
     @Body() body: ShoppingCategoryRequest,
   ): Promise<ShoppingCategory> {
-    return await catalogService.createCategory(req.user!.userId, body.name);
+    return await catalogService.createCategory(req.user!.userId, body);
   }
 
   /**
@@ -62,18 +63,21 @@ export class ShoppingCategoriesController extends Controller {
     return await catalogService.reorderCategories(req.user!.userId, body.uuids);
   }
 
-  /** Renames a category. Only global MODs and ADMINs can do this. */
+  /**
+   * Changes a category's name or icon; fields left out stay as they are. Only global MODs and
+   * ADMINs can do this.
+   */
   @Patch('{categoryUuid}')
   @Security('jwt')
   @Response<ErrorResponse>(403, 'Only MODs and admins can change the shopping categories')
   @Response<ErrorResponse>(404, 'Category not found')
   @Response<ErrorResponse>(409, 'A category with this name already exists')
-  public async renameCategory(
+  public async updateCategory(
     @Request() req: AuthenticatedRequest,
     @Path() categoryUuid: string,
-    @Body() body: ShoppingCategoryRequest,
+    @Body() body: ShoppingCategoryUpdateRequest,
   ): Promise<ShoppingCategory> {
-    return await catalogService.renameCategory(req.user!.userId, categoryUuid, body.name);
+    return await catalogService.updateCategory(req.user!.userId, categoryUuid, body);
   }
 
   /**

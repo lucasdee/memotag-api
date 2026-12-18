@@ -971,8 +971,39 @@
 				"type": "object",
 				"additionalProperties": false
 			},
+			"CategoryIcon": {
+				"type": "string",
+				"enum": [
+					"FRUIT",
+					"VEGETABLES",
+					"BREAD",
+					"DAIRY",
+					"MEAT",
+					"COLD_CUTS",
+					"FISH_SEAFOOD",
+					"FROZEN",
+					"PASTA_RICE_GRAINS",
+					"BAKING",
+					"CANNED_PRESERVES",
+					"SPICES",
+					"SAUCES_CONDIMENTS",
+					"OILS_VINEGARS",
+					"SWEETS",
+					"SALTY_SNACKS",
+					"COFFEE_TEA",
+					"DRINKS",
+					"ALCOHOL",
+					"READY_MEALS",
+					"HOUSEHOLD_CHEMICALS",
+					"COSMETICS_HYGIENE",
+					"PAPER_PRODUCTS",
+					"BABY",
+					"PETS"
+				],
+				"description": "The icon a category shows: one of the drawings the PWA has."
+			},
 			"ShoppingCategory": {
-				"description": "A category that products, and later shopping list items, are grouped by, such as Dairy.",
+				"description": "A category that products and shopping list items are grouped by, such as Dairy.",
 				"properties": {
 					"uuid": {
 						"type": "string",
@@ -981,17 +1012,28 @@
 					"name": {
 						"type": "string",
 						"example": "Dairy"
+					},
+					"icon": {
+						"allOf": [
+							{
+								"$ref": "#/components/schemas/CategoryIcon"
+							}
+						],
+						"nullable": true,
+						"description": "The icon it shows; null if it has none.",
+						"example": "DAIRY"
 					}
 				},
 				"required": [
 					"uuid",
-					"name"
+					"name",
+					"icon"
 				],
 				"type": "object",
 				"additionalProperties": false
 			},
 			"ShoppingCategoryRequest": {
-				"description": "A new category, or a category's new name.",
+				"description": "A new category.",
 				"properties": {
 					"name": {
 						"type": "string",
@@ -999,6 +1041,11 @@
 						"example": "Dairy",
 						"minLength": 1,
 						"maxLength": 64
+					},
+					"icon": {
+						"$ref": "#/components/schemas/CategoryIcon",
+						"description": "The icon it shows. Left out, it has none.",
+						"example": "DAIRY"
 					}
 				},
 				"required": [
@@ -1025,6 +1072,30 @@
 				"required": [
 					"uuids"
 				],
+				"type": "object",
+				"additionalProperties": false
+			},
+			"ShoppingCategoryUpdateRequest": {
+				"description": "Changes to a category. Fields left out stay as they are.",
+				"properties": {
+					"name": {
+						"type": "string",
+						"description": "Stored trimmed. Unique ignoring case and accents.",
+						"example": "Dairy",
+						"minLength": 1,
+						"maxLength": 64
+					},
+					"icon": {
+						"allOf": [
+							{
+								"$ref": "#/components/schemas/CategoryIcon"
+							}
+						],
+						"nullable": true,
+						"description": "The icon it shows; null for none.",
+						"example": "DAIRY"
+					}
+				},
 				"type": "object",
 				"additionalProperties": false
 			},
@@ -2980,7 +3051,7 @@
 		},
 		"/shopping-categories/{categoryUuid}": {
 			"patch": {
-				"operationId": "RenameCategory",
+				"operationId": "UpdateCategory",
 				"responses": {
 					"200": {
 						"description": "Ok",
@@ -3023,7 +3094,7 @@
 						}
 					}
 				},
-				"description": "Renames a category. Only global MODs and ADMINs can do this.",
+				"description": "Changes a category's name or icon; fields left out stay as they are. Only global MODs and\nADMINs can do this.",
 				"tags": [
 					"Shopping catalog"
 				],
@@ -3047,7 +3118,7 @@
 					"content": {
 						"application/json": {
 							"schema": {
-								"$ref": "#/components/schemas/ShoppingCategoryRequest"
+								"$ref": "#/components/schemas/ShoppingCategoryUpdateRequest"
 							}
 						}
 					}

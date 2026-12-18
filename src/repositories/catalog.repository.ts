@@ -1,6 +1,6 @@
 import { prisma } from '../config/db';
 import { Prisma } from '../generated/prisma/client';
-import type { ItemUnit } from '../generated/prisma/enums';
+import type { CategoryIcon, ItemUnit } from '../generated/prisma/enums';
 import type {
   ShoppingCategoryGetPayload,
   ShoppingCategoryOrderByWithRelationInput,
@@ -14,7 +14,11 @@ import { likeContaining } from '../utils/like';
 import { retryOnWriteConflict } from '../utils/retryOnWriteConflict';
 
 /** Allowlist of category fields returned to API clients. */
-export const publicCategorySelect = { uuid: true, name: true } satisfies ShoppingCategorySelect;
+export const publicCategorySelect = {
+  uuid: true,
+  name: true,
+  icon: true,
+} satisfies ShoppingCategorySelect;
 
 /** Allowlist of product fields returned to API clients; the category by its uuid. */
 const publicProductSelect = {
@@ -41,6 +45,9 @@ export type ProductRow = {
 
 /** For permission checks only: which catalog a product is in and, for a user's own, whose. */
 type ProductOwner = { source: 'SYSTEM' } | { source: 'CUSTOM'; userId: number };
+
+/** Fields of a category to change. Undefined ones stay; a null icon removes it. */
+type CategoryChanges = { name?: string; icon?: CategoryIcon | null };
 
 /** Fields of a product to change. Undefined ones stay; a null category removes it. */
 type ProductChanges = { name?: string; categoryId?: number | null; unit?: ItemUnit };
@@ -73,20 +80,20 @@ class CatalogRepository {
    * Adds a category after all the others. Two added at the same time may get the same position,
    * and are then ordered by name. A duplicate name fails on the unique index (P2002).
    */
-  async createCategory(name: string): Promise<PublicCategory> {
+  async createCategory(name: string, icon?: CategoryIcon): Promise<PublicCategory> {
     const { _max } = await prisma.shoppingCategory.aggregate({ _max: { position: true } });
     return prisma.shoppingCategory.create({
-      data: { name, position: (_max.position ?? -1) + 1 },
+      data: { name, icon, position: (_max.position ?? -1) + 1 },
       select: publicCategorySelect,
     });
   }
 
-  /** Renames a category; null if it doesn't exist. A duplicate name fails with P2002. */
-  async renameCategory(uuid: string, name: string): Promise<PublicCategory | null> {
+  /** Changes a category; null if it doesn't exist. A duplicate name fails with P2002. */
+  async updateCategory(uuid: string, changes: CategoryChanges): Promise<PublicCategory | null> {
     return unlessGone(
       prisma.shoppingCategory.update({
         where: { uuid },
-        data: { name },
+        data: changes,
         select: publicCategorySelect,
       }),
     );

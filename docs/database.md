@@ -15,7 +15,7 @@ The API stores everything in MySQL or MariaDB through Prisma. This document give
 | `tags`                    | Tag names, shared by memos and shopping lists                                                                                      |
 | `memos_on_tags`           | Which memo carries which tag                                                                                                       |
 | `system_settings`         | One row of settings, such as `registrationEnabled`                                                                                 |
-| `shopping_categories`     | Categories and their `position` in the shop order                                                                                  |
+| `shopping_categories`     | Categories, their `position` in the shop order and their icon                                                                      |
 | `system_products`         | Products everyone can pick, each with a default category and unit                                                                  |
 | `user_products`           | Each user's own products                                                                                                           |
 | `shopping_lists`          | Title, markdown description, currency, author, `version`, and who edited it last                                                   |

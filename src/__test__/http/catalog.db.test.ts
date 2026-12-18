@@ -7,7 +7,7 @@ import { userRepository } from '../../repositories/user.repository';
 import { prisma, seedUser, snapshotDb } from '../helpers/test-db';
 import { bearer } from '../helpers/tokens';
 
-type Category = { uuid: string; name: string };
+type Category = { uuid: string; name: string; icon: string | null };
 type Product = { uuid: string; name: string; categoryUuid: string | null; source: string };
 
 let user: User;
@@ -64,7 +64,7 @@ describe('shopping categories', () => {
     const res = await as(mod).post('/shopping-categories', { name: '  Dairy ' });
 
     expect(res.status).toBe(201);
-    expect(res.body).toEqual({ uuid: expect.any(String), name: 'Dairy' });
+    expect(res.body).toEqual({ uuid: expect.any(String), name: 'Dairy', icon: null });
     await addCategory('Bakery');
     expect(await categoryNames()).toEqual(['Dairy', 'Bakery']);
   });
@@ -82,6 +82,7 @@ describe('shopping categories', () => {
     const responses = [
       await as(user).post('/shopping-categories', { name: 'Bakery' }),
       await as(user).patch(`/shopping-categories/${dairy.uuid}`, { name: 'Milk' }),
+      await as(user).patch(`/shopping-categories/${dairy.uuid}`, { icon: 'DAIRY' }),
       await as(user).delete(`/shopping-categories/${dairy.uuid}`),
       await as(user).put('/shopping-categories/order', { uuids: [dairy.uuid] }),
     ];
@@ -127,11 +128,43 @@ describe('shopping categories', () => {
 
     const res = await as(mod).patch(`/shopping-categories/${dairy.uuid}`, { name: 'Milk & eggs' });
     expect(res.status).toBe(200);
-    expect(res.body).toEqual({ uuid: dairy.uuid, name: 'Milk & eggs' });
+    expect(res.body).toEqual({ uuid: dairy.uuid, name: 'Milk & eggs', icon: null });
 
     const missing = await as(mod).patch(`/shopping-categories/${randomUUID()}`, { name: 'X' });
     expect(missing.status).toBe(404);
     expect(missing.body).toEqual({ code: 'CATEGORY_NOT_FOUND', message: 'Category not found' });
+  });
+
+  it('gives a category an icon when adding it or later; a change keeps what it leaves out', async () => {
+    const added = await as(mod).post('/shopping-categories', { name: 'Dairy', icon: 'DAIRY' });
+    expect(added.status).toBe(201);
+    expect(added.body).toEqual({ uuid: expect.any(String), name: 'Dairy', icon: 'DAIRY' });
+    const dairy = added.body as Category;
+    const change = async (body: object) =>
+      (await as(mod).patch(`/shopping-categories/${dairy.uuid}`, body)).body as Category;
+
+    expect(await change({ name: 'Milk' })).toEqual({ ...dairy, name: 'Milk' });
+    expect(await change({ icon: 'BREAD' })).toEqual({ ...dairy, name: 'Milk', icon: 'BREAD' });
+    expect(await change({})).toEqual({ ...dairy, name: 'Milk', icon: 'BREAD' });
+    expect(await change({ icon: null })).toEqual({ ...dairy, name: 'Milk', icon: null });
+    expect((await as(user).get('/shopping-categories')).body).toEqual([
+      { ...dairy, name: 'Milk', icon: null },
+    ]);
+  });
+
+  it('refuses an icon it does not know, changing nothing', async () => {
+    const dairy = await addCategory('Dairy');
+
+    const responses = [
+      await as(mod).post('/shopping-categories', { name: 'Bakery', icon: 'CAKE' }),
+      await as(mod).patch(`/shopping-categories/${dairy.uuid}`, { icon: 'dairy' }),
+    ];
+
+    for (const res of responses) {
+      expect(res.status).toBe(422);
+      expect(res.body.details).toHaveProperty(['body.icon']);
+    }
+    expect((await as(user).get('/shopping-categories')).body).toEqual([dairy]);
   });
 
   it('reorders the categories; one added later goes last', async () => {

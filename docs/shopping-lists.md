@@ -28,6 +28,7 @@ The lists exist for [memotag-pwa](https://github.com/lucasdee/memotag-pwa), wher
 ## The catalog
 
 - **Categories are ordered by MODs** like the aisles of a shop. `PUT /shopping-categories/order` takes every category's uuid once. It locks the categories (`SELECT … FOR UPDATE`) while it compares and saves them, so a category added or deleted meanwhile gets 409 `CATEGORY_ORDER_CHANGED` instead of being placed silently.
+- **A category's icon is a key, not a picture.** `shopping_categories.icon` is an `ENUM` of the drawings the PWA bundles (`CategoryIcon`), so the API stores and checks no SVG, which could carry scripts, and the icons work offline and take the theme's colours. A new icon needs both: a value added to the enum here, with a migration, and its drawing in the PWA.
 - **`SYSTEM` and `CUSTOM` products are two tables**, `system_products` and `user_products`. In one table, a unique `(userId, name)` with a `NULL` user id for `SYSTEM` products wouldn't keep their names unique, as unique indexes treat every `NULL` as different.
 - **One raw `UNION ALL` query** searches both tables, so a page is cut from the merged order (by name, `SYSTEM` first), not from each table on its own.
 - **Names are unique ignoring case and accents** through the tables' `utf8mb4_unicode_ci` and their unique indexes. A clash is caught on the index (409 `CATEGORY_NAME_TAKEN`, `PRODUCT_NAME_TAKEN`), never checked first.
