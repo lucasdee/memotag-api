@@ -26,7 +26,51 @@ npm run start
 4. connects over SSH with a key the server restricts to one command, which installs the production dependencies and restarts the app;
 5. checks that `/health/ready` answers 200 at `API_BASE_URL`.
 
-To redeploy or roll back, run the workflow by hand (Actions → Deploy → Run workflow) with the commit to deploy; it must be on `main`. Migrations aren't rolled back.
+To redeploy or roll back, run the workflow by hand (Actions → Deploy → Run workflow) with the commit to deploy; it must be on `main`. Migrations aren't rolled back, which is safe only because every migration works with the release before it (see [database.md](database.md#migrations-and-releases)).
+
+A release that memotag-pwa needs goes first: deploy the API, then the app's change that uses it.
+
+### Settings per environment
+
+Each GitHub Environment (`test`, `production`) holds the settings below. The deployment writes the server's `.env` from them, and fails before uploading anything if one is empty or holds a character `.env` can't (a double quote, a backslash or a line break). What each setting means is in [configuration.md](configuration.md).
+
+| Name                                  | Kind     | Used for                                                         |
+| ------------------------------------- | -------- | ---------------------------------------------------------------- |
+| `DATABASE_HOST`, `DATABASE_NAME`      | secret   | The migrations and `.env`                                        |
+| `DATABASE_USER`, `DATABASE_PASSWORD`  | secret   | The migrations and `.env`                                        |
+| `DATABASE_PORT`                       | variable | The migrations and `.env`                                        |
+| `JWT_SECRET`, `JWT_REFRESH_SECRET`    | secret   | `.env`                                                           |
+| `JWT_REFRESH_HASH_SECRET`             | secret   | `.env`                                                           |
+| `JWT_ACCESS_TOKEN_EXPIRES_IN_MINUTES` | variable | `.env`                                                           |
+| `JWT_REFRESH_TOKEN_EXPIRES_IN_DAYS`   | variable | `.env`                                                           |
+| `NODE_ENV`, `PORT`, `CORS_ORIGIN`     | variable | `.env`                                                           |
+| `FTP_HOST`, `FTP_USER`, `FTP_PASS`    | secret   | The FTPS upload                                                  |
+| `FTP_PORT`                            | variable | The FTPS upload                                                  |
+| `DEPLOY_PATH`                         | secret   | The app's folder on the server                                   |
+| `SSH_HOST`, `SSH_USER`, `SSH_KEY`     | secret   | The install and restart over SSH                                 |
+| `SSH_PORT`, `SSH_KNOWN_HOSTS`         | variable | The SSH connection; `SSH_KNOWN_HOSTS` pins the server's host key |
+| `API_BASE_URL`                        | variable | The final check of `/health/ready`                               |
+
+`TRUST_PROXY` is set to `1` (one proxy hop) by `deploy-environment.yml` itself, so it isn't a setting of the environments. A new runtime setting must be added to the `.env` step of `deploy-environment.yml` and to both environments.
+
+### First deployment
+
+After the first deployment to an environment, nobody can manage the system: global roles are only changed by an `ADMIN`. Register an account through memotag-pwa or `POST /auth/register`, then make it the first admin in the database:
+
+```sql
+UPDATE users SET role = 'ADMIN' WHERE username = '…';
+```
+
+From then on, admins give roles in the app (Settings > System) or with `PUT /users/{userUuid}/role`.
+
+### Findings
+
+- **`workflow_run`, not a step in CI.** The deployment starts after CI's run has finished, so CI's `cancel-in-progress` (a newer push cancels an older run) can never stop an upload halfway. It deploys the commit CI tested, not the tip of `main`, which may have moved on.
+- **One build for both environments.** The build embeds no settings, so the build that passed `test` is the one approved for production.
+- **Ports are variables, the rest secrets.** GitHub masks a secret's value wherever it appears in the log, and a short one such as `21`, `22` or `3306` garbled unrelated lines, migration names among them.
+- **The restart is confirmed by its output, not its exit code.** The server's one allowed SSH command may not report a failed install in its exit code, so the step looks for the host's confirmation text. The server colours it with terminal escape codes, which the step removes before matching; the first deployment failed on them.
+- **Keys pasted on Windows** may carry CRLF line endings, which `ssh` rejects; the step removes them. A non-default `SSH_PORT` must be written as `[host]:port` in `SSH_KNOWN_HOSTS`.
+- **`secrets: inherit`** in `deploy.yml`: without it, the called workflow gets none of the environment's secrets.
 
 ## Logging
 

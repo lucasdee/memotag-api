@@ -72,3 +72,11 @@ npm run format
 CI (`.github/workflows/ci.yml`) runs on pushes to `main` and on pull requests. It fails on high or critical `npm audit` advisories, builds the project with the settings of `.env.example`, checks that the committed `swagger.json`, `routes.ts` and `generated/api.ts` match what the build generates, and runs lint, the Prettier check, the type check of the tests, and all tests with coverage.
 
 The database tests start the MariaDB of `compose.test.yml` themselves, as they do locally, and apply the migrations to it. So they fail if a migration doesn't apply, and `migrations.db.test.ts` fails if the result differs from `schema.prisma`, for example after a schema change without a migration.
+
+## Troubleshooting
+
+- **Every test file fails with "No test suite found"** on Windows: Vitest was started from Git Bash, where the root resolves as `c:/…` instead of `C:/…`. Run it from PowerShell. It isn't a regression.
+- **The database tests can't start their MariaDB**: another program has port 3308. Set `TEST_DB_PORT` to a free one. memotag-pwa's E2E database uses 3307.
+- **A Prisma command fails on a missing setting**, even `prisma generate`: `prisma.config.ts` loads `src/config/env.ts`, which needs every required variable. Have a complete `.env`, or copy `.env.example` as CI does.
+- **Types from `src/generated/prisma` are missing or stale** after pulling a schema change: the client isn't committed, so run `npm run prisma:generate`.
+- **CI fails on generated files** you didn't touch: a controller or DTO changed without regenerating them. Run `npm run tsoa:spec && npm run tsoa:routes && npm run types:generate` and commit the result.

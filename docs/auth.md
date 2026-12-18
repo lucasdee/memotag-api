@@ -22,3 +22,30 @@ Login, register, refresh and account deletion (`DELETE /users/me`) are rate-limi
 - **Over the limit:** the client gets 429 `TOO_MANY_REQUESTS` with `RateLimit-Policy`, `RateLimit` and `Retry-After` headers.
 - **One instance only:** counts are kept in memory. Several instances would each count separately, and would need a shared store such as Redis.
 - **Behind a reverse proxy:** set `TRUST_PROXY`, or all clients share the proxy's IP and therefore one limit. Avoid `TRUST_PROXY=true`, which lets clients spoof their IP through `X-Forwarded-For`.
+
+## Cleaning up expired refresh tokens
+
+Every refresh saves a new row in `refresh_tokens` and keeps the one it replaced, marked `revoked`, so that a reused token can be recognized. memotag-pwa refreshes shortly before each access token expires, so an open app adds a row about every `JWT_ACCESS_TOKEN_EXPIRES_IN_MINUTES`. Logging out and reuse detection delete a login's rows, but rows of logins that simply end stay after they expire, and nothing deletes them on its own (see [roadmap.md](roadmap.md)).
+
+Until then, an admin deletes them now and then, through the API:
+
+```bash
+API=https://api.example.com
+TOKEN=$(curl -s "$API/auth/login" -H 'Content-Type: application/json' \
+  -d '{"username": "an-admin", "password": "…"}' | jq -r .accessToken)
+curl -i -X POST "$API/auth/revoke-expired-tokens" -H "Authorization: Bearer $TOKEN"   # 204
+```
+
+or in the database: `DELETE FROM refresh_tokens WHERE expiresAt < NOW(3);`. Either only removes tokens that no longer work, so nobody is signed out.
+
+## Findings
+
+What we ran into, and why things are the way they are:
+
+- **Rotated tokens are kept, not deleted.** Rotation used to delete the old token, so presenting it again looked like any logged-out token: a 401, while the thief who copied it kept a session beside the victim's. Keeping the row, marked `revoked`, lets the API recognize reuse and end that login (the token's family) for both.
+- **Only the request that flips `revoked` issues new tokens.** Two tabs refreshing with the same token at once is not theft: the conditional `updateMany` lets one win, and the other gets a plain 401 without revoking the family. memotag-pwa also shares one refresh across its tabs (a Web Lock), so this rarely happens.
+- **Login runs bcrypt even for unknown usernames**, against a fixed dummy hash of the same cost. Rejecting them early answered in about a millisecond instead of the ~250 ms a wrong password takes, which told anyone which usernames exist. Register still answers 409 for a taken username, limited to 5 attempts per IP per hour.
+- **Passwords are limited to 72 bytes, not characters.** bcrypt ignores everything after the 72nd byte, and `@maxLength 72` counts characters, so a password of accented letters or emoji could be cut short silently. Register and login check the UTF-8 length first.
+- **HS256 only.** Without an `algorithms` option, `jwt.verify` also accepted HS384 and HS512 tokens, depending on the library's defaults. Signing and verifying now name one algorithm (`config/jwt.ts`), and tests check that HS512 and `alg: none` tokens are refused.
+- **Logout needs only the cookie.** It used to require a valid access token too, so a client whose access token had expired couldn't log out without refreshing first. The cookie is the credential for the session it ends, and the response always clears it.
+- **A wrong password on account deletion is 403, not 401.** A 401 makes clients refresh their token and retry, which would send the wrong password twice.

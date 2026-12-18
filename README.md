@@ -12,7 +12,8 @@ The REST API behind Memotag: memos written in markdown, tagged, and shared betwe
 - System settings that admins change at runtime, such as turning registration off
 - Global roles (`USER`, `MOD`, `ADMIN`) that admins manage through the API
 - A shopping catalog: categories in an order MODs set, products for everyone, and each user's own products
-- Shopping lists, shared and tagged like memos, with the same roles and rules
+- Shopping lists, shared and tagged like memos, with the same roles and rules: items with a quantity, a unit and a unit price, checked off by anyone on the list, and totals in the list's own currency
+- Profiles with a display name and the default currency of new shopping lists, and account deletion
 - Per-IP rate limiting on login, register, refresh and account deletion
 - Liveness and readiness health checks, and graceful shutdown
 - Access log file, rotated daily
@@ -32,6 +33,8 @@ npm run dev                 # http://localhost:3000, with Swagger UI at /docs
 
 The OpenAPI spec, routes and API types are committed, so there's nothing to generate for them (see [docs/development.md](docs/development.md)).
 
+Only an admin can give global roles, so make the first one in the database once you have registered: `UPDATE users SET role = 'ADMIN' WHERE username = '…';`
+
 ## Scripts
 
 | Script                                                               | What it does                                                          |
@@ -47,16 +50,18 @@ The OpenAPI spec, routes and API types are committed, so there's nothing to gene
 
 ## Documentation
 
-| Document                                        | What's in it                                                                 |
-| ----------------------------------------------- | ---------------------------------------------------------------------------- |
-| [configuration.md](docs/configuration.md)       | Every environment variable, and what `NODE_ENV` changes                      |
-| [endpoints.md](docs/endpoints.md)               | The endpoints, the permissions on memos and lists, and the rules behind them |
-| [auth.md](docs/auth.md)                         | Registering, logging in, refresh tokens, the cookie, rate limits             |
-| [error-codes.md](docs/error-codes.md)           | Every error code, and how to add one                                         |
-| [memo-list-paging.md](docs/memo-list-paging.md) | How the memo list is paged and searched, and its index                       |
-| [database.md](docs/database.md)                 | Migrations, copying a database, the `users` collation                        |
-| [deployment.md](docs/deployment.md)             | Production builds, automatic deployment, logs, health checks, shutdown       |
-| [development.md](docs/development.md)           | Generated files, tests, lint, CI                                             |
+| Document                                        | What's in it                                                                                   |
+| ----------------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| [configuration.md](docs/configuration.md)       | Every environment variable, and what `NODE_ENV` changes                                        |
+| [endpoints.md](docs/endpoints.md)               | The endpoints, the permissions on memos and lists, and the rules behind them                   |
+| [auth.md](docs/auth.md)                         | Registering, logging in, refresh tokens, the cookie, rate limits                               |
+| [error-codes.md](docs/error-codes.md)           | Every error code, and how to add one                                                           |
+| [memo-list-paging.md](docs/memo-list-paging.md) | How the memo list is paged and searched, and its index                                         |
+| [shopping-lists.md](docs/shopping-lists.md)     | How lists, items, prices and the catalog are built, and how they were deployed                 |
+| [database.md](docs/database.md)                 | The tables, migrations and releases, copying a database, locks and deadlocks                   |
+| [deployment.md](docs/deployment.md)             | Production builds, automatic deployment and its settings, the first admin, logs, health checks |
+| [development.md](docs/development.md)           | Generated files, tests, lint, CI, troubleshooting                                              |
+| [roadmap.md](docs/roadmap.md)                   | Suggested next steps                                                                           |
 
 How the code is put together, its invariants and the git workflow are in [CLAUDE.md](CLAUDE.md).
 

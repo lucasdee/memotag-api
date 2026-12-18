@@ -2,9 +2,21 @@
 
 What each endpoint does, who may call it, and the rules behind it. Signing in, refreshing and logging out are in [auth.md](auth.md), the error codes in [error-codes.md](error-codes.md), and the health checks in [deployment.md](deployment.md#health-checks-and-shutdown). The running app serves the OpenAPI spec as Swagger UI at `/docs` (outside production), and `generated/api.ts` has its types.
 
-## Sharing and permissions
+## Conventions
 
-All of these endpoints need the access token. Users and memos are identified by their uuid; numeric database ids are never returned. Uuids in requests are accepted in either case, and responses always give them in lowercase.
+What holds for every endpoint below, unless it says otherwise:
+
+- **Access token.** Every endpoint needs `Authorization: Bearer <access token>`, except `POST /auth/register`, `/auth/login`, `/auth/refresh` and `/auth/logout` (the last two take the refresh cookie), `GET /settings`, and the health checks.
+- **Uuids, never ids.** Users, memos, lists, items, categories and products are identified by their uuid; numeric database ids are never returned. Uuids in requests are accepted in either case, and responses always give them in lowercase.
+- **Two kinds of paging.** The memo and list lists use an opaque cursor (`limit`, then `cursor` set to the previous page's `nextCursor`), as they change while someone scrolls through them. Users, roles and products use `limit` and `offset`. `limit` is 1–50, 20 by default.
+- **Creating and sharing.** Memos and lists are created with `POST …/create` and shared with `POST …/assign`; categories and products with a plain `POST` on their collection.
+- **`PATCH` changes what is sent.** Fields left out stay as they are, `null` removes an optional field, and an unknown field is a 422. `PUT` sets one thing as a whole: a role, the category order, a list's currency, an item's checked state.
+- **Edits of shared content name their version.** Memo and list edits send `expectedVersion`, and get 409 if someone changed the item since.
+- **Hidden looks like missing.** A memo or list you have no access to gets the same 403 as one that doesn't exist, and another user's own product the same 404, so nobody can probe which ones exist.
+- **Searches ignore case and accents**, apart from letters that don't decompose into a letter and an accent: `ł` only matches `ł` and `Ł`.
+- **Errors** are `{ code, message }`, with `details` for a 422: see [error-codes.md](error-codes.md).
+
+## Sharing and permissions
 
 A memo is shared by assigning users to it, each with a role on that memo: `USER`, `MOD` or `ADMIN`. The role is separate from the user's global role. Whoever creates a memo is its author and is assigned as its `ADMIN`. What a user may do with a memo:
 
@@ -85,7 +97,7 @@ An item has a `name` (1–64 characters, stored trimmed), a `quantity` (0.01–9
 
 ## Shopping catalog
 
-The categories and products that shopping lists will be built from. Every endpoint needs an access token. Names are stored trimmed, are at most 64 characters long, and are unique ignoring case and accents (`Café` and `cafe` clash), among the categories, among the `SYSTEM` products, and among each user's own products.
+The categories that shopping lists group their items by, and the products their items are picked from. Every endpoint needs an access token. Names are stored trimmed, are at most 64 characters long, and are unique ignoring case and accents (`Café` and `cafe` clash), among the categories, among the `SYSTEM` products, and among each user's own products.
 
 ### Categories
 

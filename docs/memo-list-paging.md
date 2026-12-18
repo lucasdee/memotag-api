@@ -1,6 +1,6 @@
 # Memo list paging
 
-`GET /memos` returns the memos assigned to the caller a page at a time, newest first. This document explains how the paging works and why, the index the list is read from, and what to do later: search. The endpoint itself (its parameters and response) is described in [endpoints.md](endpoints.md#memos).
+`GET /memos` returns the memos assigned to the caller a page at a time, newest first. This document explains how the paging works and why, the search by title and tags, the index the list is read from, and what to do later: relevance search. The endpoint itself (its parameters and response) is described in [endpoints.md](endpoints.md#memos).
 
 The paging exists for [memotag-pwa](https://github.com/lucasdee/memotag-pwa), whose memo list loads more as you scroll.
 
