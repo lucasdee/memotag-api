@@ -1,6 +1,6 @@
 # memotag-api
 
-The REST API behind Memotag: memos written in markdown, tagged, and shared between users with a role per memo. Node.js, TypeScript, Express, Prisma (MySQL/MariaDB) and tsoa for OpenAPI.
+The REST API behind Memotag: memos written in markdown, tagged, and shared between users with a role per memo. Node.js, TypeScript, Express, Prisma (MySQL/MariaDB) and tsoa for OpenAPI. Its frontend is [memotag-pwa](https://github.com/lucasdee/memotag-pwa).
 
 ## Features
 
@@ -18,447 +18,47 @@ The REST API behind Memotag: memos written in markdown, tagged, and shared betwe
 - Access log file, rotated daily
 - ESLint, Prettier and Vitest for linting, formatting and tests, including tests against a MariaDB in Docker, run in CI on GitHub Actions
 
-## Prerequisites
+## Quick start
 
-- Node.js >= 26
-- A MySQL or MariaDB instance with a database accessible from your environment. For `prisma migrate dev`, also a shadow database, or a database user allowed to create a temporary one (see [Database Migrations](#database-migrations))
-- npm (or a compatible package manager)
-- Docker, for the database tests (see [Testing](#testing)). The other tests run without it.
-
-## Environment
-
-Copy the example file, then fill in your values:
+Prerequisites: Node.js 26 or later with npm, a MySQL or MariaDB database, and Docker for the database tests.
 
 ```bash
-cp .env.example .env
+npm install
+cp .env.example .env        # then fill in your values: see docs/configuration.md
+npm run prisma:generate     # the Prisma client isn't committed
+npx prisma migrate deploy   # apply the migrations
+npm run dev                 # http://localhost:3000, with Swagger UI at /docs
 ```
 
-Every setting is checked at startup. A missing or malformed value stops the app with a message naming the variable. An empty value counts as unset.
-
-**Required**
-
-| Variable                              | Example                 | Description                                                                                    |
-| ------------------------------------- | ----------------------- | ---------------------------------------------------------------------------------------------- |
-| `PORT`                                | `3000`                  | Port the API listens on (1–65535).                                                             |
-| `CORS_ORIGIN`                         | `http://localhost:5173` | Origin of the frontend that calls the API, here a Vite dev server. Only one origin is allowed. |
-| `JWT_SECRET`                          |                         | Signs access tokens.                                                                           |
-| `JWT_REFRESH_SECRET`                  |                         | Signs refresh tokens.                                                                          |
-| `JWT_REFRESH_HASH_SECRET`             |                         | Key for the HMAC of refresh tokens, which is what the database stores.                         |
-| `JWT_ACCESS_TOKEN_EXPIRES_IN_MINUTES` | `5`                     | Access token lifetime, a positive integer.                                                     |
-| `JWT_REFRESH_TOKEN_EXPIRES_IN_DAYS`   | `7`                     | Refresh token lifetime, a positive integer.                                                    |
-| `DATABASE_USER`                       | `db_user`               | Database user.                                                                                 |
-| `DATABASE_PASSWORD`                   | `db_password`           | Database password.                                                                             |
-| `DATABASE_HOST`                       | `localhost`             | Database host.                                                                                 |
-| `DATABASE_PORT`                       | `3306`                  | Database port (1–65535).                                                                       |
-| `DATABASE_NAME`                       | `db_name`               | Main database.                                                                                 |
-
-Use three different long random values for the JWT secrets, for example from `openssl rand -hex 32`. `JWT_SECRET` and `JWT_REFRESH_SECRET` in particular must differ: with the same secret, a refresh token would also pass as an access token.
-
-**Optional**
-
-| Variable                  | Default                    | Description                                                                                                    |
-| ------------------------- | -------------------------- | -------------------------------------------------------------------------------------------------------------- |
-| `NODE_ENV`                | `development`              | `development`, `production` or `test` (see below).                                                             |
-| `DOCS_ENABLED`            | `true`, except production  | Serve Swagger UI at `/docs`.                                                                                   |
-| `ACCESS_LOG_ENABLED`      | `true`, except tests       | Write the access log file (see [Logging](#logging)).                                                           |
-| `ACCESS_LOG_DIR`          | `logs`                     | Folder for `access.log`. A relative path is resolved against the working directory.                            |
-| `TRUST_PROXY`             | unset: no proxy is trusted | Behind a reverse proxy: the number of proxy hops (e.g. `1`), or trusted addresses or subnets, comma-separated. |
-| `RATE_LIMIT_ENABLED`      | `true`                     | Turn the rate limits on or off.                                                                                |
-| `RATE_LIMIT_LOGIN_MAX`    | `10`                       | Login requests, and separately account deletions, per client IP per 15 minutes.                                |
-| `RATE_LIMIT_REGISTER_MAX` | `5`                        | Register requests per client IP per hour.                                                                      |
-| `RATE_LIMIT_REFRESH_MAX`  | `60`                       | Refresh requests per client IP per 15 minutes.                                                                 |
-| `SHADOW_DATABASE_NAME`    | unset: a temporary one     | Shadow database for `prisma migrate dev` (see [Database Migrations](#database-migrations)).                    |
-
-The `*_ENABLED` settings accept exactly `true` or `false`.
-
-`NODE_ENV` changes the following:
-
-- `production`: the refresh cookie gets `Secure`, so browsers only send it over HTTPS. `/docs` is off and there is no console request log.
-- `test`: no access log file and no console request log.
-- `development`, or anything else: Swagger UI at `/docs`, the access log file and a colored console request log.
-
-## Install
-
-1. Install dependencies:
-
-   ```bash
-   npm install
-   ```
-
-2. Create `.env` (see [Environment](#environment)):
-
-   ```bash
-   cp .env.example .env
-   ```
-
-3. Generate the Prisma client, which isn't committed:
-
-   ```bash
-   npm run prisma:generate
-   ```
-
-4. Apply the database migrations:
-
-   ```bash
-   npx prisma migrate deploy
-   ```
-
-5. Run the development server with hot reload:
-
-   ```bash
-   npm run dev
-   ```
-
-The OpenAPI spec, routes and API types are committed, so there's nothing to generate for them (see [OpenAPI / Swagger](#openapi--swagger)).
-
-## Database Migrations
-
-Migrations live in `prisma/migrations` and are committed. Apply them to a new or existing database with:
-
-```bash
-npx prisma migrate deploy
-```
-
-After changing `prisma/schema.prisma`, create and apply a new migration during development, then commit it:
-
-```bash
-npx prisma migrate dev --name <describe-the-change>
-```
-
-`prisma migrate dev` checks for schema drift in a shadow database. Set `SHADOW_DATABASE_NAME` to an empty database it may use; unset, Prisma creates and drops a temporary one, which needs a database user allowed to create databases (often not the case on shared hosting). `prisma migrate deploy` needs no shadow database, so servers and deployments can leave it unset.
-
-Never edit a migration that has already been applied somewhere: Prisma stores a checksum of each one and reports a mismatch.
-
-### Copying a database
-
-`scripts/clone-db.mjs` replaces everything in one database with a copy of another, for example to try a change locally against production data. Each database is given by an env file with the `DATABASE_*` variables above:
-
-```bash
-node scripts/clone-db.mjs --from .env.prod --to .env
-```
-
-- It copies users (with their password hashes, so everyone can log in with their own password, and their default currency), memos, shopping lists with their items, tags, assignments, tag links, the shopping catalog (categories, `SYSTEM` products and users' own products) and the system settings (such as whether registration is open), keeping their ids, uuids and timestamps. It doesn't copy refresh tokens, and deletes the target's, so everyone signs in again there.
-- Both databases must have the same migrations applied (run `npx prisma migrate deploy` against the target first); the script checks this and copies rows, not the schema.
-- It asks you to type the target database's name before deleting anything (`--yes` skips this), and refuses when both files lead to the same database.
-- The source is read from one consistent snapshot, and the target is written in one transaction, so a failure leaves it as it was. Stop an API that uses the target while the script runs.
-- It is meant to run on your machine only, and isn't part of the release that deployments upload. The target then holds real users' emails and password hashes: treat it like the source.
-
-The `users` table uses the `utf8mb4_bin` collation, so it compares text byte for byte and usernames are case-sensitive. The migration `20261202120000_users_table_binary` sets it for the whole table, because `schema.prisma` can't declare a collation. When you change a `User` field, the migration that `prisma migrate dev` generates names no collation, so the column keeps the table's, and you don't need to edit it. What must ignore case does so in code: emails are stored lowercased, user search names `utf8mb4_unicode_ci` in its query, and user uuids are lowercased before lookups. A test in `user.repository.db.test.ts` checks that every text column of `users` is `utf8mb4_bin`.
-
-## Production
-
-Build the project (generates the Prisma client, routes/spec via `tsoa` and API types, then compiles TypeScript):
-
-```bash
-npm run build
-```
-
-Start the compiled app:
-
-```bash
-npm run start
-```
-
-### Deployment
-
-`.github/workflows/deploy.yml` deploys `main` to two GitHub Environments, `test` and `production`, on a host that runs the app with Phusion Passenger (`app.js`). It starts after every successful CI run of a push to `main`, builds once, deploys to `test`, and then, after approval in the `production` environment, deploys the same build to production. Each deployment (`deploy-environment.yml`):
-
-1. applies the migrations with `prisma migrate deploy` from the runner, so migrations must be backward compatible: the previous release runs until the restart;
-2. writes `.env` from the environment's secrets and variables;
-3. uploads `dist/`, `app.js`, `package.json`, `package-lock.json` and `.env` over explicit FTPS, never `node_modules/`;
-4. connects over SSH with a key the server restricts to one command, which installs the production dependencies and restarts the app;
-5. checks that `/health/ready` answers 200 at `API_BASE_URL`.
-
-To redeploy or roll back, run the workflow by hand (Actions → Deploy → Run workflow) with the commit to deploy; it must be on `main`. Migrations aren't rolled back.
-
-## Authentication & Rate Limiting
-
-- `POST /auth/register` creates a user and returns 201. Usernames are case-sensitive: `Alice` and `alice` are different users. They are stored in Unicode NFC, so the two encodings of an accented letter count as one name. Email addresses are stored lowercased (and in NFC), so they are unique regardless of case. While an admin has turned registration off (see [System Settings](#system-settings)), it returns 403 `REGISTRATION_CLOSED` for any valid request and creates nothing; invalid ones still get 422.
-- `POST /auth/login` returns an access token in the body. It sets the refresh token as a cookie: `HttpOnly`, `SameSite=Strict`, limited to the `/auth` path, and `Secure` in production.
-- Protected endpoints take the access token as `Authorization: Bearer <token>`.
-- `POST /auth/refresh` exchanges the cookie for a new access token and a new refresh token. Each refresh token works once:
-  - If one that has already been used turns up again, it's treated as stolen. Every token from that login is revoked, so that device, and whoever copied the token, must log in again. The user's other devices stay logged in.
-  - Two refreshes with the same token at the same moment don't count as reuse: one succeeds and the other gets 401.
-- `POST /auth/logout` needs only the cookie, so it also works once the access token has expired. It ends that login's session and always clears the cookie.
-- `POST /auth/revoke-expired-tokens` deletes every expired refresh token, of all users, and returns 204. Expired tokens no longer work, but nothing else deletes them, so they pile up in the database. It needs the access token of a global `ADMIN` (see [Global roles](#memos-tags--users)); anyone else gets 403 `TOKENS_ADMIN_ONLY`.
-
-Since the cookie is `SameSite=Strict`, the frontend must be on the same site as the API: the ports may differ, as with `localhost:5173` and `localhost:3000`. It must also send its requests with credentials, e.g. `credentials: 'include'` in `fetch`.
-
-Login, register, refresh and account deletion (`DELETE /users/me`) are rate-limited per client IP. The limits are set by the `RATE_LIMIT_*` settings in [Environment](#environment).
-
-- **Over the limit:** the client gets 429 `TOO_MANY_REQUESTS` with `RateLimit-Policy`, `RateLimit` and `Retry-After` headers.
-- **One instance only:** counts are kept in memory. Several instances would each count separately, and would need a shared store such as Redis.
-- **Behind a reverse proxy:** set `TRUST_PROXY`, or all clients share the proxy's IP and therefore one limit. Avoid `TRUST_PROXY=true`, which lets clients spoof their IP through `X-Forwarded-For`.
-
-## Memos, Tags & Users
-
-All of these endpoints need the access token. Users and memos are identified by their uuid; numeric database ids are never returned. Uuids in requests are accepted in either case, and responses always give them in lowercase.
-
-A memo is shared by assigning users to it, each with a role on that memo: `USER`, `MOD` or `ADMIN`. The role is separate from the user's global role. Whoever creates a memo is its author and is assigned as its `ADMIN`. What a user may do with a memo:
-
-| Action                       | Author        | ADMIN    | MOD            | USER |
-| ---------------------------- | ------------- | -------- | -------------- | ---- |
-| Read                         | yes           | yes      | yes            | yes  |
-| See who it's shared with     | yes           | yes      | yes            | yes  |
-| Edit title, content and tags | yes           | yes      | yes            | no   |
-| Delete                       | yes           | yes      | no             | no   |
-| Assign other users           | by their role | any role | only as `USER` | no   |
-| Remove others' assignments   | by their role | any      | `USER` ones    | no   |
-
-The author's right to edit and delete doesn't depend on their role, so they keep it even if that role is lowered. Assigning and removing assignments depend on the role alone, with these exceptions: anyone can remove their own assignment (leave the memo), and the assignments they made as long as their role is at least as high as the assignee's. The author's assignment can't be removed, not even by the author, so the memo always stays in their list.
-
-**Memos**
-
-- `GET /memos` lists the memos assigned to you, including your own, with your role on each, newest first, one page at a time. The response is `{ items, nextCursor }`: `limit` sets the page size (1–50, 20 by default), and for the next page you pass `nextCursor` back as `cursor`, with the same filters; it is `null` on the last page. The cursor is opaque: send it back unchanged, as its format may change. Filter by tags with `?tags=a&tags=b` (up to 10 tags). `match=all`, the default, returns memos carrying every given tag; `match=any` returns memos carrying at least one. Search titles with `?q=` (1–128 characters): it returns memos whose title contains it, ignoring case and accents (but `ł` only matches `ł`), still newest first, and combines with the tag filter. (Before paging, this endpoint returned a plain array of every memo.) How the paging works and why, the index the list is read from, the search, and what to do later (relevance search) are in [docs/memo-list-paging.md](docs/memo-list-paging.md).
-- `POST /memos/create` creates a memo from `title`, `content` and optional `tags`, and returns it with 201.
-- `GET /memos/{memoUuid}` returns your assignment to one memo, with the memo.
-- `PATCH /memos/{memoUuid}` changes a memo's `title`, `content` and `tags`, and returns the memo with its `version` raised by one. Fields left out stay as they are. Tags you send replace all current ones, and `tags: []` removes them all. Send the `version` your changes were made to as `expectedVersion`: if someone changed the memo since, nothing is saved and it returns 409 `MEMO_CHANGED`. Without `expectedVersion`, the last edit wins. A body with no changes saves nothing and keeps the version (with `expectedVersion`, it still answers 409 for another version).
-- `DELETE /memos/{memoUuid}` deletes a memo for everyone it is assigned to and returns 204. Its assignments and tag links are deleted with it; the tags themselves stay, as other memos may use them.
-- `GET /memos/{memoUuid}/assignments` lists everyone a memo is assigned to, oldest assignment first (so the author usually comes first). Each entry has the assignee's `userUuid`, `username`, `displayName` and `role` on the memo, `assignedAt`, and the same three fields for whoever assigned them (`assignedByUuid`, `assignedByUsername`, `assignedByDisplayName`). Email addresses and global roles are never included.
-- `DELETE /memos/{memoUuid}/assignments/{userUuid}` removes a user's assignment to a memo and returns 204. The memo then no longer shows up in their list, and they lose access to it. Removing the author returns 403. It returns 404 if the user isn't assigned to the memo.
-- `POST /memos/assign` assigns a memo to another user, given `memoUuid`, `userUuid` and an optional `role` (`USER` by default), and returns 201. It returns 404 if the user doesn't exist, and 409 if they are already assigned.
-
-A memo in a response has `uuid`, `title`, `content`, `authorUuid`, `authorUsername`, `authorDisplayName` (null if the author has none), `createdAt`, `updatedAt` (when it was last edited; `createdAt` if never), `updatedByUuid`, `updatedByUsername` and `updatedByDisplayName` (who made that edit; null if no one has edited it, or their account has been deleted since), `version` (1 for a new memo, raised by every edit; sharing doesn't change it) and `tags`. Tags are stored lowercased and returned sorted.
-
-A memo you have no access to gets the same 403 `MEMO_NO_ACCESS` as one that doesn't exist, so the API doesn't reveal which memos exist. An action your role doesn't allow also gets 403, with a code and a message saying who may do it. Invalid bodies and query parameters, including unknown fields, get 422 `VALIDATION_FAILED` with `details` (see [Errors](#errors)).
-
-**Tags**
-
-- `GET /tags` lists the tags on the memos assigned to you, sorted by name, each with how many of those memos carry it. `GET /tags/shopping-lists` does the same for your shopping lists, as `listCount`.
-
-**Users**
-
-- `GET /users/me` returns your profile, with the `currency` your new shopping lists are in (an ISO 4217 code; `USD` for a new account).
-- `PATCH /users/me` changes your `displayName` (stored trimmed; `null` or only spaces removes it) or your `currency` (three capitals that the runtime's `Intl` knows, or 422), and returns your profile. Lists you already have keep their currency.
-- `DELETE /users/me` deletes your account and returns 204. It needs your current password as `{"password": "..."}`; a wrong one returns 403 and deletes nothing. Deleted with the account:
-  - the memos and shopping lists you wrote, for everyone they are assigned to, with their assignments and tag links,
-  - the assignments you made to other users' memos and lists, and your own assignments to them,
-  - your own (`CUSTOM`) products,
-  - all your sessions, and the response clears the refresh cookie.
-
-  Tags stay, and so do other users' memos and lists you edited and the items you added or checked on them, which no longer name you. Access tokens already issued keep passing authentication until they expire, but no longer find the account: `GET /users/me` returns 404. The endpoint is rate-limited per client IP like login, with its own count.
-
-- `GET /users` lists other users, sorted by username ignoring case (names that differ only in case are ordered by their exact spelling), for example to pick whom to assign a memo to. It returns only their uuid, username and display name, and never lists you. `search` matches the username or display name, ignoring case and accents: `alice` also finds `Ålice`. `limit` (1–50, 20 by default) and `offset` page through the results.
-
-**Global roles**
-
-Every user has a global role, `USER`, `MOD` or `ADMIN` (`USER` for new accounts), returned as `role` by `GET /users/me`. It is separate from the roles on memos. Global `ADMIN`s change roles with the endpoints below; anyone else gets 403 `ROLES_ADMIN_ONLY`. The first admin has to be set in the database (`UPDATE users SET role = 'ADMIN' WHERE username = '…'`). Roles are read from the database on every request that checks them, so a change takes effect at once, without logging in again.
-
-- `GET /users/roles` lists users with their global roles (uuid, username, display name and role, no email address), sorted by username like `GET /users`. Without `search` it lists only the `MOD`s and `ADMIN`s, you included; with `search`, every user whose username or display name contains it, ignoring case and accents. `limit` (1–50, 20 by default) and `offset` page through the results.
-- `PUT /users/{userUuid}/role` gives a user another role, as `{"role": "MOD"}`, and returns the user with it. Admins may change their own role too, but the last `ADMIN` can't be given another one (409 `LAST_ADMIN`), so there is always someone who can manage the system. An unknown user is 404 `USER_NOT_FOUND`.
-
-## Shopping Lists
-
-Shopping lists are shared and tagged like memos, by the same rules: whoever creates one is its author and its `ADMIN`, and the table under [Memos, Tags & Users](#memos-tags--users) says what each role may do with it (read it for "list" instead of "memo"). Someone without access to a list gets the same 403 `SHOPPING_LIST_NO_ACCESS` as for a list that doesn't exist. Every endpoint needs an access token. A list has a `title` (3–128 characters), a `description` in markdown (optional, empty when there is none, at most 21845 characters), `tags`, a `currency` (its prices' ISO 4217 code: its author's default when it was created), and the same author, `updatedBy*` and `version` fields as a memo, plus `itemCount`, `checkedCount`, `completed` (every item checked; a list without items isn't completed) and `totalMinor`, what its priced items cost together (null if none has a price).
-
-- `GET /shopping-lists` lists the lists assigned to you, newest first, a page at a time, with the same `tags`, `match`, `q`, `limit` and `cursor` as `GET /memos`; `q` matches the title or the name of any of the list's items.
-- `POST /shopping-lists/create` creates one, `{"title": "Weekend shopping", "description": "…", "tags": ["party"]}` (201).
-- `GET /shopping-lists/{listUuid}` returns your assignment to it, with the list.
-- `PATCH /shopping-lists/{listUuid}` changes the title, description and tags, with `expectedVersion` as for memos (409 `SHOPPING_LIST_CHANGED`). Its author, `ADMIN`s and `MOD`s may; others get 403 `SHOPPING_LIST_EDIT_FORBIDDEN`.
-- `PUT /shopping-lists/{listUuid}/currency`, `{"currency": "EUR"}`, sets the currency of its prices while none of its items has one: as prices are kept in the minor unit, they would change their worth (409 `SHOPPING_LIST_CURRENCY_LOCKED`). Setting the currency it has always succeeds. The same users may as for `PATCH`; it doesn't raise the `version`.
-- `DELETE /shopping-lists/{listUuid}` deletes it for everyone (204). Its author and `ADMIN`s may; others get 403 `SHOPPING_LIST_DELETE_FORBIDDEN`.
-- `POST /shopping-lists/assign`, `{"listUuid": "…", "userUuid": "…", "role": "USER"}`, shares it (201). `ADMIN`s may give any role, `MOD`s only `USER` (403 `SHOPPING_LIST_ASSIGN_FORBIDDEN` or `SHOPPING_LIST_ROLE_NOT_ASSIGNABLE`). A second assignment is 409 `SHOPPING_LIST_ALREADY_ASSIGNED`, an unknown user 404 `USER_NOT_FOUND`.
-- `GET /shopping-lists/{listUuid}/assignments` lists everyone it is shared with, oldest assignment first.
-- `DELETE /shopping-lists/{listUuid}/assignments/{userUuid}` removes an assignment, by the memo rules (204): 403 `SHOPPING_LIST_AUTHOR_NOT_REMOVABLE` or `SHOPPING_LIST_ASSIGNMENT_REMOVE_FORBIDDEN`, 404 `SHOPPING_LIST_NOT_ASSIGNED`.
-
-**Items.** An item has a `name` (1–64 characters, stored trimmed), a `quantity` (0.01–9999.99, at most 2 decimals; 1 unless set) of a `unit` (`PIECE`, the default, `KG`, `L`, `PACK` or `M`), and optionally a `description` (up to 256), a `unitPriceMinor`, the price of one unit in the minor unit of the list's currency (grosze for PLN), and a `categoryUuid`. An item costs `quantity × unitPriceMinor`, rounded half up to the minor unit; a list's `totalMinor` adds these up. Picked from a product, it keeps its own copy of the name, category and unit, and a `productUuid` link with its `source` (`SYSTEM` or `CUSTOM`); renaming or deleting the product never changes the list, and deleting it only clears the link. Checking or editing items doesn't change the list's `version`, so it never blocks an edit of the title.
-
-- `GET /shopping-lists/{listUuid}/items` lists the items, oldest first, for anyone with access to the list.
-- `POST /shopping-lists/{listUuid}/items` adds one (201): `{"name": "Milk", "quantity": 2, "unit": "L", "unitPriceMinor": 399, "categoryUuid": "…", "productUuid": "…"}`. `productUuid` must be a `SYSTEM` product or one of yours: anyone else's is 404 `PRODUCT_NOT_FOUND`, like an unknown category (404 `CATEGORY_NOT_FOUND`). A list has at most 200 items (409 `SHOPPING_LIST_FULL`).
-- `PATCH /shopping-lists/{listUuid}/items/{itemUuid}` changes an item; `null` removes an optional field (not `quantity` or `unit`, which every item has). The last change wins. `DELETE` deletes it (204).
-- Adding, changing and deleting items is for the list's author, `ADMIN`s and `MOD`s (403 `SHOPPING_LIST_EDIT_FORBIDDEN`). An item the list doesn't have is 404 `SHOPPING_LIST_ITEM_NOT_FOUND`.
-- `PUT /shopping-lists/{listUuid}/items/{itemUuid}/checked`, `{"checked": true}`, checks or unchecks an item, which anyone with access to the list may. It sets the state sent, not the opposite, so two people checking the same item at once don't undo each other, and the item keeps `checkedBy*` and `checkedAt` of whoever checked it first.
-
-## Shopping Catalog
-
-The categories and products that shopping lists will be built from. Every endpoint needs an access token. Names are stored trimmed, are at most 64 characters long, and are unique ignoring case and accents (`Café` and `cafe` clash), among the categories, among the `SYSTEM` products, and among each user's own products.
-
-**Categories** are the same for everyone, in an order that global `MOD`s and `ADMIN`s set, like the aisles of a shop. Anyone may list them; changing them needs the global role `MOD` or `ADMIN` (403 `CATALOG_MOD_ONLY` otherwise).
-
-- `GET /shopping-categories` lists them in their order, as `{ uuid, name }`.
-- `POST /shopping-categories` adds one, `{"name": "Dairy"}`, after all the others (201). A name taken is 409 `CATEGORY_NAME_TAKEN`.
-- `PATCH /shopping-categories/{categoryUuid}` renames one; `DELETE` deletes one (204), and its products stay, without a category. An unknown category is 404 `CATEGORY_NOT_FOUND`.
-- `PUT /shopping-categories/order` sets the order, `{"uuids": [...]}` with every category's uuid once, and returns the categories in it. If a category was added or deleted since the caller loaded them, nothing changes (409 `CATEGORY_ORDER_CHANGED`); a uuid listed twice is 422.
-
-**Products** are what a user picks for a shopping list: `SYSTEM` ones, which everyone sees and global `MOD`s and `ADMIN`s manage, and each user's own `CUSTOM` ones, which only they see and manage. A product has a `name`, the `categoryUuid` it goes in by default (or null), the `unit` its items start with (`PIECE` unless set) and its `source`.
-
-- `GET /products` lists products by name, `SYSTEM` before `CUSTOM` for equal names: `source=all` (the default) the `SYSTEM` ones and yours, `system` or `mine` only one of them. Nobody else's `CUSTOM` products are ever listed. `search` matches part of the name, ignoring case and accents. `limit` (1–50, 20 by default) and `offset` page through the results.
-- `POST /products` adds one, `{"name": "Oat milk", "categoryUuid": "…", "unit": "L", "source": "CUSTOM"}` (201). `SYSTEM` needs the global role `MOD` or `ADMIN` (403 `CATALOG_MOD_ONLY`). A name taken is 409 `PRODUCT_NAME_TAKEN`, an unknown category 404 `CATEGORY_NOT_FOUND`.
-- `PATCH /products/{productUuid}` changes the name, the unit or the category (`null` removes it); `DELETE` deletes the product (204). A `SYSTEM` product needs the global role `MOD` or `ADMIN`; a `CUSTOM` one is only found by its owner: for anyone else it is 404 `PRODUCT_NOT_FOUND`, like a product that doesn't exist.
-
-## System Settings
-
-Only global `ADMIN`s (see [Global roles](#memos-tags--users)) may change the system settings.
-
-- `GET /settings` returns the system settings. It needs no access token, so that a client can tell before anyone logs in whether registration is open.
-- `PATCH /settings` changes them and returns them all. It needs the access token of a global `ADMIN`; anyone else gets 403 `SETTINGS_ADMIN_ONLY`. Settings left out stay as they are.
-
-| Setting               | Default | Meaning                                                                                       |
-| --------------------- | ------- | --------------------------------------------------------------------------------------------- |
-| `registrationEnabled` | `true`  | Whether `POST /auth/register` creates accounts. Turning it off doesn't affect existing users. |
-
-The settings are one row of the `system_settings` table, which a migration creates; without it every setting has its default.
-
-## Errors
-
-Every error response has the same body: a `code`, a stable name for what went wrong, and a `message`, an English sentence for people. Clients should tell errors apart by `code`, since messages may be reworded. A 422 also has `details`, the invalid fields keyed like `body.title`, each with tsoa's English `message` and the `value` sent:
-
-```json
-{
-  "code": "VALIDATION_FAILED",
-  "message": "Validation failed",
-  "details": {
-    "body.title": {
-      "message": "Please provide a title that is at least 3 characters long",
-      "value": "a"
-    }
-  }
-}
-```
-
-The codes are the `ErrorCode` type in `src/errors.ts`, and in the OpenAPI spec and `generated/api.ts`. How they are defined, the rules for them, and how to add one are in [docs/error-codes.md](docs/error-codes.md):
-
-| Status | Code                                        | When                                                                                     |
-| ------ | ------------------------------------------- | ---------------------------------------------------------------------------------------- |
-| 400    | `VALUE_TOO_LONG`                            | A value is too long for the database                                                     |
-| 400    | `REFERENCE_MISSING`                         | Something the request refers to was deleted meanwhile                                    |
-| 4xx    | `BAD_REQUEST`                               | The request itself is malformed, e.g. invalid JSON or a body that is too large           |
-| 401    | `TOKEN_MISSING`                             | No access token was sent                                                                 |
-| 401    | `TOKEN_INVALID`                             | The access token is invalid or expired                                                   |
-| 401    | `REFRESH_TOKEN_MISSING`                     | No refresh token cookie was sent                                                         |
-| 401    | `REFRESH_TOKEN_INVALID`                     | The refresh token is invalid, unknown (revoked), or belongs to another user              |
-| 401    | `REFRESH_TOKEN_REUSED`                      | The refresh token was already used                                                       |
-| 401    | `REFRESH_TOKEN_EXPIRED`                     | The refresh token has expired                                                            |
-| 401    | `INVALID_CREDENTIALS`                       | Wrong username or password at login                                                      |
-| 403    | `REGISTRATION_CLOSED`                       | Registration is turned off                                                               |
-| 403    | `INCORRECT_PASSWORD`                        | Wrong password when deleting your account                                                |
-| 403    | `SETTINGS_ADMIN_ONLY`                       | Only global `ADMIN`s may change the system settings                                      |
-| 403    | `TOKENS_ADMIN_ONLY`                         | Only global `ADMIN`s may revoke expired tokens                                           |
-| 403    | `ROLES_ADMIN_ONLY`                          | Only global `ADMIN`s may list or change global roles                                     |
-| 403    | `CATALOG_MOD_ONLY`                          | Only global `MOD`s and `ADMIN`s may change the shopping categories and `SYSTEM` products |
-| 403    | `MEMO_NO_ACCESS`                            | The memo doesn't exist, or you have no access to it                                      |
-| 403    | `MEMO_EDIT_FORBIDDEN`                       | Your role doesn't allow editing the memo                                                 |
-| 403    | `MEMO_DELETE_FORBIDDEN`                     | Your role doesn't allow deleting the memo                                                |
-| 403    | `MEMO_ASSIGN_FORBIDDEN`                     | Your role doesn't allow assigning the memo                                               |
-| 403    | `ROLE_NOT_ASSIGNABLE`                       | Your role doesn't allow assigning that role                                              |
-| 403    | `AUTHOR_NOT_REMOVABLE`                      | The author's assignment can't be removed                                                 |
-| 403    | `ASSIGNMENT_REMOVE_FORBIDDEN`               | Your role doesn't allow removing that assignment                                         |
-| 403    | `SHOPPING_LIST_NO_ACCESS`                   | The shopping list doesn't exist, or you have no access to it                             |
-| 403    | `SHOPPING_LIST_EDIT_FORBIDDEN`              | Your role doesn't allow editing the shopping list                                        |
-| 403    | `SHOPPING_LIST_DELETE_FORBIDDEN`            | Your role doesn't allow deleting the shopping list                                       |
-| 403    | `SHOPPING_LIST_ASSIGN_FORBIDDEN`            | Your role doesn't allow assigning the shopping list                                      |
-| 403    | `SHOPPING_LIST_ROLE_NOT_ASSIGNABLE`         | Your role on the shopping list doesn't allow assigning that role                         |
-| 403    | `SHOPPING_LIST_AUTHOR_NOT_REMOVABLE`        | The shopping list's author's assignment can't be removed                                 |
-| 403    | `SHOPPING_LIST_ASSIGNMENT_REMOVE_FORBIDDEN` | Your role doesn't allow removing that assignment to the shopping list                    |
-| 404    | `ROUTE_NOT_FOUND`                           | No such endpoint                                                                         |
-| 404    | `USER_NOT_FOUND`                            | The user doesn't exist                                                                   |
-| 404    | `NOT_ASSIGNED`                              | The user isn't assigned to the memo                                                      |
-| 404    | `SHOPPING_LIST_NOT_ASSIGNED`                | The user isn't assigned to the shopping list                                             |
-| 404    | `SHOPPING_LIST_ITEM_NOT_FOUND`              | The shopping list has no such item                                                       |
-| 404    | `CATEGORY_NOT_FOUND`                        | The shopping category doesn't exist                                                      |
-| 404    | `PRODUCT_NOT_FOUND`                         | The product doesn't exist, or is another user's own                                      |
-| 404    | `RESOURCE_NOT_FOUND`                        | Something the request needs was deleted meanwhile                                        |
-| 409    | `USERNAME_TAKEN`                            | The username is already taken                                                            |
-| 409    | `DUPLICATE_VALUE`                           | A value that must be unique is already used, such as a registered email address          |
-| 409    | `MEMO_CHANGED`                              | The memo changed since the `expectedVersion` the edit was made to                        |
-| 409    | `ALREADY_ASSIGNED`                          | The user is already assigned to the memo                                                 |
-| 409    | `SHOPPING_LIST_CHANGED`                     | The shopping list changed since the `expectedVersion` the edit was made to               |
-| 409    | `SHOPPING_LIST_ALREADY_ASSIGNED`            | The user is already assigned to the shopping list                                        |
-| 409    | `SHOPPING_LIST_FULL`                        | The shopping list already has 200 items                                                  |
-| 409    | `SHOPPING_LIST_CURRENCY_LOCKED`             | The shopping list's currency can't change once its items have prices                     |
-| 409    | `LAST_ADMIN`                                | The last global `ADMIN` can't be given another role                                      |
-| 409    | `CATEGORY_NAME_TAKEN`                       | A shopping category with this name already exists                                        |
-| 409    | `PRODUCT_NAME_TAKEN`                        | A product with this name already exists (among the `SYSTEM` products, or among yours)    |
-| 409    | `CATEGORY_ORDER_CHANGED`                    | A shopping category was added or deleted since the order was loaded                      |
-| 422    | `VALIDATION_FAILED`                         | Invalid body or query parameters; see `details`                                          |
-| 429    | `TOO_MANY_REQUESTS`                         | Over the rate limit                                                                      |
-| 500    | `INTERNAL_ERROR`                            | Anything unexpected; the details are only logged                                         |
-
-## Logging
-
-Requests are logged in Apache `combined` format to `access.log`, rotated daily, in the `logs` folder of the working directory. Set `ACCESS_LOG_DIR` to use another folder (a relative path is resolved against the working directory). File logging is off when `NODE_ENV=test`, unless `ACCESS_LOG_ENABLED=true` is set; `ACCESS_LOG_ENABLED=false` turns it off in any environment.
-
-Outside production and tests, requests are also logged to the console in a short, colored format.
-
-## Health Checks & Shutdown
-
-For load balancers and orchestrators, without auth and not in the access log:
-
-- `GET /health` (liveness): `200 {"status":"ok"}` while the process is running. It doesn't touch the database.
-- `GET /health/ready` (readiness): `200 {"status":"ok"}` when the database answers, `503 {"status":"unavailable"}` when it doesn't.
-
-On `SIGTERM` or `SIGINT` the server stops accepting connections, lets requests in progress finish, closes the database pool and exits. If that takes longer than 10 seconds, or a second signal arrives, it exits right away with code 1.
-
-## OpenAPI / Swagger
-
-After changing a controller or DTO, regenerate the OpenAPI spec and routes (this is also part of `build`), then commit both files. CI fails if they are out of date.
-
-```bash
-npm run tsoa:spec
-npm run tsoa:routes
-```
-
-The generated spec is available at `src/docs/swagger.json`, and the running app serves Swagger UI at `/docs`. It is off when `NODE_ENV=production`, unless `DOCS_ENABLED=true` is set; `DOCS_ENABLED=false` turns it off in any environment.
-
-## API Types
-
-`generated/api.ts` holds TypeScript types (and a fetch client) for the API, generated from `src/docs/swagger.json`. It is committed because [memotag-pwa](https://github.com/lucasdee/memotag-pwa) takes its API types from it. After regenerating the spec, regenerate this file too (this is also part of `build`) and commit it. CI fails if it is out of date.
-
-```bash
-npm run types:generate
-```
-
-## Testing
-
-The tests need no `.env`: their settings are in `vitest.config.mts`. They form two Vitest projects:
-
-- `unit`: mocks Prisma or the repositories, and needs no database.
-- `db`: files named `*.db.test.ts`. They run against a throwaway MariaDB in Docker, defined in `compose.test.yml`. Before these tests, the database is started on `127.0.0.1:3308` (set `TEST_DB_PORT` to change the port) and the migrations are applied. Every test starts with an empty database. The container keeps running for the next run. Its data lives in memory, so removing it resets it.
-
-The database in `.env` is never touched by the tests.
-
-Run all tests in watch mode (needs Docker):
-
-```bash
-npm run test
-```
-
-Run only the unit tests, without Docker, or only the database tests:
-
-```bash
-npm run test:unit
-npm run test:db
-```
-
-Run all tests once, with coverage:
-
-```bash
-npm run test:coverage
-```
-
-Remove the test database:
-
-```bash
-npm run test:db:down
-```
-
-## Lint & Format Code
-
-Check, or fix what can be fixed:
-
-```bash
-npm run lint
-npm run format:check
-npm run typecheck:test   # the tests, which the build leaves out
-npm run lint:fix
-npm run format
-```
-
-## Continuous Integration
-
-CI (`.github/workflows/ci.yml`) runs on pushes to `main` and on pull requests. It fails on high or critical `npm audit` advisories, builds the project with the settings of `.env.example`, checks that the committed `swagger.json`, `routes.ts` and `generated/api.ts` match what the build generates, and runs lint, the Prettier check, the type check of the tests, and all tests with coverage.
-
-The database tests start the MariaDB of `compose.test.yml` themselves, as they do locally, and apply the migrations to it. So they fail if a migration doesn't apply, and `migrations.db.test.ts` fails if the result differs from `schema.prisma`, for example after a schema change without a migration.
+The OpenAPI spec, routes and API types are committed, so there's nothing to generate for them (see [docs/development.md](docs/development.md)).
+
+## Scripts
+
+| Script                                                               | What it does                                                          |
+| -------------------------------------------------------------------- | --------------------------------------------------------------------- |
+| `npm run dev`                                                        | Development server with hot reload                                    |
+| `npm run build`, `npm run start`                                     | Generate the client, spec, routes and types, compile, and run `dist/` |
+| `npm run test:unit`                                                  | Unit tests, no Docker needed                                          |
+| `npm run test:db`                                                    | Database tests against a MariaDB in Docker                            |
+| `npm run test:coverage`                                              | All tests once, with coverage, as CI runs them                        |
+| `npm run lint`, `npm run format:check`                               | ESLint and the Prettier check (`lint:fix` and `format` fix)           |
+| `npm run typecheck:test`                                             | Type-check the tests, which the build leaves out                      |
+| `npm run tsoa:spec`, `npm run tsoa:routes`, `npm run types:generate` | Regenerate the committed spec, routes and API types                   |
+
+## Documentation
+
+| Document                                        | What's in it                                                                 |
+| ----------------------------------------------- | ---------------------------------------------------------------------------- |
+| [configuration.md](docs/configuration.md)       | Every environment variable, and what `NODE_ENV` changes                      |
+| [endpoints.md](docs/endpoints.md)               | The endpoints, the permissions on memos and lists, and the rules behind them |
+| [auth.md](docs/auth.md)                         | Registering, logging in, refresh tokens, the cookie, rate limits             |
+| [error-codes.md](docs/error-codes.md)           | Every error code, and how to add one                                         |
+| [memo-list-paging.md](docs/memo-list-paging.md) | How the memo list is paged and searched, and its index                       |
+| [database.md](docs/database.md)                 | Migrations, copying a database, the `users` collation                        |
+| [deployment.md](docs/deployment.md)             | Production builds, automatic deployment, logs, health checks, shutdown       |
+| [development.md](docs/development.md)           | Generated files, tests, lint, CI                                             |
+
+How the code is put together, its invariants and the git workflow are in [CLAUDE.md](CLAUDE.md).
 
 ## License
 
