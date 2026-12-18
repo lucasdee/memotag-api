@@ -10,6 +10,7 @@ import {
   ShoppingListItemUpdateRequest,
 } from '../dtos/shoppingList.dto';
 import { ConflictError, ForbiddenError, NotFoundError } from '../errors';
+import { bodyValidationError } from '../utils/bodyValidationError';
 import { normalizeName, normalizeOptionalText } from '../utils/name';
 import { canEdit } from './sharing';
 import { shoppingListService } from './shoppingList.service';
@@ -23,8 +24,9 @@ const toItem = (item: PublicItem): ShoppingListItem => ({
   uuid: item.uuid,
   name: item.name,
   description: item.description,
-  quantity: item.quantity,
-  priceMinor: item.priceMinor,
+  quantity: item.amount.toNumber(),
+  unit: item.unit,
+  unitPriceMinor: item.unitPriceMinor,
   categoryUuid: item.category?.uuid ?? null,
   productUuid: item.systemProduct?.uuid ?? item.userProduct?.uuid ?? null,
   source: item.systemProduct ? 'SYSTEM' : item.userProduct ? 'CUSTOM' : null,
@@ -44,12 +46,27 @@ const categoryIdOf = async (uuid: string | null | undefined) => {
   return id;
 };
 
+/**
+ * A quantity as stored, in a DECIMAL(6,2). tsoa checked its range but can't limit its decimals,
+ * and the column would round 1.005 silently, so more than 2 are refused. The tolerance lets
+ * through what binary floats can't write exactly: 0.29 * 100 is 28.999999999999996.
+ */
+const normalizeQuantity = (quantity: number | undefined): number | undefined => {
+  if (quantity === undefined) return undefined;
+  const hundredths = Math.round(quantity * 100);
+  if (Math.abs(quantity * 100 - hundredths) > 1e-6) {
+    throw bodyValidationError('quantity', 'Please provide a quantity with at most 2 decimals');
+  }
+  return hundredths / 100;
+};
+
 /** An item's fields as stored: names trimmed and in NFC, empty optional texts as none. */
 const normalizeFields = async (changes: ShoppingListItemUpdateRequest): Promise<ItemFields> => ({
   name: changes.name === undefined ? undefined : normalizeName(changes.name),
   description: normalizeOptionalText(changes.description, 'description', 256),
-  quantity: normalizeOptionalText(changes.quantity, 'quantity', 32),
-  priceMinor: changes.priceMinor,
+  amount: normalizeQuantity(changes.quantity),
+  unit: changes.unit,
+  unitPriceMinor: changes.unitPriceMinor,
   categoryId: await categoryIdOf(changes.categoryUuid),
 });
 

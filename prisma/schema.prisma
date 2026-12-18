@@ -16,6 +16,17 @@ enum Role {
   ADMIN
 }
 
+// What a shopping list item's quantity counts, and what its unit price is per. There are no
+// smaller units (g, ml): a price per gram in grosze would be too coarse, and 2 decimals of a kg
+// or a litre are fine enough for shopping.
+enum ItemUnit {
+  PIECE
+  KG
+  L
+  PACK
+  M
+}
+
 // The table compares bytes (utf8mb4_bin, set in the migration 20261202120000_users_table_binary,
 // as Prisma can't declare a collation), so usernames are case-sensitive. A changed column takes
 // the table's collation, so migrations generated for this model need no edits. The service
@@ -161,6 +172,8 @@ model SystemProduct {
   name       String            @unique @db.VarChar(64)
   category   ShoppingCategory? @relation(fields: [categoryId], references: [id], onDelete: SetNull)
   categoryId Int?              @db.UnsignedInt
+  // The unit an item picked from it starts with.
+  unit       ItemUnit          @default(PIECE)
   createdAt  DateTime          @default(now())
   updatedAt  DateTime          @updatedAt
   items      ShoppingListItem[]
@@ -179,6 +192,8 @@ model UserProduct {
   name       String            @db.VarChar(64)
   category   ShoppingCategory? @relation(fields: [categoryId], references: [id], onDelete: SetNull)
   categoryId Int?              @db.UnsignedInt
+  // The unit an item picked from it starts with.
+  unit       ItemUnit          @default(PIECE)
   createdAt  DateTime          @default(now())
   updatedAt  DateTime          @updatedAt
   items      ShoppingListItem[]
@@ -250,9 +265,16 @@ model ShoppingListItem {
   listId          Int               @db.UnsignedInt
   name            String            @db.VarChar(64)
   description     String?           @db.VarChar(256)
-  // Free text, such as "2 kg".
+  // How many units, such as 0.73 (kg); the API calls it quantity. The item costs
+  // ROUND(amount * unitPriceMinor), rounded per item like a receipt.
+  amount          Decimal           @default(1) @db.Decimal(6, 2)
+  unit            ItemUnit          @default(PIECE)
+  // The price of one unit, in the currency's minor unit (grosze for PLN).
+  unitPriceMinor  Int?              @db.UnsignedInt
+  // Unused: the free-text quantity and the whole item's price from before units, which the
+  // migration 20261218120000_item_quantity_units moved to description and unitPriceMinor. They
+  // stay until that release is in production, as the release before it still writes them.
   quantity        String?           @db.VarChar(32)
-  // For the whole item, in the currency's minor unit (grosze for PLN), so no rounding is needed.
   priceMinor      Int?              @db.UnsignedInt
   category        ShoppingCategory? @relation(fields: [categoryId], references: [id], onDelete: SetNull)
   categoryId      Int?              @db.UnsignedInt

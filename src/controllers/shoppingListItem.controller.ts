@@ -44,8 +44,8 @@ export class ShoppingListItemsController extends Controller {
 
   /**
    * Adds an item to a shopping list: typed in, or picked from a product (`productUuid`, with the
-   * product's name and category sent too). Only the list's author, ADMINs and MODs can do this,
-   * and a list has at most 200 items.
+   * product's name, category and unit sent too). Only the list's author, ADMINs and MODs can do
+   * this, and a list has at most 200 items.
    */
   @Post('{listUuid}/items')
   @Security('jwt')
@@ -62,8 +62,8 @@ export class ShoppingListItemsController extends Controller {
   }
 
   /**
-   * Changes an item's name, description, quantity, price or category; null removes an optional
-   * one. Only the list's author, ADMINs and MODs can do this. The last change wins.
+   * Changes an item's name, description, quantity, unit, unit price or category; null removes an
+   * optional one. Only the list's author, ADMINs and MODs can do this. The last change wins.
    */
   @Patch('{listUuid}/items/{itemUuid}')
   @Security('jwt')

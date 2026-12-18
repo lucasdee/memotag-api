@@ -338,8 +338,19 @@
 				"type": "object",
 				"additionalProperties": false
 			},
+			"ItemUnit": {
+				"type": "string",
+				"enum": [
+					"PIECE",
+					"KG",
+					"L",
+					"PACK",
+					"M"
+				],
+				"description": "What an item's quantity counts, and what its unit price is per: pieces, kilograms, litres,\npacks or metres."
+			},
 			"ShoppingListItem": {
-				"description": "An item on a shopping list. Its name and category are its own: picked from a product, they\nwere copied, and `productUuid` links to that product while it exists.",
+				"description": "An item on a shopping list. Its name and category are its own: picked from a product, they\nwere copied, and `productUuid` links to that product while it exists. It costs its quantity\ntimes its unit price, rounded half up to the minor unit.",
 				"properties": {
 					"uuid": {
 						"type": "string",
@@ -355,17 +366,21 @@
 						"example": "The organic one"
 					},
 					"quantity": {
-						"type": "string",
-						"nullable": true,
-						"description": "Free text, such as \"2 kg\".",
-						"example": "2 l"
+						"type": "number",
+						"format": "double",
+						"description": "How many units, with at most 2 decimals; 1 unless set.",
+						"example": 2
 					},
-					"priceMinor": {
+					"unit": {
+						"$ref": "#/components/schemas/ItemUnit",
+						"example": "L"
+					},
+					"unitPriceMinor": {
 						"type": "number",
 						"format": "double",
 						"nullable": true,
-						"description": "The price of the whole item, in the currency's minor unit (grosze for PLN).",
-						"example": 799
+						"description": "The price of one unit, in the currency's minor unit (grosze for PLN).",
+						"example": 399
 					},
 					"categoryUuid": {
 						"type": "string",
@@ -427,7 +442,8 @@
 					"name",
 					"description",
 					"quantity",
-					"priceMinor",
+					"unit",
+					"unitPriceMinor",
 					"categoryUuid",
 					"productUuid",
 					"source",
@@ -442,7 +458,7 @@
 				"additionalProperties": false
 			},
 			"ShoppingListItemCreateRequest": {
-				"description": "A new item. Picked from a product, the client sends its name and category too.",
+				"description": "A new item. Picked from a product, the client sends its name, category and unit too.",
 				"properties": {
 					"name": {
 						"type": "string",
@@ -457,15 +473,23 @@
 						"maxLength": 256
 					},
 					"quantity": {
-						"type": "string",
-						"example": "2 l",
-						"maxLength": 32
+						"type": "number",
+						"format": "float",
+						"description": "How many units, with at most 2 decimals. Left out, 1.",
+						"example": 2,
+						"minimum": 0.01,
+						"maximum": 9999.99
 					},
-					"priceMinor": {
+					"unit": {
+						"$ref": "#/components/schemas/ItemUnit",
+						"description": "Left out, PIECE.",
+						"example": "L"
+					},
+					"unitPriceMinor": {
 						"type": "integer",
 						"format": "int32",
-						"description": "The price of the whole item, in the currency's minor unit.",
-						"example": 799,
+						"description": "The price of one unit, in the currency's minor unit.",
+						"example": 399,
 						"minimum": 0,
 						"maximum": 999999999
 					},
@@ -502,16 +526,23 @@
 						"maxLength": 256
 					},
 					"quantity": {
-						"type": "string",
-						"nullable": true,
-						"example": "3 l",
-						"maxLength": 32
+						"type": "number",
+						"format": "float",
+						"description": "How many units, with at most 2 decimals.",
+						"example": 3,
+						"minimum": 0.01,
+						"maximum": 9999.99
 					},
-					"priceMinor": {
+					"unit": {
+						"$ref": "#/components/schemas/ItemUnit",
+						"example": "L"
+					},
+					"unitPriceMinor": {
 						"type": "integer",
 						"format": "int32",
 						"nullable": true,
-						"example": 1199,
+						"description": "The price of one unit; null removes it.",
+						"example": 449,
 						"minimum": 0,
 						"maximum": 999999999
 					},
@@ -629,6 +660,13 @@
 						"type": "boolean",
 						"description": "Whether every item is checked. A list without items isn't completed.",
 						"example": false
+					},
+					"totalMinor": {
+						"type": "number",
+						"format": "double",
+						"nullable": true,
+						"description": "What the priced items cost together, in the currency's minor unit: each item's quantity times\nits unit price, rounded half up per item. Null if no item has a price.",
+						"example": 3247
 					}
 				},
 				"required": [
@@ -647,7 +685,8 @@
 					"tags",
 					"itemCount",
 					"checkedCount",
-					"completed"
+					"completed",
+					"totalMinor"
 				],
 				"type": "object",
 				"additionalProperties": false
@@ -997,6 +1036,11 @@
 						"description": "The category the product goes in by default; null if it has none.",
 						"example": "7c9e6679-7425-40de-944b-e07fc1f90ae7"
 					},
+					"unit": {
+						"$ref": "#/components/schemas/ItemUnit",
+						"description": "The unit an item picked from it starts with.",
+						"example": "L"
+					},
 					"source": {
 						"type": "string",
 						"enum": [
@@ -1010,6 +1054,7 @@
 					"uuid",
 					"name",
 					"categoryUuid",
+					"unit",
 					"source"
 				],
 				"type": "object",
@@ -1029,6 +1074,11 @@
 						"type": "string",
 						"description": "The category the product goes in by default. Left out, it has none.",
 						"example": "7c9e6679-7425-40de-944b-e07fc1f90ae7"
+					},
+					"unit": {
+						"$ref": "#/components/schemas/ItemUnit",
+						"description": "The unit an item picked from it starts with. Left out, PIECE.",
+						"example": "L"
 					},
 					"source": {
 						"type": "string",
@@ -1062,6 +1112,11 @@
 						"nullable": true,
 						"description": "The category the product goes in by default; null for none.",
 						"example": null
+					},
+					"unit": {
+						"$ref": "#/components/schemas/ItemUnit",
+						"description": "The unit an item picked from it starts with.",
+						"example": "KG"
 					}
 				},
 				"type": "object",
@@ -1953,7 +2008,7 @@
 						}
 					}
 				},
-				"description": "Adds an item to a shopping list: typed in, or picked from a product (`productUuid`, with the\nproduct's name and category sent too). Only the list's author, ADMINs and MODs can do this,\nand a list has at most 200 items.",
+				"description": "Adds an item to a shopping list: typed in, or picked from a product (`productUuid`, with the\nproduct's name, category and unit sent too). Only the list's author, ADMINs and MODs can do\nthis, and a list has at most 200 items.",
 				"tags": [
 					"Shopping lists"
 				],
@@ -2019,7 +2074,7 @@
 						}
 					}
 				},
-				"description": "Changes an item's name, description, quantity, price or category; null removes an optional\none. Only the list's author, ADMINs and MODs can do this. The last change wins.",
+				"description": "Changes an item's name, description, quantity, unit, unit price or category; null removes an\noptional one. Only the list's author, ADMINs and MODs can do this. The last change wins.",
 				"tags": [
 					"Shopping lists"
 				],

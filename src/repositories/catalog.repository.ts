@@ -1,5 +1,6 @@
 import { prisma } from '../config/db';
 import { Prisma } from '../generated/prisma/client';
+import type { ItemUnit } from '../generated/prisma/enums';
 import type {
   ShoppingCategoryGetPayload,
   ShoppingCategoryOrderByWithRelationInput,
@@ -19,6 +20,7 @@ export const publicCategorySelect = { uuid: true, name: true } satisfies Shoppin
 const publicProductSelect = {
   uuid: true,
   name: true,
+  unit: true,
   category: { select: { uuid: true } },
 } satisfies SystemProductSelect & UserProductSelect;
 
@@ -33,6 +35,7 @@ export type ProductRow = {
   uuid: string;
   name: string;
   categoryUuid: string | null;
+  unit: ItemUnit;
   source: 'SYSTEM' | 'CUSTOM';
 };
 
@@ -40,7 +43,7 @@ export type ProductRow = {
 type ProductOwner = { source: 'SYSTEM' } | { source: 'CUSTOM'; userId: number };
 
 /** Fields of a product to change. Undefined ones stay; a null category removes it. */
-type ProductChanges = { name?: string; categoryId?: number | null };
+type ProductChanges = { name?: string; categoryId?: number | null; unit?: ItemUnit };
 
 /** Categories in their order: by position, then name for equal positions. */
 const categoryOrder = [
@@ -151,13 +154,13 @@ class CatalogRepository {
     const parts: Prisma.Sql[] = [];
     if (source !== 'mine') {
       parts.push(Prisma.sql`
-        SELECT p.uuid, p.name, c.uuid AS categoryUuid, 'SYSTEM' AS source
+        SELECT p.uuid, p.name, c.uuid AS categoryUuid, p.unit, 'SYSTEM' AS source
         FROM system_products p LEFT JOIN shopping_categories c ON c.id = p.categoryId
         WHERE ${matches}`);
     }
     if (source !== 'system') {
       parts.push(Prisma.sql`
-        SELECT p.uuid, p.name, c.uuid AS categoryUuid, 'CUSTOM' AS source
+        SELECT p.uuid, p.name, c.uuid AS categoryUuid, p.unit, 'CUSTOM' AS source
         FROM user_products p LEFT JOIN shopping_categories c ON c.id = p.categoryId
         WHERE p.userId = ${userId} AND ${matches}`);
     }
@@ -194,8 +197,15 @@ class CatalogRepository {
   }
 
   /** A duplicate name fails on the unique index (P2002). */
-  async createSystemProduct(name: string, categoryId: number | null): Promise<PublicProduct> {
-    return prisma.systemProduct.create({ data: { name, categoryId }, select: publicProductSelect });
+  async createSystemProduct(
+    name: string,
+    categoryId: number | null,
+    unit?: ItemUnit,
+  ): Promise<PublicProduct> {
+    return prisma.systemProduct.create({
+      data: { name, categoryId, unit },
+      select: publicProductSelect,
+    });
   }
 
   /** A duplicate name among the user's products fails on the unique index (P2002). */
@@ -203,9 +213,10 @@ class CatalogRepository {
     userId: number,
     name: string,
     categoryId: number | null,
+    unit?: ItemUnit,
   ): Promise<PublicProduct> {
     return prisma.userProduct.create({
-      data: { userId, name, categoryId },
+      data: { userId, name, categoryId, unit },
       select: publicProductSelect,
     });
   }

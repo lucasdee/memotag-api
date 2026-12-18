@@ -154,14 +154,20 @@ const models: TsoaRoute.Models = {
         "additionalProperties": false,
     },
     // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+    "ItemUnit": {
+        "dataType": "refAlias",
+        "type": {"dataType":"union","subSchemas":[{"dataType":"enum","enums":["PIECE"]},{"dataType":"enum","enums":["KG"]},{"dataType":"enum","enums":["L"]},{"dataType":"enum","enums":["PACK"]},{"dataType":"enum","enums":["M"]}],"validators":{}},
+    },
+    // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
     "ShoppingListItem": {
         "dataType": "refObject",
         "properties": {
             "uuid": {"dataType":"string","required":true},
             "name": {"dataType":"string","required":true},
             "description": {"dataType":"union","subSchemas":[{"dataType":"string"},{"dataType":"enum","enums":[null]}],"required":true},
-            "quantity": {"dataType":"union","subSchemas":[{"dataType":"string"},{"dataType":"enum","enums":[null]}],"required":true},
-            "priceMinor": {"dataType":"union","subSchemas":[{"dataType":"double"},{"dataType":"enum","enums":[null]}],"required":true},
+            "quantity": {"dataType":"double","required":true},
+            "unit": {"ref":"ItemUnit","required":true},
+            "unitPriceMinor": {"dataType":"union","subSchemas":[{"dataType":"double"},{"dataType":"enum","enums":[null]}],"required":true},
             "categoryUuid": {"dataType":"union","subSchemas":[{"dataType":"string"},{"dataType":"enum","enums":[null]}],"required":true},
             "productUuid": {"dataType":"union","subSchemas":[{"dataType":"string"},{"dataType":"enum","enums":[null]}],"required":true},
             "source": {"dataType":"union","subSchemas":[{"dataType":"enum","enums":["SYSTEM"]},{"dataType":"enum","enums":["CUSTOM"]},{"dataType":"enum","enums":[null]}],"required":true},
@@ -180,8 +186,9 @@ const models: TsoaRoute.Models = {
         "properties": {
             "name": {"dataType":"string","required":true,"validators":{"isString":{"errorMsg":"Please provide a valid name"},"minLength":{"errorMsg":"Please provide a name that is at least 1 character long","value":1},"maxLength":{"errorMsg":"Please provide a name that is at most 64 characters long","value":64}}},
             "description": {"dataType":"string","validators":{"isString":{"errorMsg":"Please provide a valid description"},"maxLength":{"errorMsg":"Please provide a description that is at most 256 characters long","value":256}}},
-            "quantity": {"dataType":"string","validators":{"isString":{"errorMsg":"Please provide a valid quantity"},"maxLength":{"errorMsg":"Please provide a quantity that is at most 32 characters long","value":32}}},
-            "priceMinor": {"dataType":"integer","validators":{"isInt":{"errorMsg":"Please provide the price as a whole number of the currency's minor unit"},"minimum":{"errorMsg":"Please provide a price of at least 0","value":0},"maximum":{"errorMsg":"Please provide a price of at most 999999999","value":999999999}}},
+            "quantity": {"dataType":"float","validators":{"isFloat":{"errorMsg":"Please provide the quantity as a number"},"minimum":{"errorMsg":"Please provide a quantity of at least 0.01","value":0.01},"maximum":{"errorMsg":"Please provide a quantity of at most 9999.99","value":9999.99}}},
+            "unit": {"ref":"ItemUnit"},
+            "unitPriceMinor": {"dataType":"integer","validators":{"isInt":{"errorMsg":"Please provide the price as a whole number of the currency's minor unit"},"minimum":{"errorMsg":"Please provide a price of at least 0","value":0},"maximum":{"errorMsg":"Please provide a price of at most 999999999","value":999999999}}},
             "categoryUuid": {"dataType":"string"},
             "productUuid": {"dataType":"string"},
         },
@@ -193,8 +200,9 @@ const models: TsoaRoute.Models = {
         "properties": {
             "name": {"dataType":"string","validators":{"isString":{"errorMsg":"Please provide a valid name"},"minLength":{"errorMsg":"Please provide a name that is at least 1 character long","value":1},"maxLength":{"errorMsg":"Please provide a name that is at most 64 characters long","value":64}}},
             "description": {"dataType":"union","subSchemas":[{"dataType":"string"},{"dataType":"enum","enums":[null]}],"validators":{"isString":{"errorMsg":"Please provide a valid description"},"maxLength":{"errorMsg":"Please provide a description that is at most 256 characters long","value":256}}},
-            "quantity": {"dataType":"union","subSchemas":[{"dataType":"string"},{"dataType":"enum","enums":[null]}],"validators":{"isString":{"errorMsg":"Please provide a valid quantity"},"maxLength":{"errorMsg":"Please provide a quantity that is at most 32 characters long","value":32}}},
-            "priceMinor": {"dataType":"union","subSchemas":[{"dataType":"integer"},{"dataType":"enum","enums":[null]}],"validators":{"isInt":{"errorMsg":"Please provide the price as a whole number of the currency's minor unit"},"minimum":{"errorMsg":"Please provide a price of at least 0","value":0},"maximum":{"errorMsg":"Please provide a price of at most 999999999","value":999999999}}},
+            "quantity": {"dataType":"float","validators":{"isFloat":{"errorMsg":"Please provide the quantity as a number"},"minimum":{"errorMsg":"Please provide a quantity of at least 0.01","value":0.01},"maximum":{"errorMsg":"Please provide a quantity of at most 9999.99","value":9999.99}}},
+            "unit": {"ref":"ItemUnit"},
+            "unitPriceMinor": {"dataType":"union","subSchemas":[{"dataType":"integer"},{"dataType":"enum","enums":[null]}],"validators":{"isInt":{"errorMsg":"Please provide the price as a whole number of the currency's minor unit"},"minimum":{"errorMsg":"Please provide a price of at least 0","value":0},"maximum":{"errorMsg":"Please provide a price of at most 999999999","value":999999999}}},
             "categoryUuid": {"dataType":"union","subSchemas":[{"dataType":"string"},{"dataType":"enum","enums":[null]}]},
         },
         "additionalProperties": false,
@@ -227,6 +235,7 @@ const models: TsoaRoute.Models = {
             "itemCount": {"dataType":"double","required":true},
             "checkedCount": {"dataType":"double","required":true},
             "completed": {"dataType":"boolean","required":true},
+            "totalMinor": {"dataType":"union","subSchemas":[{"dataType":"double"},{"dataType":"enum","enums":[null]}],"required":true},
         },
         "additionalProperties": false,
     },
@@ -353,6 +362,7 @@ const models: TsoaRoute.Models = {
             "uuid": {"dataType":"string","required":true},
             "name": {"dataType":"string","required":true},
             "categoryUuid": {"dataType":"union","subSchemas":[{"dataType":"string"},{"dataType":"enum","enums":[null]}],"required":true},
+            "unit": {"ref":"ItemUnit","required":true},
             "source": {"dataType":"union","subSchemas":[{"dataType":"enum","enums":["SYSTEM"]},{"dataType":"enum","enums":["CUSTOM"]}],"required":true},
         },
         "additionalProperties": false,
@@ -363,6 +373,7 @@ const models: TsoaRoute.Models = {
         "properties": {
             "name": {"dataType":"string","required":true,"validators":{"isString":{"errorMsg":"Please provide a valid name"},"minLength":{"errorMsg":"Please provide a name that is at least 1 character long","value":1},"maxLength":{"errorMsg":"Please provide a name that is at most 64 characters long","value":64}}},
             "categoryUuid": {"dataType":"string"},
+            "unit": {"ref":"ItemUnit"},
             "source": {"dataType":"union","subSchemas":[{"dataType":"enum","enums":["SYSTEM"]},{"dataType":"enum","enums":["CUSTOM"]}],"required":true},
         },
         "additionalProperties": false,
@@ -373,6 +384,7 @@ const models: TsoaRoute.Models = {
         "properties": {
             "name": {"dataType":"string","validators":{"isString":{"errorMsg":"Please provide a valid name"},"minLength":{"errorMsg":"Please provide a name that is at least 1 character long","value":1},"maxLength":{"errorMsg":"Please provide a name that is at most 64 characters long","value":64}}},
             "categoryUuid": {"dataType":"union","subSchemas":[{"dataType":"string"},{"dataType":"enum","enums":[null]}]},
+            "unit": {"ref":"ItemUnit"},
         },
         "additionalProperties": false,
     },

@@ -11,12 +11,20 @@ import { bearer } from '../helpers/tokens';
 type Item = {
   uuid: string;
   name: string;
+  quantity: number;
+  unit: string;
   checked: boolean;
   categoryUuid: string | null;
   productUuid: string | null;
   source: string | null;
 };
-type List = { uuid: string; itemCount: number; checkedCount: number; completed: boolean };
+type List = {
+  uuid: string;
+  itemCount: number;
+  checkedCount: number;
+  completed: boolean;
+  totalMinor: number | null;
+};
 
 let alice: User;
 let bob: User;
@@ -63,16 +71,18 @@ describe('adding and reading items', () => {
     const res = await as(alice).post(items(), {
       name: '  Milk ',
       description: ' The organic one ',
-      quantity: '2 l',
-      priceMinor: 799,
+      quantity: 0.73,
+      unit: 'KG',
+      unitPriceMinor: 2499,
     });
     expect(res.status).toBe(201);
     expect(res.body).toEqual({
       uuid: expect.any(String),
       name: 'Milk',
       description: 'The organic one',
-      quantity: '2 l',
-      priceMinor: 799,
+      quantity: 0.73,
+      unit: 'KG',
+      unitPriceMinor: 2499,
       categoryUuid: null,
       productUuid: null,
       source: null,
@@ -83,16 +93,24 @@ describe('adding and reading items', () => {
       checkedByDisplayName: null,
       createdAt: expect.any(String),
     });
-    await addItem(alice, { name: 'Bread', quantity: '   ' });
+    await addItem(alice, { name: 'Bread', description: '   ' });
 
     const read = await as(bob).get(items());
     expect(read.status).toBe(200);
-    expect(
-      read.body.map((item: Item & { quantity: string | null }) => [item.name, item.quantity]),
-    ).toEqual([
-      ['Milk', '2 l'],
-      ['Bread', null],
+    expect(read.body.map((item: Item) => [item.name, item.quantity, item.unit])).toEqual([
+      ['Milk', 0.73, 'KG'],
+      ['Bread', 1, 'PIECE'],
     ]);
+    expect(read.body[1]).toMatchObject({ description: null, unitPriceMinor: null });
+  });
+
+  it('keeps a quantity’s 2 decimals, as binary floats can’t write some of them exactly', async () => {
+    // 0.29 * 100 is 28.999999999999996 and 9999.99 is the most.
+    for (const quantity of [0.29, 1.1, 9999.99, 0.01]) {
+      expect((await addItem(alice, { name: `Item ${quantity}`, quantity })).quantity).toBe(
+        quantity,
+      );
+    }
   });
 
   it('lets the list’s MODs add items, but not its USERs or anyone else', async () => {
@@ -157,15 +175,29 @@ describe('adding and reading items', () => {
 
   it.each([
     ['a name of only spaces', { name: '   ' }],
-    ['a quantity longer than 32 characters', { name: 'Milk', quantity: 'q'.repeat(33) }],
-    ['a negative price', { name: 'Milk', priceMinor: -1 }],
-    ['a price that is not whole', { name: 'Milk', priceMinor: 1.5 }],
+    ['a quantity of 0', { name: 'Milk', quantity: 0 }],
+    ['a quantity over 9999.99', { name: 'Milk', quantity: 10000 }],
+    ['a quantity as text', { name: 'Milk', quantity: '2 l' }],
+    ['an unknown unit', { name: 'Milk', unit: 'G' }],
+    ['a negative price', { name: 'Milk', unitPriceMinor: -1 }],
+    ['a price that is not whole', { name: 'Milk', unitPriceMinor: 1.5 }],
+    ['the whole item’s price, from before units', { name: 'Milk', priceMinor: 799 }],
     ['an unknown field', { name: 'Milk', checked: true }],
   ])('returns 422 for %s', async (_label, body) => {
     const res = await as(alice).post(items(), body);
 
     expect(res.status).toBe(422);
     expect(res.body.code).toBe('VALIDATION_FAILED');
+  });
+
+  it('refuses a quantity with more than 2 decimals, which the column would round', async () => {
+    const res = await as(alice).post(items(), { name: 'Milk', quantity: 1.005 });
+
+    expect(res.status).toBe(422);
+    expect(res.body.details).toEqual({
+      'body.quantity': { message: 'Please provide a quantity with at most 2 decimals' },
+    });
+    expect(await prisma.shoppingListItem.count()).toBe(0);
   });
 });
 
@@ -219,6 +251,21 @@ describe('checking items', () => {
     expect(await listAs()).toMatchObject({ completed: false });
   });
 
+  it('totals the priced items, each rounded half up to the minor unit', async () => {
+    expect(await listAs()).toMatchObject({ totalMinor: null });
+    await addItem(alice, { name: 'Bread' });
+    expect(await listAs()).toMatchObject({ totalMinor: null });
+
+    // 659.67 rounds to 660, half a grosz up to 1, and 750 is exact; Bread has no price.
+    await addItem(alice, { name: 'Ham', quantity: 0.33, unit: 'KG', unitPriceMinor: 1999 });
+    await addItem(alice, { name: 'Nails', quantity: 0.5, unitPriceMinor: 1 });
+    await addItem(alice, { name: 'Juice', quantity: 3, unit: 'L', unitPriceMinor: 250 });
+
+    expect(await listAs()).toMatchObject({ totalMinor: 1411 });
+    const page = await as(alice).get('/shopping-lists');
+    expect(page.body.items[0].list).toMatchObject({ totalMinor: 1411 });
+  });
+
   it('doesn’t raise the list’s version, so a title edit made meanwhile still saves', async () => {
     const milk = await addItem(alice, { name: 'Milk' });
 
@@ -247,22 +294,37 @@ describe('checking items', () => {
 
 describe('changing and deleting items', () => {
   it('changes an item’s fields, null removing the optional ones', async () => {
-    const milk = await addItem(alice, { name: 'Milk', quantity: '2 l', priceMinor: 799 });
+    const milk = await addItem(alice, {
+      name: 'Milk',
+      quantity: 2,
+      unit: 'L',
+      unitPriceMinor: 399,
+    });
 
     const res = await as(alice).patch(`${items()}/${milk.uuid}`, {
       name: 'Whole milk',
-      quantity: null,
-      priceMinor: null,
+      quantity: 1.5,
+      unit: 'PACK',
+      unitPriceMinor: null,
       description: 'Fresh',
     });
 
     expect(res.status).toBe(200);
     expect(res.body).toMatchObject({
       name: 'Whole milk',
-      quantity: null,
-      priceMinor: null,
+      quantity: 1.5,
+      unit: 'PACK',
+      unitPriceMinor: null,
       description: 'Fresh',
     });
+  });
+
+  it('refuses to remove a quantity or a unit, which every item has', async () => {
+    const milk = await addItem(alice, { name: 'Milk' });
+
+    for (const changes of [{ quantity: null }, { unit: null }]) {
+      expect((await as(alice).patch(`${items()}/${milk.uuid}`, changes)).status).toBe(422);
+    }
   });
 
   it('lets only editors change or delete items, and answers 404 for unknown ones', async () => {
