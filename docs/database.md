@@ -4,7 +4,7 @@ The API stores everything in MySQL or MariaDB through Prisma. This document give
 
 ## Data model
 
-`prisma/schema.prisma` is the source of truth; this is the overview. Every table has a numeric `id` that never leaves the API, and what clients address has a `uuid`.
+`prisma/schema.prisma` is the source of truth; this is the overview. Every table has a numeric `id` that never leaves the API, apart from the four join tables (`*_on_users`, `*_on_tags`), which are keyed by the pair of ids they link; what clients address has a `uuid`.
 
 | Table                     | Holds                                                                                                                              |
 | ------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |

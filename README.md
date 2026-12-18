@@ -33,7 +33,7 @@ npm run dev                 # http://localhost:3000, with Swagger UI at /docs
 
 The OpenAPI spec, routes and API types are committed, so there's nothing to generate for them (see [docs/development.md](docs/development.md)).
 
-Only an admin can give global roles, so make the first one in the database once you have registered: `UPDATE users SET role = 'ADMIN' WHERE username = '…';`
+Only an admin can give global roles, so once you have registered, make yourself the first admin: see [docs/deployment.md](docs/deployment.md#first-deployment).
 
 ## Scripts
 

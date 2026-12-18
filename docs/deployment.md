@@ -68,7 +68,7 @@ From then on, admins give roles in the app (Settings > System) or with `PUT /use
 - **`workflow_run`, not a step in CI.** The deployment starts after CI's run has finished, so CI's `cancel-in-progress` (a newer push cancels an older run) can never stop an upload halfway. It deploys the commit CI tested, not the tip of `main`, which may have moved on.
 - **One build for both environments.** The build embeds no settings, so the build that passed `test` is the one approved for production.
 - **Ports are variables, the rest secrets.** GitHub masks a secret's value wherever it appears in the log, and a short one such as `21`, `22` or `3306` garbled unrelated lines, migration names among them.
-- **The restart is confirmed by its output, not its exit code.** The server's one allowed SSH command may not report a failed install in its exit code, so the step looks for the host's confirmation text. The server colours it with terminal escape codes, which the step removes before matching; the first deployment failed on them.
+- **The restart is confirmed by its output, not its exit code.** The server's one allowed SSH command may not report a failed install in its exit code, so the step looks for the host's confirmation text. The server colours it with terminal escape codes, which the step removes before matching; an early test deployment failed on them.
 - **Keys pasted on Windows** may carry CRLF line endings, which `ssh` rejects; the step removes them. A non-default `SSH_PORT` must be written as `[host]:port` in `SSH_KNOWN_HOSTS`.
 - **`secrets: inherit`** in `deploy.yml`: without it, the called workflow gets none of the environment's secrets.
 
