@@ -22,6 +22,7 @@
     "format": "prettier . --write",
     "format:check": "prettier . --check",
     "typecheck:test": "tsc --noEmit -p src/__test__/tsconfig.json",
+    "docs:check": "node scripts/check-links.mjs",
     "test": "vitest",
     "test:unit": "vitest --project unit",
     "test:db": "vitest --project db",

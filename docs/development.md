@@ -63,6 +63,7 @@ Check, or fix what can be fixed:
 npm run lint
 npm run format:check
 npm run typecheck:test   # the tests, which the build leaves out
+npm run docs:check       # every link and #anchor in the docs, and those between them and memotag-pwa's
 npm run lint:fix
 npm run format
 ```
@@ -72,6 +73,8 @@ npm run format
 CI (`.github/workflows/ci.yml`) runs on pushes to `main` and on pull requests. It fails on high or critical `npm audit` advisories, builds the project with the settings of `.env.example`, checks that the committed `swagger.json`, `routes.ts` and `generated/api.ts` match what the build generates, and runs lint, the Prettier check, the type check of the tests, and all tests with coverage.
 
 The database tests start the MariaDB of `compose.test.yml` themselves, as they do locally, and apply the migrations to it. So they fail if a migration doesn't apply, and `migrations.db.test.ts` fails if the result differs from `schema.prisma`, for example after a schema change without a migration.
+
+A second job checks the links in the docs (`npm run docs:check`), with memotag-pwa checked out beside the API: every relative link and `#anchor` must lead somewhere, and so must the links between the two repos' docs, both ways. Renaming a heading the app's docs link to fails the pull request that renames it.
 
 ## Troubleshooting
 
