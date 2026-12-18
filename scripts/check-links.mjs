@@ -14,6 +14,11 @@ import { fileURLToPath } from 'node:url';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const own = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).name;
+// With another name, links into this repo would be skipped without a word.
+assert(
+  ['memotag-api', 'memotag-pwa'].includes(own),
+  `package.json names "${own}", not memotag-api or memotag-pwa: update scripts/check-links.mjs`,
+);
 const other = own === 'memotag-api' ? 'memotag-pwa' : 'memotag-api';
 const otherDir = process.env[other === 'memotag-api' ? 'API_DIR' : 'PWA_DIR'];
 const repos = {
