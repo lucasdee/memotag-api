@@ -186,6 +186,19 @@ describe('UserService.login', () => {
     expect(bcrypt.getRounds(DUMMY_PASSWORD_HASH)).toBe(BCRYPT_COST);
   });
 
+  it('makes the dummy hash at a configured cost other than the default', async () => {
+    vi.resetModules();
+    vi.stubEnv('BCRYPT_COST', '4');
+    try {
+      const service = await import('../../services/user.service');
+
+      expect(service.BCRYPT_COST).toBe(4);
+      expect(bcrypt.getRounds(service.DUMMY_PASSWORD_HASH)).toBe(4);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
   it('rejects a password longer than 72 bytes before looking up the user', async () => {
     await expect(
       userService.login({ username: 'alice', password: 'ł'.repeat(37) }),

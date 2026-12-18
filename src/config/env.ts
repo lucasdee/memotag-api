@@ -71,6 +71,23 @@ const parseTrustProxy = (raw: string | undefined): boolean | number | string => 
 
 const nodeEnv = read('NODE_ENV') ?? 'development';
 
+/**
+ * bcrypt's cost for stored passwords. Each step doubles the work of a hash, for an attacker
+ * and for every login alike. Low costs are for test runs only (the end-to-end suite
+ * registers hundreds of users), so production refuses anything below 10. The top is 14,
+ * not bcrypt's 31: a typo such as 21 for 12 would make every login take minutes.
+ */
+const readBcryptCost = (): number => {
+  const cost = optionalPositiveInt('BCRYPT_COST', 12);
+  const min = nodeEnv === 'production' ? 10 : 4;
+  if (cost < min || cost > 14) {
+    throw new Error(
+      `BCRYPT_COST must be between ${min} and 14 (NODE_ENV=${nodeEnv}), got "${cost}"`,
+    );
+  }
+  return cost;
+};
+
 export const env = {
   nodeEnv,
   port: requiredPort('PORT'),
@@ -95,6 +112,7 @@ export const env = {
     shadowName: read('SHADOW_DATABASE_NAME'),
   },
   trustProxy: parseTrustProxy(read('TRUST_PROXY')),
+  bcryptCost: readBcryptCost(),
   // Access log file, rotated daily (see app.ts). A relative directory is resolved
   // against the working directory. Off in tests, so test requests don't end up in it.
   accessLog: {

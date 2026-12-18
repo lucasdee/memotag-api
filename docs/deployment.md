@@ -32,7 +32,7 @@ A release that memotag-pwa needs goes first: deploy the API, then the app's chan
 
 ### Settings per environment
 
-Each GitHub Environment (`test`, `production`) holds the settings below. The deployment writes the server's `.env` from them, and fails before uploading anything if one is empty or holds a character `.env` can't (a double quote, a backslash or a line break). What each setting means is in [configuration.md](configuration.md).
+Each GitHub Environment (`test`, `production`) holds the settings below. The deployment writes the server's `.env` from them, and fails before uploading anything if a required one is empty or holds a character `.env` can't (a double quote, a backslash or a line break), or if the optional `BCRYPT_COST` is set outside 10–14. What each setting means is in [configuration.md](configuration.md).
 
 | Name                                  | Kind     | Used for                                                         |
 | ------------------------------------- | -------- | ---------------------------------------------------------------- |
@@ -44,12 +44,15 @@ Each GitHub Environment (`test`, `production`) holds the settings below. The dep
 | `JWT_ACCESS_TOKEN_EXPIRES_IN_MINUTES` | variable | `.env`                                                           |
 | `JWT_REFRESH_TOKEN_EXPIRES_IN_DAYS`   | variable | `.env`                                                           |
 | `NODE_ENV`, `PORT`, `CORS_ORIGIN`     | variable | `.env`                                                           |
+| `BCRYPT_COST`                         | secret   | `.env`, only when set; unset, the API hashes at 12 (see below)   |
 | `FTP_HOST`, `FTP_USER`, `FTP_PASS`    | secret   | The FTPS upload                                                  |
 | `FTP_PORT`                            | variable | The FTPS upload                                                  |
 | `DEPLOY_PATH`                         | secret   | The app's folder on the server                                   |
 | `SSH_HOST`, `SSH_USER`, `SSH_KEY`     | secret   | The install and restart over SSH                                 |
 | `SSH_PORT`, `SSH_KNOWN_HOSTS`         | variable | The SSH connection; `SSH_KNOWN_HOSTS` pins the server's host key |
 | `API_BASE_URL`                        | variable | The final check of `/health/ready`                               |
+
+`BCRYPT_COST` is the one optional setting. Set it, if at all, before the first user registers in that environment, never later: existing passwords keep the cost they were hashed with, and response times would then tell which usernames exist (see [configuration.md](configuration.md#environment)).
 
 `TRUST_PROXY` is set to `1` (one proxy hop) by `deploy-environment.yml` itself, so it isn't a setting of the environments. A new runtime setting must be added to the `.env` step of `deploy-environment.yml` and to both environments.
 

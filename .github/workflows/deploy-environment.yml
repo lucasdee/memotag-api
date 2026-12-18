@@ -104,6 +104,8 @@ jobs:
           DATABASE_NAME: ${{ secrets.DATABASE_NAME }}
           DATABASE_HOST: ${{ secrets.DATABASE_HOST }}
           DATABASE_PORT: ${{ vars.DATABASE_PORT }}
+          # Optional: unset or empty, the API hashes passwords at its default cost.
+          BCRYPT_COST: ${{ secrets.BCRYPT_COST }}
         run: |
           names=(NODE_ENV PORT CORS_ORIGIN TRUST_PROXY
             JWT_SECRET JWT_REFRESH_SECRET JWT_REFRESH_HASH_SECRET
@@ -128,6 +130,16 @@ jobs:
             esac
             printf '%s="%s"\n' "$name" "$value" >> .env
           done
+          # The API's own floor for production (src/config/env.ts), checked before the upload.
+          # The value is a secret, so the error doesn't show it.
+          if [ -n "$BCRYPT_COST" ]; then
+            if ! [[ $BCRYPT_COST =~ ^[0-9]{1,2}$ ]] || ((10#$BCRYPT_COST < 10 || 10#$BCRYPT_COST > 14)); then
+              echo "::error::BCRYPT_COST in the $DEPLOY_ENVIRONMENT environment must be a whole number from 10 to 14."
+              exit 1
+            fi
+            printf 'BCRYPT_COST="%s"\n' "$BCRYPT_COST" >> .env
+            names+=(BCRYPT_COST)
+          fi
           echo "Wrote ${#names[@]} settings to .env."
 
       - name: Install lftp
