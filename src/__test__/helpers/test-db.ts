@@ -106,6 +106,54 @@ export const deleteAssignment = async (user: Pick<User, 'id'>, memoUuid: string)
   await prisma.memoOnUser.delete({ where: await assignmentOf(user, memoUuid) });
 };
 
+/**
+ * Waits until a transaction waits for a lock: then the next lock that closes a cycle deadlocks.
+ * Read from the transactions in InnoDB's status report, as MariaDB leaves such a transaction
+ * out of information_schema.INNODB_TRX. The report's last deadlock, above them, says LOCK WAIT
+ * too.
+ */
+const waitForLockWait = async () => {
+  for (let tries = 0; tries < 200; tries++) {
+    const [{ Status }] = await prisma.$queryRaw<{ Status: string }[]>`SHOW ENGINE INNODB STATUS`;
+    const transactions = Status.slice(Status.indexOf('LIST OF TRANSACTIONS'));
+    if (transactions.includes('LOCK WAIT')) return;
+    await new Promise((wait) => setTimeout(wait, 10));
+  }
+  throw new Error('No transaction waited for a lock');
+};
+
+/**
+ * Runs `write`, a transaction that inserts a row and then a row of another table, so that
+ * MariaDB rolls it back once as the victim of a deadlock. Another transaction first locks the
+ * index gap `write`'s second insert goes into (`gap`, a locking read that finds nothing), so
+ * that insert waits for it; then it locks the row `write` inserted first (`inserted`), and waits
+ * for `write` in turn. Having written more rows, the other transaction is the one MariaDB keeps.
+ * Resolves to what `write` returned, or to the error it threw.
+ */
+export const asDeadlockVictim = async <T>(
+  write: () => PromiseLike<T>,
+  gap: Prisma.Sql,
+  inserted: Prisma.Sql,
+): Promise<{ result: T } | { error: unknown }> => {
+  let outcome!: Promise<{ result: T } | { error: unknown }>;
+  await prisma.$transaction(
+    async (tx) => {
+      await tx.tag.createMany({
+        data: Array.from({ length: 20 }, (_, i) => ({ name: `deadlock-weight-${i}` })),
+      });
+      await tx.$queryRaw(gap);
+      outcome = Promise.resolve(write()).then(
+        (result) => ({ result }),
+        (error: unknown) => ({ error }),
+      );
+      await waitForLockWait();
+      await tx.$queryRaw(inserted);
+    },
+    { timeout: 20_000 },
+  );
+  return outcome;
+};
+
 /** Every row of every table, in a stable order, to check that a request changed nothing. */
 export const snapshotDb = async () => ({
   users: await prisma.user.findMany({ orderBy: { id: 'asc' }, omit: { password: false } }),

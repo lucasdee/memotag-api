@@ -197,6 +197,10 @@ class MemoRepository {
   /**
    * `tagNames` must already be normalized. The memo's uuid and creation time are set here, not
    * left to the defaults, because the author's assignment keeps copies of them.
+   *
+   * The memo, the author's assignment and the tag links are written in one transaction, which
+   * can deadlock with others writing next to them, such as an account deletion; MariaDB then
+   * rolls it back (P2034), and it is run again.
    */
   async createMemo(
     title: string,
@@ -207,28 +211,30 @@ class MemoRepository {
     await ensureTags(tagNames);
     const uuid = randomUUID();
     const createdAt = new Date();
-    return prisma.memo.create({
-      data: {
-        uuid,
-        title,
-        content,
-        authorId: createdById,
-        // A new memo counts as last changed when it was created, as with Prisma's own defaults.
-        createdAt,
-        updatedAt: createdAt,
-        users: {
-          create: {
-            userId: createdById,
-            assignedById: createdById,
-            role: Role.ADMIN,
-            memoCreatedAt: createdAt,
-            memoUuid: uuid,
+    return retryOnWriteConflict(() =>
+      prisma.memo.create({
+        data: {
+          uuid,
+          title,
+          content,
+          authorId: createdById,
+          // A new memo counts as last changed when it was created, as with Prisma's own defaults.
+          createdAt,
+          updatedAt: createdAt,
+          users: {
+            create: {
+              userId: createdById,
+              assignedById: createdById,
+              role: Role.ADMIN,
+              memoCreatedAt: createdAt,
+              memoUuid: uuid,
+            },
           },
+          tags: { create: connectTags(tagNames) },
         },
-        tags: { create: connectTags(tagNames) },
-      },
-      select: publicMemoSelect,
-    });
+        select: publicMemoSelect,
+      }),
+    );
   }
 
   /**

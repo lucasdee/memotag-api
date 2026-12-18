@@ -2,9 +2,10 @@ import { describe, it, expect, beforeEach } from 'vitest';
 import { randomUUID } from 'crypto';
 import request from 'supertest';
 import app from '../../app';
-import type { User } from '../../generated/prisma/client';
+import { Prisma, type User } from '../../generated/prisma/client';
 import type { Role } from '../../generated/prisma/enums';
 import {
+  asDeadlockVictim,
   deleteAssignment,
   memoIdOf,
   prisma,
@@ -135,6 +136,20 @@ describe('GET /memos', () => {
 });
 
 describe('POST /memos/create', () => {
+  // The memo and the author's assignment are written in one transaction, which can deadlock
+  // with others that touch neighbouring rows, such as an account deletion: in CI, a 500.
+  it('creates the memo when the database rolls its first try back as a deadlock', async () => {
+    const outcome = await asDeadlockVictim(
+      () => createMemo(alice, 'Weekend', 'Plan'),
+      Prisma.sql`SELECT memoId FROM memos_on_users WHERE userId = ${alice.id} FOR UPDATE`,
+      Prisma.sql`SELECT id FROM memos WHERE authorId = ${alice.id} FOR UPDATE`,
+    );
+
+    expect(outcome).toMatchObject({ result: { status: 201, body: { title: 'Weekend' } } });
+    expect(await prisma.memo.count({ where: { authorId: alice.id } })).toBe(1);
+    expect(await prisma.memoOnUser.count({ where: { userId: alice.id } })).toBe(1);
+  });
+
   it('creates the memo and makes the author its ADMIN', async () => {
     const res = await createMemo(alice, 'Shopping', 'Milk, eggs');
 
