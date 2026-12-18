@@ -176,6 +176,23 @@ class CatalogRepository {
     return own && { source: 'CUSTOM', userId: own.userId };
   }
 
+  /**
+   * For relations only: the internal id of the SYSTEM product with this uuid, or of the user's
+   * own one; null for anything else, another user's products included.
+   */
+  async findProductRef(
+    uuid: string,
+    userId: number,
+  ): Promise<{ systemProductId: number } | { userProductId: number } | null> {
+    const system = await prisma.systemProduct.findUnique({ where: { uuid }, select: { id: true } });
+    if (system) return { systemProductId: system.id };
+    const own = await prisma.userProduct.findFirst({
+      where: { uuid, userId },
+      select: { id: true },
+    });
+    return own && { userProductId: own.id };
+  }
+
   /** A duplicate name fails on the unique index (P2002). */
   async createSystemProduct(name: string, categoryId: number | null): Promise<PublicProduct> {
     return prisma.systemProduct.create({ data: { name, categoryId }, select: publicProductSelect });

@@ -73,7 +73,7 @@ type ListChanges = { title?: string; description?: string; tagNames?: string[] }
 
 /**
  * Restricts the lists to those carrying the given tags, `all` of them or `any` one, and with
- * `q`, to those whose title contains it. Tag names must already be normalized.
+ * `q`, to those whose title, or an item's name, contains it. Tag names must already be normalized.
  */
 type ListFilter = { tags: string[]; match: 'all' | 'any'; q?: string };
 
@@ -91,9 +91,17 @@ const tagWhere = (filter?: ListFilter): ShoppingListOnUserWhereInput => {
   return { list: { AND: filter.tags.map((name) => ({ tags: { some: { tag: { name } } } })) } };
 };
 
-/** Lists whose title contains `q`, ignoring case and accents (the table is utf8mb4_unicode_ci). */
-const titleWhere = (filter?: ListFilter): ShoppingListOnUserWhereInput =>
-  filter?.q ? { list: { title: { contains: escapeLike(filter.q) } } } : {};
+/**
+ * Lists whose title or an item's name contains `q`, ignoring case and accents (both tables are
+ * utf8mb4_unicode_ci).
+ */
+const textWhere = (filter?: ListFilter): ShoppingListOnUserWhereInput => {
+  if (!filter?.q) return {};
+  const contains = escapeLike(filter.q);
+  return {
+    list: { OR: [{ title: { contains } }, { items: { some: { name: { contains } } } }] },
+  };
+};
 
 /** Lists after the position, newest first, compared on the assignment's copies of it. */
 const afterWhere = (after?: ListPosition): ShoppingListOnUserWhereInput => {
@@ -119,7 +127,7 @@ class ShoppingListRepository {
   ): Promise<PublicListOnUserWithList[]> {
     return prisma.shoppingListOnUser.findMany({
       // AND, not a spread: the conditions are on `list`, and one would replace the other.
-      where: { userId, AND: [tagWhere(filter), titleWhere(filter), afterWhere(page.after)] },
+      where: { userId, AND: [tagWhere(filter), textWhere(filter), afterWhere(page.after)] },
       orderBy: [{ listCreatedAt: 'desc' }, { listUuid: 'desc' }],
       take: page.take,
       select: publicListOnUserWithListSelect,

@@ -42,7 +42,8 @@ export type NotFoundErrorCode =
   | 'NOT_ASSIGNED'
   | 'CATEGORY_NOT_FOUND'
   | 'PRODUCT_NOT_FOUND'
-  | 'SHOPPING_LIST_NOT_ASSIGNED';
+  | 'SHOPPING_LIST_NOT_ASSIGNED'
+  | 'SHOPPING_LIST_ITEM_NOT_FOUND';
 
 /** 409 codes: the request clashes with what is already there. */
 export type ConflictErrorCode =
@@ -54,7 +55,8 @@ export type ConflictErrorCode =
   | 'PRODUCT_NAME_TAKEN'
   | 'CATEGORY_ORDER_CHANGED'
   | 'SHOPPING_LIST_CHANGED'
-  | 'SHOPPING_LIST_ALREADY_ASSIGNED';
+  | 'SHOPPING_LIST_ALREADY_ASSIGNED'
+  | 'SHOPPING_LIST_FULL';
 
 /**
  * Codes for errors that aren't thrown as an AuthError, ForbiddenError, NotFoundError or

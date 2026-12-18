@@ -13,6 +13,7 @@ import {
 import { Role } from '../generated/prisma/enums';
 import { ConflictError, NotFoundError } from '../errors';
 import { bodyValidationError } from '../utils/bodyValidationError';
+import { normalizeName } from '../utils/name';
 import { isPrismaError } from '../utils/prismaError';
 import { requireGlobalRole } from './globalAdmin';
 
@@ -26,29 +27,6 @@ const PRODUCT_NOT_FOUND = 'Product not found';
 /** Categories and system products are the same for everyone, so global MODs and ADMINs manage them. */
 const requireCatalogMod = (userId: number) =>
   requireGlobalRole(userId, Role.MOD, 'CATALOG_MOD_ONLY', MOD_ONLY);
-
-/** The same limit as the DTOs' `name`; the columns are VARCHAR(64). */
-const MAX_NAME_LENGTH = 64;
-
-/**
- * A category's or product's name, trimmed and in NFC, so names that look alike are stored alike
- * and the unique indexes catch them. The DTO checked the name as sent, so its length is checked
- * again: trimming can empty it, and NFC lengthens a few characters (U+FB2C becomes three).
- * Throws the same 422 ValidateError, with the same messages, that tsoa raises for the DTO.
- */
-const normalizeName = (name: string): string => {
-  const normalized = name.normalize('NFC').trim();
-  if (!normalized) {
-    throw bodyValidationError('name', 'Please provide a name that is at least 1 character long');
-  }
-  if (normalized.length > MAX_NAME_LENGTH) {
-    throw bodyValidationError(
-      'name',
-      `Please provide a name that is at most ${MAX_NAME_LENGTH} characters long`,
-    );
-  }
-  return normalized;
-};
 
 /** Saves with `write`, reporting a name the unique index already holds as a ConflictError. */
 const withUniqueName = async <T>(

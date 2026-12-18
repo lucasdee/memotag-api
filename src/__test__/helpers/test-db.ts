@@ -12,6 +12,7 @@ import type { Role } from '../../generated/prisma/enums';
 /** Deletes every row, children first, so no foreign key is violated. */
 export const resetDb = () =>
   prisma.$transaction([
+    prisma.shoppingListItem.deleteMany(),
     prisma.memoOnTag.deleteMany(),
     prisma.memoOnUser.deleteMany(),
     prisma.shoppingListOnTag.deleteMany(),
@@ -123,6 +124,7 @@ export const snapshotDb = async () => ({
   shoppingListsOnUsers: await prisma.shoppingListOnUser.findMany({
     orderBy: [{ listId: 'asc' }, { userId: 'asc' }],
   }),
+  shoppingListItems: await prisma.shoppingListItem.findMany({ orderBy: { id: 'asc' } }),
   shoppingListsOnTags: await prisma.shoppingListOnTag.findMany({
     orderBy: [{ listId: 'asc' }, { tagId: 'asc' }],
   }),

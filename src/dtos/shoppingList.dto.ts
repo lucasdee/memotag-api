@@ -52,6 +52,18 @@ export class ShoppingList {
   /** The list's tags, lowercased and sorted. */
   @Example(['groceries', 'weekend'])
   tags!: string[];
+
+  /** How many items the list has. */
+  @Example(10)
+  itemCount!: number;
+
+  /** How many of its items are checked. */
+  @Example(3)
+  checkedCount!: number;
+
+  /** Whether every item is checked. A list without items isn't completed. */
+  @Example(false)
+  completed!: boolean;
 }
 
 /** Your assignment to a shopping list, with the list where it is included. */
@@ -210,4 +222,144 @@ export class ShoppingListTagCount {
   /** How many of the caller's shopping lists carry the tag. */
   @Example(3)
   listCount!: number;
+}
+
+/**
+ * An item on a shopping list. Its name and category are its own: picked from a product, they
+ * were copied, and `productUuid` links to that product while it exists.
+ */
+export class ShoppingListItem {
+  @Example('7d2a1c3e-8f4b-4a6d-9e1c-2b3a4c5d6e7f')
+  uuid!: string;
+
+  @Example('Milk')
+  name!: string;
+
+  @Example('The organic one')
+  description!: string | null;
+
+  /** Free text, such as "2 kg". */
+  @Example('2 l')
+  quantity!: string | null;
+
+  /** The price of the whole item, in the currency's minor unit (grosze for PLN). */
+  @Example(799)
+  priceMinor!: number | null;
+
+  @Example('7c9e6679-7425-40de-944b-e07fc1f90ae7')
+  categoryUuid!: string | null;
+
+  /** The product it was picked from, while that exists; null for one typed in. */
+  @Example('550e8400-e29b-41d4-a716-446655440000')
+  productUuid!: string | null;
+
+  /** Where that product is: everyone's (SYSTEM) or someone's own (CUSTOM); null without one. */
+  @Example('SYSTEM')
+  source!: 'SYSTEM' | 'CUSTOM' | null;
+
+  @Example(true)
+  checked!: boolean;
+
+  /** When it was checked; null while it isn't. */
+  @Example('2024-01-02T10:42:00.000Z')
+  checkedAt!: Date | null;
+
+  /** Who checked it; null while it isn't, or once their account is deleted. */
+  @Example('9b2d7c1e-4f3a-4b6c-9d8e-7f6a5b4c3d2e')
+  checkedByUuid!: string | null;
+
+  @Example('bob')
+  checkedByUsername!: string | null;
+
+  @Example('Bob')
+  checkedByDisplayName!: string | null;
+
+  @Example('2024-01-01T00:00:00.000Z')
+  createdAt!: Date;
+}
+
+/** A new item. Picked from a product, the client sends its name and category too. */
+export class ShoppingListItemCreateRequest {
+  /**
+   * Stored trimmed.
+   * @isString Please provide a valid name
+   * @minLength 1 Please provide a name that is at least 1 character long
+   * @maxLength 64 Please provide a name that is at most 64 characters long
+   */
+  @Example('Milk')
+  name!: string;
+
+  /**
+   * @isString Please provide a valid description
+   * @maxLength 256 Please provide a description that is at most 256 characters long
+   */
+  @Example('The organic one')
+  description?: string;
+
+  /**
+   * @isString Please provide a valid quantity
+   * @maxLength 32 Please provide a quantity that is at most 32 characters long
+   */
+  @Example('2 l')
+  quantity?: string;
+
+  /**
+   * The price of the whole item, in the currency's minor unit.
+   * @isInt Please provide the price as a whole number of the currency's minor unit
+   * @minimum 0 Please provide a price of at least 0
+   * @maximum 999999999 Please provide a price of at most 999999999
+   */
+  @Example(799)
+  priceMinor?: number;
+
+  @Example('7c9e6679-7425-40de-944b-e07fc1f90ae7')
+  categoryUuid?: string;
+
+  /** The product it was picked from: a SYSTEM one, or one of your own. */
+  @Example('550e8400-e29b-41d4-a716-446655440000')
+  productUuid?: string;
+}
+
+/** Changes to an item. Fields left out stay as they are; null removes an optional one. */
+export class ShoppingListItemUpdateRequest {
+  /**
+   * Stored trimmed.
+   * @isString Please provide a valid name
+   * @minLength 1 Please provide a name that is at least 1 character long
+   * @maxLength 64 Please provide a name that is at most 64 characters long
+   */
+  @Example('Whole milk')
+  name?: string;
+
+  /**
+   * @isString Please provide a valid description
+   * @maxLength 256 Please provide a description that is at most 256 characters long
+   */
+  @Example(null)
+  description?: string | null;
+
+  /**
+   * @isString Please provide a valid quantity
+   * @maxLength 32 Please provide a quantity that is at most 32 characters long
+   */
+  @Example('3 l')
+  quantity?: string | null;
+
+  /**
+   * @isInt Please provide the price as a whole number of the currency's minor unit
+   * @minimum 0 Please provide a price of at least 0
+   * @maximum 999999999 Please provide a price of at most 999999999
+   */
+  @Example(1199)
+  priceMinor?: number | null;
+
+  @Example('7c9e6679-7425-40de-944b-e07fc1f90ae7')
+  categoryUuid?: string | null;
+}
+
+/** Checks or unchecks an item: the state to set, so two people tapping it don't undo each other. */
+export class ShoppingListItemCheckRequest {
+  /** @isBoolean Please provide true or false for whether the item is checked */
+  @Example(true)
+  checked!: boolean;
 }

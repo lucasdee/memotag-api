@@ -112,7 +112,8 @@
 					"NOT_ASSIGNED",
 					"CATEGORY_NOT_FOUND",
 					"PRODUCT_NOT_FOUND",
-					"SHOPPING_LIST_NOT_ASSIGNED"
+					"SHOPPING_LIST_NOT_ASSIGNED",
+					"SHOPPING_LIST_ITEM_NOT_FOUND"
 				],
 				"description": "404 codes: something the request names doesn't exist."
 			},
@@ -127,7 +128,8 @@
 					"PRODUCT_NAME_TAKEN",
 					"CATEGORY_ORDER_CHANGED",
 					"SHOPPING_LIST_CHANGED",
-					"SHOPPING_LIST_ALREADY_ASSIGNED"
+					"SHOPPING_LIST_ALREADY_ASSIGNED",
+					"SHOPPING_LIST_FULL"
 				],
 				"description": "409 codes: the request clashes with what is already there."
 			},
@@ -336,6 +338,206 @@
 				"type": "object",
 				"additionalProperties": false
 			},
+			"ShoppingListItem": {
+				"description": "An item on a shopping list. Its name and category are its own: picked from a product, they\nwere copied, and `productUuid` links to that product while it exists.",
+				"properties": {
+					"uuid": {
+						"type": "string",
+						"example": "7d2a1c3e-8f4b-4a6d-9e1c-2b3a4c5d6e7f"
+					},
+					"name": {
+						"type": "string",
+						"example": "Milk"
+					},
+					"description": {
+						"type": "string",
+						"nullable": true,
+						"example": "The organic one"
+					},
+					"quantity": {
+						"type": "string",
+						"nullable": true,
+						"description": "Free text, such as \"2 kg\".",
+						"example": "2 l"
+					},
+					"priceMinor": {
+						"type": "number",
+						"format": "double",
+						"nullable": true,
+						"description": "The price of the whole item, in the currency's minor unit (grosze for PLN).",
+						"example": 799
+					},
+					"categoryUuid": {
+						"type": "string",
+						"nullable": true,
+						"example": "7c9e6679-7425-40de-944b-e07fc1f90ae7"
+					},
+					"productUuid": {
+						"type": "string",
+						"nullable": true,
+						"description": "The product it was picked from, while that exists; null for one typed in.",
+						"example": "550e8400-e29b-41d4-a716-446655440000"
+					},
+					"source": {
+						"type": "string",
+						"enum": [
+							"SYSTEM",
+							"CUSTOM",
+							null
+						],
+						"nullable": true,
+						"description": "Where that product is: everyone's (SYSTEM) or someone's own (CUSTOM); null without one.",
+						"example": "SYSTEM"
+					},
+					"checked": {
+						"type": "boolean",
+						"example": true
+					},
+					"checkedAt": {
+						"type": "string",
+						"format": "date-time",
+						"nullable": true,
+						"description": "When it was checked; null while it isn't.",
+						"example": "2024-01-02T10:42:00.000Z"
+					},
+					"checkedByUuid": {
+						"type": "string",
+						"nullable": true,
+						"description": "Who checked it; null while it isn't, or once their account is deleted.",
+						"example": "9b2d7c1e-4f3a-4b6c-9d8e-7f6a5b4c3d2e"
+					},
+					"checkedByUsername": {
+						"type": "string",
+						"nullable": true,
+						"example": "bob"
+					},
+					"checkedByDisplayName": {
+						"type": "string",
+						"nullable": true,
+						"example": "Bob"
+					},
+					"createdAt": {
+						"type": "string",
+						"format": "date-time",
+						"example": "2024-01-01T00:00:00.000Z"
+					}
+				},
+				"required": [
+					"uuid",
+					"name",
+					"description",
+					"quantity",
+					"priceMinor",
+					"categoryUuid",
+					"productUuid",
+					"source",
+					"checked",
+					"checkedAt",
+					"checkedByUuid",
+					"checkedByUsername",
+					"checkedByDisplayName",
+					"createdAt"
+				],
+				"type": "object",
+				"additionalProperties": false
+			},
+			"ShoppingListItemCreateRequest": {
+				"description": "A new item. Picked from a product, the client sends its name and category too.",
+				"properties": {
+					"name": {
+						"type": "string",
+						"description": "Stored trimmed.",
+						"example": "Milk",
+						"minLength": 1,
+						"maxLength": 64
+					},
+					"description": {
+						"type": "string",
+						"example": "The organic one",
+						"maxLength": 256
+					},
+					"quantity": {
+						"type": "string",
+						"example": "2 l",
+						"maxLength": 32
+					},
+					"priceMinor": {
+						"type": "integer",
+						"format": "int32",
+						"description": "The price of the whole item, in the currency's minor unit.",
+						"example": 799,
+						"minimum": 0,
+						"maximum": 999999999
+					},
+					"categoryUuid": {
+						"type": "string",
+						"example": "7c9e6679-7425-40de-944b-e07fc1f90ae7"
+					},
+					"productUuid": {
+						"type": "string",
+						"description": "The product it was picked from: a SYSTEM one, or one of your own.",
+						"example": "550e8400-e29b-41d4-a716-446655440000"
+					}
+				},
+				"required": [
+					"name"
+				],
+				"type": "object",
+				"additionalProperties": false
+			},
+			"ShoppingListItemUpdateRequest": {
+				"description": "Changes to an item. Fields left out stay as they are; null removes an optional one.",
+				"properties": {
+					"name": {
+						"type": "string",
+						"description": "Stored trimmed.",
+						"example": "Whole milk",
+						"minLength": 1,
+						"maxLength": 64
+					},
+					"description": {
+						"type": "string",
+						"nullable": true,
+						"example": null,
+						"maxLength": 256
+					},
+					"quantity": {
+						"type": "string",
+						"nullable": true,
+						"example": "3 l",
+						"maxLength": 32
+					},
+					"priceMinor": {
+						"type": "integer",
+						"format": "int32",
+						"nullable": true,
+						"example": 1199,
+						"minimum": 0,
+						"maximum": 999999999
+					},
+					"categoryUuid": {
+						"type": "string",
+						"nullable": true,
+						"example": "7c9e6679-7425-40de-944b-e07fc1f90ae7"
+					}
+				},
+				"type": "object",
+				"additionalProperties": false
+			},
+			"ShoppingListItemCheckRequest": {
+				"description": "Checks or unchecks an item: the state to set, so two people tapping it don't undo each other.",
+				"properties": {
+					"checked": {
+						"type": "boolean",
+						"example": true
+					}
+				},
+				"required": [
+					"checked"
+				],
+				"type": "object",
+				"additionalProperties": false
+			},
 			"ShoppingList": {
 				"properties": {
 					"uuid": {
@@ -410,6 +612,23 @@
 							"groceries",
 							"weekend"
 						]
+					},
+					"itemCount": {
+						"type": "number",
+						"format": "double",
+						"description": "How many items the list has.",
+						"example": 10
+					},
+					"checkedCount": {
+						"type": "number",
+						"format": "double",
+						"description": "How many of its items are checked.",
+						"example": 3
+					},
+					"completed": {
+						"type": "boolean",
+						"description": "Whether every item is checked. A list without items isn't completed.",
+						"example": false
 					}
 				},
 				"required": [
@@ -425,7 +644,10 @@
 					"updatedByUsername",
 					"updatedByDisplayName",
 					"version",
-					"tags"
+					"tags",
+					"itemCount",
+					"checkedCount",
+					"completed"
 				],
 				"type": "object",
 				"additionalProperties": false
@@ -1639,6 +1861,332 @@
 				"parameters": []
 			}
 		},
+		"/shopping-lists/{listUuid}/items": {
+			"get": {
+				"operationId": "ListItems",
+				"responses": {
+					"200": {
+						"description": "Ok",
+						"content": {
+							"application/json": {
+								"schema": {
+									"items": {
+										"$ref": "#/components/schemas/ShoppingListItem"
+									},
+									"type": "array"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Shopping list not found or you do not have access to it",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorResponse"
+								}
+							}
+						}
+					}
+				},
+				"description": "Lists a shopping list's items, oldest first. Anyone with access to the list can do this.",
+				"tags": [
+					"Shopping lists"
+				],
+				"security": [
+					{
+						"jwt": []
+					}
+				],
+				"parameters": [
+					{
+						"in": "path",
+						"name": "listUuid",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					}
+				]
+			},
+			"post": {
+				"operationId": "AddItem",
+				"responses": {
+					"201": {
+						"description": "Created",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ShoppingListItem"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Shopping list not found or you do not have access to it, or you are neither its author nor one of its ADMINs or MODs",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorResponse"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Category or product not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorResponse"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "A shopping list can have at most 200 items",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorResponse"
+								}
+							}
+						}
+					}
+				},
+				"description": "Adds an item to a shopping list: typed in, or picked from a product (`productUuid`, with the\nproduct's name and category sent too). Only the list's author, ADMINs and MODs can do this,\nand a list has at most 200 items.",
+				"tags": [
+					"Shopping lists"
+				],
+				"security": [
+					{
+						"jwt": []
+					}
+				],
+				"parameters": [
+					{
+						"in": "path",
+						"name": "listUuid",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/ShoppingListItemCreateRequest"
+							}
+						}
+					}
+				}
+			}
+		},
+		"/shopping-lists/{listUuid}/items/{itemUuid}": {
+			"patch": {
+				"operationId": "UpdateItem",
+				"responses": {
+					"200": {
+						"description": "Ok",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ShoppingListItem"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Shopping list not found or you do not have access to it, or you are neither its author nor one of its ADMINs or MODs",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorResponse"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "The shopping list has no such item, or the category is not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorResponse"
+								}
+							}
+						}
+					}
+				},
+				"description": "Changes an item's name, description, quantity, price or category; null removes an optional\none. Only the list's author, ADMINs and MODs can do this. The last change wins.",
+				"tags": [
+					"Shopping lists"
+				],
+				"security": [
+					{
+						"jwt": []
+					}
+				],
+				"parameters": [
+					{
+						"in": "path",
+						"name": "listUuid",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"in": "path",
+						"name": "itemUuid",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/ShoppingListItemUpdateRequest"
+							}
+						}
+					}
+				}
+			},
+			"delete": {
+				"operationId": "DeleteItem",
+				"responses": {
+					"204": {
+						"description": "No content"
+					},
+					"403": {
+						"description": "Shopping list not found or you do not have access to it, or you are neither its author nor one of its ADMINs or MODs",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorResponse"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "The shopping list has no such item",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorResponse"
+								}
+							}
+						}
+					}
+				},
+				"description": "Deletes an item. Only the list's author, ADMINs and MODs can do this.",
+				"tags": [
+					"Shopping lists"
+				],
+				"security": [
+					{
+						"jwt": []
+					}
+				],
+				"parameters": [
+					{
+						"in": "path",
+						"name": "listUuid",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"in": "path",
+						"name": "itemUuid",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					}
+				]
+			}
+		},
+		"/shopping-lists/{listUuid}/items/{itemUuid}/checked": {
+			"put": {
+				"operationId": "SetChecked",
+				"responses": {
+					"200": {
+						"description": "Ok",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ShoppingListItem"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Shopping list not found or you do not have access to it",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorResponse"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "The shopping list has no such item",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorResponse"
+								}
+							}
+						}
+					}
+				},
+				"description": "Checks or unchecks an item, which anyone with access to the list can do. It sets the state\nsent, so checking an item twice changes nothing and keeps who checked it first.",
+				"tags": [
+					"Shopping lists"
+				],
+				"security": [
+					{
+						"jwt": []
+					}
+				],
+				"parameters": [
+					{
+						"in": "path",
+						"name": "listUuid",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"in": "path",
+						"name": "itemUuid",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/ShoppingListItemCheckRequest"
+							}
+						}
+					}
+				}
+			}
+		},
 		"/shopping-lists": {
 			"get": {
 				"operationId": "ListMyLists",
@@ -1691,7 +2239,7 @@
 						}
 					},
 					{
-						"description": "Only lists whose title contains this, ignoring case and accents.",
+						"description": "Only lists whose title, or the name of one of their items, contains this, ignoring case and accents.",
 						"in": "query",
 						"name": "q",
 						"required": false,
