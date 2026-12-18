@@ -40,6 +40,9 @@ model User {
   listsAuthored ShoppingList[] @relation("listAuthor")
   listsUpdated  ShoppingList[] @relation("listUpdatedBy")
   listsAssigned ShoppingListOnUser[] @relation("listAssignedBy")
+  itemsCreated  ShoppingListItem[] @relation("itemCreatedBy")
+  itemsUpdated  ShoppingListItem[] @relation("itemUpdatedBy")
+  itemsChecked  ShoppingListItem[] @relation("itemCheckedBy")
 }
 
 model RefreshToken {
@@ -146,6 +149,7 @@ model ShoppingCategory {
   updatedAt      DateTime        @updatedAt
   systemProducts SystemProduct[]
   userProducts   UserProduct[]
+  items          ShoppingListItem[]
 }
 
 // Products everyone can pick for a shopping list, managed by global MODs and ADMINs. Deleting a
@@ -159,6 +163,7 @@ model SystemProduct {
   categoryId Int?              @db.UnsignedInt
   createdAt  DateTime          @default(now())
   updatedAt  DateTime          @updatedAt
+  items      ShoppingListItem[]
 }
 
 // A user's own products, which only they see and pick. A user's names are unique ignoring case
@@ -176,6 +181,7 @@ model UserProduct {
   categoryId Int?              @db.UnsignedInt
   createdAt  DateTime          @default(now())
   updatedAt  DateTime          @updatedAt
+  items      ShoppingListItem[]
   @@unique([userId, name])
 }
 
@@ -199,6 +205,7 @@ model ShoppingList {
   updatedById Int?      @db.UnsignedInt
   users       ShoppingListOnUser[]
   tags        ShoppingListOnTag[]
+  items       ShoppingListItem[]
 }
 
 model ShoppingListOnUser {
@@ -229,4 +236,40 @@ model ShoppingListOnTag {
   @@id([listId, tagId])
   // Finds a tag's lists when filtering by tag; the primary key covers list -> tags.
   @@index([tagId])
+}
+
+// An item on a shopping list. It keeps its own copy of the name and category, so renaming or
+// deleting a catalog product never changes a list, and a link to the product it was picked
+// from (cleared when that product is deleted). Checking it doesn't change the list's version.
+model ShoppingListItem {
+  @@map("shopping_list_items")
+  id              Int               @id @default(autoincrement()) @db.UnsignedInt
+  uuid            String            @unique @default(uuid()) @db.Char(36)
+  // Deleting a list deletes its items.
+  list            ShoppingList      @relation(fields: [listId], references: [id], onDelete: Cascade)
+  listId          Int               @db.UnsignedInt
+  name            String            @db.VarChar(64)
+  description     String?           @db.VarChar(256)
+  // Free text, such as "2 kg".
+  quantity        String?           @db.VarChar(32)
+  // For the whole item, in the currency's minor unit (grosze for PLN), so no rounding is needed.
+  priceMinor      Int?              @db.UnsignedInt
+  category        ShoppingCategory? @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  categoryId      Int?              @db.UnsignedInt
+  systemProduct   SystemProduct?    @relation(fields: [systemProductId], references: [id], onDelete: SetNull)
+  systemProductId Int?              @db.UnsignedInt
+  userProduct     UserProduct?      @relation(fields: [userProductId], references: [id], onDelete: SetNull)
+  userProductId   Int?              @db.UnsignedInt
+  checked         Boolean           @default(false)
+  // Who checked it, and when; null while it is unchecked, and who once their account is gone.
+  checkedAt       DateTime?
+  checkedBy       User?             @relation("itemCheckedBy", fields: [checkedById], references: [id], onDelete: SetNull)
+  checkedById     Int?              @db.UnsignedInt
+  createdAt       DateTime          @default(now())
+  createdBy       User?             @relation("itemCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  createdById     Int?              @db.UnsignedInt
+  updatedAt       DateTime          @updatedAt
+  updatedBy       User?             @relation("itemUpdatedBy", fields: [updatedById], references: [id], onDelete: SetNull)
+  updatedById     Int?              @db.UnsignedInt
+  @@index([listId])
 }

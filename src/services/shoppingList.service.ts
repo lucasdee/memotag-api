@@ -7,6 +7,10 @@ import {
 } from '../repositories/shoppingList.repository';
 import { userRepository } from '../repositories/user.repository';
 import {
+  shoppingListItemRepository,
+  type ItemCounts,
+} from '../repositories/shoppingListItem.repository';
+import {
   ShoppingList,
   ShoppingListAssignment,
   ShoppingListOnUser,
@@ -20,7 +24,10 @@ import { decodeListCursor, encodeListCursor } from '../utils/listCursor';
 import { normalizeTags } from '../utils/tags';
 import { canAssign, canDelete, canEdit, canGiveRole, canRemoveAssignment } from './sharing';
 
-const toList = (list: PublicList): ShoppingList => ({
+const NO_ITEMS: ItemCounts = { itemCount: 0, checkedCount: 0 };
+
+/** A list with its item counts; completed once it has items and all are checked. */
+const toList = (list: PublicList, { itemCount, checkedCount }: ItemCounts): ShoppingList => ({
   uuid: list.uuid,
   title: list.title,
   description: list.description,
@@ -34,7 +41,14 @@ const toList = (list: PublicList): ShoppingList => ({
   updatedByDisplayName: list.updatedBy?.displayName ?? null,
   version: list.version,
   tags: list.tags.map((t) => t.tag.name).sort(),
+  itemCount,
+  checkedCount,
+  completed: itemCount > 0 && checkedCount === itemCount,
 });
+
+/** The item counts of one list. */
+const countsOf = async (listUuid: string): Promise<ItemCounts> =>
+  (await shoppingListItemRepository.countsByList([listUuid])).get(listUuid) ?? NO_ITEMS;
 
 const toListOnUser = (link: PublicListOnUser): ShoppingListOnUser => ({
   listUuid: link.list.uuid,
@@ -44,9 +58,12 @@ const toListOnUser = (link: PublicListOnUser): ShoppingListOnUser => ({
   role: link.role,
 });
 
-const toListOnUserWithList = (link: PublicListOnUserWithList): ShoppingListOnUser => ({
+const toListOnUserWithList = (
+  link: PublicListOnUserWithList,
+  counts: ItemCounts,
+): ShoppingListOnUser => ({
   ...toListOnUser(link),
-  list: toList(link.list),
+  list: toList(link.list, counts),
 });
 
 const toAssignment = (link: PublicListAssignment): ShoppingListAssignment => ({
@@ -84,9 +101,10 @@ type CallerAccess = { id: number; authorId: number; role?: Role; isAuthor: boole
 class ShoppingListService {
   /**
    * The caller's access to a list. Callers who are neither assigned to it nor its author get the
-   * same answer as for a missing list, so the API doesn't reveal which list uuids exist.
+   * same answer as for a missing list, so the API doesn't reveal which list uuids exist. The item
+   * service checks access with it too.
    */
-  private async requireAccess(listUuid: string, userId: number): Promise<CallerAccess> {
+  async requireAccess(listUuid: string, userId: number): Promise<CallerAccess> {
     const list = await shoppingListRepository.findListAccess(listUuid, userId);
     const role = list?.users[0]?.role;
     const isAuthor = list?.authorId === userId;
@@ -100,7 +118,7 @@ class ShoppingListService {
   async getList(listUuid: string, userId: number): Promise<ShoppingListOnUser> {
     const link = await shoppingListRepository.findUserList(listUuid, userId);
     if (!link) throw new ForbiddenError('SHOPPING_LIST_NO_ACCESS', NO_ACCESS);
-    return toListOnUserWithList(link);
+    return toListOnUserWithList(link, await countsOf(listUuid));
   }
 
   /** Everyone a list is assigned to, oldest assignment first. Anyone with access may see this. */
@@ -179,12 +197,13 @@ class ShoppingListService {
         'This shopping list was changed since you started editing it',
       );
     }
-    return toList(list);
+    return toList(list, await countsOf(listUuid));
   }
 
   /**
    * One page of the user's lists, newest first, filtered by tags (`all` of them by default, or
-   * `any`) and by `q` in the title. `cursor` is the previous page's `nextCursor`.
+   * `any`) and by `q` in the title or an item's name. `cursor` is the previous page's
+   * `nextCursor`.
    */
   async listUserLists(
     userId: number,
@@ -199,8 +218,11 @@ class ShoppingListService {
     );
     const items = links.slice(0, limit);
     const last = items.at(-1);
+    const counts = await shoppingListItemRepository.countsByList(items.map((i) => i.list.uuid));
     return {
-      items: items.map(toListOnUserWithList),
+      items: items.map((item) =>
+        toListOnUserWithList(item, counts.get(item.list.uuid) ?? NO_ITEMS),
+      ),
       nextCursor: links.length > limit && last ? encodeListCursor(last.list) : null,
     };
   }
@@ -218,6 +240,7 @@ class ShoppingListService {
   ): Promise<ShoppingList> {
     return toList(
       await shoppingListRepository.createList(title, description, createdById, normalizeTags(tags)),
+      NO_ITEMS,
     );
   }
 

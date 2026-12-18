@@ -235,7 +235,7 @@ A memo you have no access to gets the same 403 `MEMO_NO_ACCESS` as one that does
   - your own (`CUSTOM`) products,
   - all your sessions, and the response clears the refresh cookie.
 
-  Tags stay, and so do other users' memos you edited, which no longer name you as their last editor. Access tokens already issued keep passing authentication until they expire, but no longer find the account: `GET /users/me` returns 404. The endpoint is rate-limited per client IP like login, with its own count.
+  Tags stay, and so do other users' memos and lists you edited and the items you added or checked on them, which no longer name you. Access tokens already issued keep passing authentication until they expire, but no longer find the account: `GET /users/me` returns 404. The endpoint is rate-limited per client IP like login, with its own count.
 
 - `GET /users` lists other users, sorted by username ignoring case (names that differ only in case are ordered by their exact spelling), for example to pick whom to assign a memo to. It returns only their uuid, username and display name, and never lists you. `search` matches the username or display name, ignoring case and accents: `alice` also finds `Ålice`. `limit` (1–50, 20 by default) and `offset` page through the results.
 
@@ -248,9 +248,9 @@ Every user has a global role, `USER`, `MOD` or `ADMIN` (`USER` for new accounts)
 
 ## Shopping Lists
 
-Shopping lists are shared and tagged like memos, by the same rules: whoever creates one is its author and its `ADMIN`, and the table under [Memos, Tags & Users](#memos-tags--users) says what each role may do with it (read it for "list" instead of "memo"). Someone without access to a list gets the same 403 `SHOPPING_LIST_NO_ACCESS` as for a list that doesn't exist. Every endpoint needs an access token. A list has a `title` (3–128 characters), a `description` in markdown (optional, empty when there is none, at most 21845 characters), `tags`, and the same author, `updatedBy*` and `version` fields as a memo. Its items come later.
+Shopping lists are shared and tagged like memos, by the same rules: whoever creates one is its author and its `ADMIN`, and the table under [Memos, Tags & Users](#memos-tags--users) says what each role may do with it (read it for "list" instead of "memo"). Someone without access to a list gets the same 403 `SHOPPING_LIST_NO_ACCESS` as for a list that doesn't exist. Every endpoint needs an access token. A list has a `title` (3–128 characters), a `description` in markdown (optional, empty when there is none, at most 21845 characters), `tags`, and the same author, `updatedBy*` and `version` fields as a memo, plus `itemCount`, `checkedCount` and `completed` (every item checked; a list without items isn't completed).
 
-- `GET /shopping-lists` lists the lists assigned to you, newest first, a page at a time, with the same `tags`, `match`, `q` (title), `limit` and `cursor` as `GET /memos`.
+- `GET /shopping-lists` lists the lists assigned to you, newest first, a page at a time, with the same `tags`, `match`, `q`, `limit` and `cursor` as `GET /memos`; `q` matches the title or the name of any of the list's items.
 - `POST /shopping-lists/create` creates one, `{"title": "Weekend shopping", "description": "…", "tags": ["party"]}` (201).
 - `GET /shopping-lists/{listUuid}` returns your assignment to it, with the list.
 - `PATCH /shopping-lists/{listUuid}` changes the title, description and tags, with `expectedVersion` as for memos (409 `SHOPPING_LIST_CHANGED`). Its author, `ADMIN`s and `MOD`s may; others get 403 `SHOPPING_LIST_EDIT_FORBIDDEN`.
@@ -258,6 +258,14 @@ Shopping lists are shared and tagged like memos, by the same rules: whoever crea
 - `POST /shopping-lists/assign`, `{"listUuid": "…", "userUuid": "…", "role": "USER"}`, shares it (201). `ADMIN`s may give any role, `MOD`s only `USER` (403 `SHOPPING_LIST_ASSIGN_FORBIDDEN` or `SHOPPING_LIST_ROLE_NOT_ASSIGNABLE`). A second assignment is 409 `SHOPPING_LIST_ALREADY_ASSIGNED`, an unknown user 404 `USER_NOT_FOUND`.
 - `GET /shopping-lists/{listUuid}/assignments` lists everyone it is shared with, oldest assignment first.
 - `DELETE /shopping-lists/{listUuid}/assignments/{userUuid}` removes an assignment, by the memo rules (204): 403 `SHOPPING_LIST_AUTHOR_NOT_REMOVABLE` or `SHOPPING_LIST_ASSIGNMENT_REMOVE_FORBIDDEN`, 404 `SHOPPING_LIST_NOT_ASSIGNED`.
+
+**Items.** An item has a `name` (1–64 characters, stored trimmed), and optionally a `description` (up to 256), a `quantity` as free text such as `2 kg` (up to 32), a `priceMinor` for the whole item in the currency's minor unit (grosze for PLN; the currency is a system setting) and a `categoryUuid`. Picked from a product, it keeps its own copy of the name and category and a `productUuid` link with its `source` (`SYSTEM` or `CUSTOM`); renaming or deleting the product never changes the list, and deleting it only clears the link. Checking or editing items doesn't change the list's `version`, so it never blocks an edit of the title.
+
+- `GET /shopping-lists/{listUuid}/items` lists the items, oldest first, for anyone with access to the list.
+- `POST /shopping-lists/{listUuid}/items` adds one (201): `{"name": "Milk", "quantity": "2 l", "priceMinor": 799, "categoryUuid": "…", "productUuid": "…"}`. `productUuid` must be a `SYSTEM` product or one of yours: anyone else's is 404 `PRODUCT_NOT_FOUND`, like an unknown category (404 `CATEGORY_NOT_FOUND`). A list has at most 200 items (409 `SHOPPING_LIST_FULL`).
+- `PATCH /shopping-lists/{listUuid}/items/{itemUuid}` changes an item; `null` removes an optional field. The last change wins. `DELETE` deletes it (204).
+- Adding, changing and deleting items is for the list's author, `ADMIN`s and `MOD`s (403 `SHOPPING_LIST_EDIT_FORBIDDEN`). An item the list doesn't have is 404 `SHOPPING_LIST_ITEM_NOT_FOUND`.
+- `PUT /shopping-lists/{listUuid}/items/{itemUuid}/checked`, `{"checked": true}`, checks or unchecks an item, which anyone with access to the list may. It sets the state sent, not the opposite, so two people checking the same item at once don't undo each other, and the item keeps `checkedBy*` and `checkedAt` of whoever checked it first.
 
 ## Shopping Catalog
 
@@ -345,6 +353,7 @@ The codes are the `ErrorCode` type in `src/errors.ts`, and in the OpenAPI spec a
 | 404    | `USER_NOT_FOUND`                            | The user doesn't exist                                                                   |
 | 404    | `NOT_ASSIGNED`                              | The user isn't assigned to the memo                                                      |
 | 404    | `SHOPPING_LIST_NOT_ASSIGNED`                | The user isn't assigned to the shopping list                                             |
+| 404    | `SHOPPING_LIST_ITEM_NOT_FOUND`              | The shopping list has no such item                                                       |
 | 404    | `CATEGORY_NOT_FOUND`                        | The shopping category doesn't exist                                                      |
 | 404    | `PRODUCT_NOT_FOUND`                         | The product doesn't exist, or is another user's own                                      |
 | 404    | `RESOURCE_NOT_FOUND`                        | Something the request needs was deleted meanwhile                                        |
@@ -354,6 +363,7 @@ The codes are the `ErrorCode` type in `src/errors.ts`, and in the OpenAPI spec a
 | 409    | `ALREADY_ASSIGNED`                          | The user is already assigned to the memo                                                 |
 | 409    | `SHOPPING_LIST_CHANGED`                     | The shopping list changed since the `expectedVersion` the edit was made to               |
 | 409    | `SHOPPING_LIST_ALREADY_ASSIGNED`            | The user is already assigned to the shopping list                                        |
+| 409    | `SHOPPING_LIST_FULL`                        | The shopping list already has 200 items                                                  |
 | 409    | `LAST_ADMIN`                                | The last global `ADMIN` can't be given another role                                      |
 | 409    | `CATEGORY_NAME_TAKEN`                       | A shopping category with this name already exists                                        |
 | 409    | `PRODUCT_NAME_TAKEN`                        | A product with this name already exists (among the `SYSTEM` products, or among yours)    |

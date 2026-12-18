@@ -1,0 +1,336 @@
+import { randomUUID } from 'crypto';
+import { describe, it, expect, beforeEach } from 'vitest';
+import request from 'supertest';
+import app from '../../app';
+import type { User } from '../../generated/prisma/client';
+import type { Role } from '../../generated/prisma/enums';
+import { userRepository } from '../../repositories/user.repository';
+import { prisma, seedUser, snapshotDb } from '../helpers/test-db';
+import { bearer } from '../helpers/tokens';
+
+type Item = {
+  uuid: string;
+  name: string;
+  checked: boolean;
+  categoryUuid: string | null;
+  productUuid: string | null;
+  source: string | null;
+};
+type List = { uuid: string; itemCount: number; checkedCount: number; completed: boolean };
+
+let alice: User;
+let bob: User;
+let carol: User;
+let list: List;
+
+const as = (user: User) => {
+  const auth = { Authorization: bearer(user.id) };
+  return {
+    get: (path: string) => request(app).get(path).set(auth),
+    post: (path: string, body: object) => request(app).post(path).set(auth).send(body),
+    patch: (path: string, body: object) => request(app).patch(path).set(auth).send(body),
+    put: (path: string, body: object) => request(app).put(path).set(auth).send(body),
+    delete: (path: string) => request(app).delete(path).set(auth),
+  };
+};
+
+const items = (of: List = list) => `/shopping-lists/${of.uuid}/items`;
+
+const addItem = async (user: User, body: object, of: List = list) =>
+  (await as(user).post(items(of), body)).body as Item;
+
+const check = (user: User, item: Item, checked = true) =>
+  as(user).put(`${items()}/${item.uuid}/checked`, { checked });
+
+const assign = (to: User, role: Role) =>
+  as(alice).post('/shopping-lists/assign', { listUuid: list.uuid, userUuid: to.uuid, role });
+
+/** The list as `user` sees it, with its counts. */
+const listAs = async (user: User = alice) =>
+  (await as(user).get(`/shopping-lists/${list.uuid}`)).body.list as List;
+
+beforeEach(async () => {
+  alice = await seedUser({ username: 'alice' });
+  bob = await seedUser({ username: 'bob', displayName: 'Bob' });
+  carol = await seedUser({ username: 'carol' });
+  list = (await as(alice).post('/shopping-lists/create', { title: 'Weekend shopping' })).body;
+});
+
+describe('adding and reading items', () => {
+  it('adds an item with every field, trimmed, which everyone on the list reads, oldest first', async () => {
+    await assign(bob, 'USER');
+
+    const res = await as(alice).post(items(), {
+      name: '  Milk ',
+      description: ' The organic one ',
+      quantity: '2 l',
+      priceMinor: 799,
+    });
+    expect(res.status).toBe(201);
+    expect(res.body).toEqual({
+      uuid: expect.any(String),
+      name: 'Milk',
+      description: 'The organic one',
+      quantity: '2 l',
+      priceMinor: 799,
+      categoryUuid: null,
+      productUuid: null,
+      source: null,
+      checked: false,
+      checkedAt: null,
+      checkedByUuid: null,
+      checkedByUsername: null,
+      checkedByDisplayName: null,
+      createdAt: expect.any(String),
+    });
+    await addItem(alice, { name: 'Bread', quantity: '   ' });
+
+    const read = await as(bob).get(items());
+    expect(read.status).toBe(200);
+    expect(
+      read.body.map((item: Item & { quantity: string | null }) => [item.name, item.quantity]),
+    ).toEqual([
+      ['Milk', '2 l'],
+      ['Bread', null],
+    ]);
+  });
+
+  it('lets the list’s MODs add items, but not its USERs or anyone else', async () => {
+    await assign(bob, 'MOD');
+    await assign(carol, 'USER');
+    const dave = await seedUser({ username: 'dave' });
+
+    expect((await as(bob).post(items(), { name: 'Milk' })).status).toBe(201);
+    const byUser = await as(carol).post(items(), { name: 'Bread' });
+    expect(byUser.status).toBe(403);
+    expect(byUser.body.code).toBe('SHOPPING_LIST_EDIT_FORBIDDEN');
+    for (const res of [
+      await as(dave).post(items(), { name: 'Eggs' }),
+      await as(dave).get(items()),
+    ]) {
+      expect(res.status).toBe(403);
+      expect(res.body.code).toBe('SHOPPING_LIST_NO_ACCESS');
+    }
+  });
+
+  it('links an item to a SYSTEM product or one of yours, never to someone else’s', async () => {
+    const mod = await seedUser({ username: 'mod', role: 'MOD' });
+    const dairy = (await as(mod).post('/shopping-categories', { name: 'Dairy' })).body;
+    const milk = (await as(mod).post('/products', { name: 'Milk', source: 'SYSTEM' })).body;
+    const mine = (await as(alice).post('/products', { name: 'Oat milk', source: 'CUSTOM' })).body;
+    const bobs = (await as(bob).post('/products', { name: 'Soy milk', source: 'CUSTOM' })).body;
+
+    expect(
+      await addItem(alice, { name: 'Milk', categoryUuid: dairy.uuid, productUuid: milk.uuid }),
+    ).toMatchObject({ categoryUuid: dairy.uuid, productUuid: milk.uuid, source: 'SYSTEM' });
+    expect(await addItem(alice, { name: 'Oat milk', productUuid: mine.uuid })).toMatchObject({
+      productUuid: mine.uuid,
+      source: 'CUSTOM',
+    });
+
+    const before = await snapshotDb();
+    const others = await as(alice).post(items(), { name: 'Soy milk', productUuid: bobs.uuid });
+    expect(others.status).toBe(404);
+    expect(others.body).toEqual({ code: 'PRODUCT_NOT_FOUND', message: 'Product not found' });
+    const category = await as(alice).post(items(), { name: 'Eggs', categoryUuid: randomUUID() });
+    expect(category.status).toBe(404);
+    expect(category.body.code).toBe('CATEGORY_NOT_FOUND');
+    expect(await snapshotDb()).toEqual(before);
+  });
+
+  it('refuses a 201st item', async () => {
+    const { id: listId } = await prisma.shoppingList.findUniqueOrThrow({
+      where: { uuid: list.uuid },
+    });
+    await prisma.shoppingListItem.createMany({
+      data: Array.from({ length: 200 }, (_, i) => ({ listId, name: `Item ${i}` })),
+    });
+
+    const res = await as(alice).post(items(), { name: 'One more' });
+
+    expect(res.status).toBe(409);
+    expect(res.body).toEqual({
+      code: 'SHOPPING_LIST_FULL',
+      message: 'A shopping list can have at most 200 items',
+    });
+  });
+
+  it.each([
+    ['a name of only spaces', { name: '   ' }],
+    ['a quantity longer than 32 characters', { name: 'Milk', quantity: 'q'.repeat(33) }],
+    ['a negative price', { name: 'Milk', priceMinor: -1 }],
+    ['a price that is not whole', { name: 'Milk', priceMinor: 1.5 }],
+    ['an unknown field', { name: 'Milk', checked: true }],
+  ])('returns 422 for %s', async (_label, body) => {
+    const res = await as(alice).post(items(), body);
+
+    expect(res.status).toBe(422);
+    expect(res.body.code).toBe('VALIDATION_FAILED');
+  });
+});
+
+describe('checking items', () => {
+  it('lets anyone on the list check an item, keeping who checked it first', async () => {
+    await assign(bob, 'USER');
+    await assign(carol, 'USER');
+    const milk = await addItem(alice, { name: 'Milk' });
+
+    const checked = await check(bob, milk);
+    expect(checked.status).toBe(200);
+    expect(checked.body).toMatchObject({
+      checked: true,
+      checkedAt: expect.any(String),
+      checkedByUuid: bob.uuid,
+      checkedByUsername: 'bob',
+      checkedByDisplayName: 'Bob',
+    });
+
+    // Carol checks it too, at the same moment in the shop: it stays Bob's.
+    expect((await check(carol, milk)).body).toMatchObject({
+      checkedByUuid: bob.uuid,
+      checkedAt: checked.body.checkedAt,
+    });
+
+    expect((await check(carol, milk, false)).body).toMatchObject({
+      checked: false,
+      checkedAt: null,
+      checkedByUuid: null,
+    });
+  });
+
+  it('counts the items and checked ones, and is completed once all are checked', async () => {
+    expect(await listAs()).toMatchObject({ itemCount: 0, checkedCount: 0, completed: false });
+    const milk = await addItem(alice, { name: 'Milk' });
+    const bread = await addItem(alice, { name: 'Bread' });
+
+    await check(alice, milk);
+    expect(await listAs()).toMatchObject({ itemCount: 2, checkedCount: 1, completed: false });
+
+    await check(alice, bread);
+    expect(await listAs()).toMatchObject({ itemCount: 2, checkedCount: 2, completed: true });
+    const page = await as(alice).get('/shopping-lists');
+    expect(page.body.items[0].list).toMatchObject({
+      itemCount: 2,
+      checkedCount: 2,
+      completed: true,
+    });
+
+    await check(alice, bread, false);
+    expect(await listAs()).toMatchObject({ completed: false });
+  });
+
+  it('doesn’t raise the list’s version, so a title edit made meanwhile still saves', async () => {
+    const milk = await addItem(alice, { name: 'Milk' });
+
+    await check(alice, milk);
+
+    const edit = await as(alice).patch(`/shopping-lists/${list.uuid}`, {
+      title: 'Saturday',
+      expectedVersion: 1,
+    });
+    expect(edit.status).toBe(200);
+  });
+
+  it('answers 404 for an item of another list', async () => {
+    const other = (await as(alice).post('/shopping-lists/create', { title: 'Other list' })).body;
+    const elsewhere = await addItem(alice, { name: 'Milk' }, other);
+
+    const res = await check(alice, elsewhere);
+
+    expect(res.status).toBe(404);
+    expect(res.body).toEqual({
+      code: 'SHOPPING_LIST_ITEM_NOT_FOUND',
+      message: 'The shopping list has no such item',
+    });
+  });
+});
+
+describe('changing and deleting items', () => {
+  it('changes an item’s fields, null removing the optional ones', async () => {
+    const milk = await addItem(alice, { name: 'Milk', quantity: '2 l', priceMinor: 799 });
+
+    const res = await as(alice).patch(`${items()}/${milk.uuid}`, {
+      name: 'Whole milk',
+      quantity: null,
+      priceMinor: null,
+      description: 'Fresh',
+    });
+
+    expect(res.status).toBe(200);
+    expect(res.body).toMatchObject({
+      name: 'Whole milk',
+      quantity: null,
+      priceMinor: null,
+      description: 'Fresh',
+    });
+  });
+
+  it('lets only editors change or delete items, and answers 404 for unknown ones', async () => {
+    await assign(bob, 'USER');
+    const milk = await addItem(alice, { name: 'Milk' });
+
+    expect((await as(bob).patch(`${items()}/${milk.uuid}`, { name: 'Mlk' })).status).toBe(403);
+    expect((await as(bob).delete(`${items()}/${milk.uuid}`)).status).toBe(403);
+
+    expect((await as(alice).delete(`${items()}/${milk.uuid}`)).status).toBe(204);
+    const gone = await as(alice).delete(`${items()}/${milk.uuid}`);
+    expect(gone.status).toBe(404);
+    expect(gone.body.code).toBe('SHOPPING_LIST_ITEM_NOT_FOUND');
+    expect((await as(alice).patch(`${items()}/${randomUUID()}`, { name: 'X' })).status).toBe(404);
+  });
+});
+
+describe('searching lists by item name', () => {
+  it('finds a list by the name of one of its items, ignoring case and accents', async () => {
+    await addItem(alice, { name: 'Crème fraîche' });
+    await as(alice).post('/shopping-lists/create', { title: 'Other list' });
+
+    const res = await as(alice).get('/shopping-lists?q=CREME');
+
+    expect(res.body.items.map((i: { list: { title: string } }) => i.list.title)).toEqual([
+      'Weekend shopping',
+    ]);
+  });
+});
+
+describe('what deleting things leaves on items', () => {
+  it('keeps the item, without the category, the product or the user who checked it', async () => {
+    const mod = await seedUser({ username: 'mod', role: 'MOD' });
+    await assign(bob, 'USER');
+    const dairy = (await as(mod).post('/shopping-categories', { name: 'Dairy' })).body;
+    const milk = (await as(mod).post('/products', { name: 'Milk', source: 'SYSTEM' })).body;
+    const item = await addItem(alice, {
+      name: 'Milk',
+      categoryUuid: dairy.uuid,
+      productUuid: milk.uuid,
+    });
+    await check(bob, item);
+
+    await as(mod).delete(`/shopping-categories/${dairy.uuid}`);
+    await as(mod).delete(`/products/${milk.uuid}`);
+    expect(await userRepository.deleteUserWithContent(bob.id)).toBe(true);
+
+    const [kept] = (await as(alice).get(items())).body;
+    expect(kept).toMatchObject({
+      name: 'Milk',
+      categoryUuid: null,
+      productUuid: null,
+      source: null,
+      checked: true,
+      checkedByUuid: null,
+    });
+  });
+
+  it('deletes the items with their list, and unlinks a deleted user’s own product', async () => {
+    const mine = (await as(bob).post('/products', { name: 'Oat milk', source: 'CUSTOM' })).body;
+    await assign(bob, 'MOD');
+    const item = await addItem(bob, { name: 'Oat milk', productUuid: mine.uuid });
+    expect(item.source).toBe('CUSTOM');
+
+    expect(await userRepository.deleteUserWithContent(bob.id)).toBe(true);
+    expect((await as(alice).get(items())).body[0]).toMatchObject({ productUuid: null });
+
+    await as(alice).delete(`/shopping-lists/${list.uuid}`);
+    expect(await prisma.shoppingListItem.count()).toBe(0);
+  });
+});

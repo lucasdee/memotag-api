@@ -40,7 +40,7 @@ export class ShoppingListsController extends Controller {
    * @param tags Only lists with these tags. Repeat the parameter for several: `?tags=a&tags=b`.
    * @maxItems tags 10 Please provide at most 10 tags
    * @param match `all` (the default): lists carrying every given tag. `any`: lists carrying at least one.
-   * @param q Only lists whose title contains this, ignoring case and accents.
+   * @param q Only lists whose title, or the name of one of their items, contains this, ignoring case and accents.
    * @minLength q 1 Please provide at least 1 character to search for
    * @maxLength q 128 Please provide at most 128 characters to search for
    * @param limit How many lists to return, 20 by default.
