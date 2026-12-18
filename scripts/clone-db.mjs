@@ -8,7 +8,9 @@
  * Each side is described by an env file with the DATABASE_* variables the API uses. Both
  * databases must have the same migrations applied: the script copies rows, never the schema.
  *
- * System settings, such as whether registration is open, are copied with the rest.
+ * Memos, shopping lists with their items, the shopping catalog (categories, everyone's and each
+ * user's own products) and the system settings, such as whether registration is open, are
+ * copied with the users.
  *
  * Refresh tokens are not copied. The target's own are deleted, since its users are replaced and
  * a kept token could sign in as whoever now has that user id. Everyone signs in again there.
@@ -32,6 +34,13 @@ const COPIED_TABLES = [
   'memos_on_users',
   'memos_on_tags',
   'system_settings',
+  'shopping_categories',
+  'system_products',
+  'user_products',
+  'shopping_lists',
+  'shopping_lists_on_users',
+  'shopping_lists_on_tags',
+  'shopping_list_items',
 ];
 const SKIPPED_TABLES = ['refresh_tokens', '_prisma_migrations'];
 
