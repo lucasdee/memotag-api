@@ -190,7 +190,8 @@ class ShoppingListRepository {
 
   /**
    * `tagNames` must already be normalized. The uuid and creation time are set here, not left to
-   * the defaults, because the author's assignment keeps copies of them.
+   * the defaults, because the author's assignment keeps copies of them. Run again when MariaDB
+   * rolls it back as a deadlock, like `MemoRepository.createMemo`.
    */
   async createList(
     title: string,
@@ -202,28 +203,30 @@ class ShoppingListRepository {
     await ensureTags(tagNames);
     const uuid = randomUUID();
     const createdAt = new Date();
-    return prisma.shoppingList.create({
-      data: {
-        uuid,
-        title,
-        description,
-        currency,
-        authorId: createdById,
-        createdAt,
-        updatedAt: createdAt,
-        users: {
-          create: {
-            userId: createdById,
-            assignedById: createdById,
-            role: Role.ADMIN,
-            listCreatedAt: createdAt,
-            listUuid: uuid,
+    return retryOnWriteConflict(() =>
+      prisma.shoppingList.create({
+        data: {
+          uuid,
+          title,
+          description,
+          currency,
+          authorId: createdById,
+          createdAt,
+          updatedAt: createdAt,
+          users: {
+            create: {
+              userId: createdById,
+              assignedById: createdById,
+              role: Role.ADMIN,
+              listCreatedAt: createdAt,
+              listUuid: uuid,
+            },
           },
+          tags: { create: connectTags(tagNames) },
         },
-        tags: { create: connectTags(tagNames) },
-      },
-      select: publicListSelect,
-    });
+        select: publicListSelect,
+      }),
+    );
   }
 
   /**

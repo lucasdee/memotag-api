@@ -2,10 +2,16 @@ import { randomUUID } from 'crypto';
 import { describe, it, expect, beforeEach } from 'vitest';
 import request from 'supertest';
 import app from '../../app';
-import type { User } from '../../generated/prisma/client';
+import { Prisma, type User } from '../../generated/prisma/client';
 import type { Role } from '../../generated/prisma/enums';
 import { userRepository } from '../../repositories/user.repository';
-import { prisma, seedUser, setListCreatedAt, snapshotDb } from '../helpers/test-db';
+import {
+  asDeadlockVictim,
+  prisma,
+  seedUser,
+  setListCreatedAt,
+  snapshotDb,
+} from '../helpers/test-db';
 import { bearer } from '../helpers/tokens';
 
 type List = { uuid: string; title: string; version: number; tags: string[] };
@@ -48,6 +54,19 @@ beforeEach(async () => {
 });
 
 describe('creating and reading shopping lists', () => {
+  // As with memos (memos.db.test.ts): the list and the author's assignment can deadlock.
+  it('creates a list when the database rolls its first try back as a deadlock', async () => {
+    const outcome = await asDeadlockVictim(
+      () => as(alice).post('/shopping-lists/create', { title: 'Weekend shopping' }),
+      Prisma.sql`SELECT listId FROM shopping_lists_on_users WHERE userId = ${alice.id} FOR UPDATE`,
+      Prisma.sql`SELECT id FROM shopping_lists WHERE authorId = ${alice.id} FOR UPDATE`,
+    );
+
+    expect(outcome).toMatchObject({ result: { status: 201, body: { title: 'Weekend shopping' } } });
+    expect(await prisma.shoppingList.count({ where: { authorId: alice.id } })).toBe(1);
+    expect(await prisma.shoppingListOnUser.count({ where: { userId: alice.id } })).toBe(1);
+  });
+
   it('creates a list whose author is its ADMIN, with tags normalized and no description', async () => {
     const res = await as(alice).post('/shopping-lists/create', {
       title: 'Weekend shopping',
