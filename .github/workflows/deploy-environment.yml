@@ -133,8 +133,8 @@ jobs:
           # The API's own floor for production (src/config/env.ts), checked before the upload.
           # The value is a secret, so the error doesn't show it.
           if [ -n "$BCRYPT_COST" ]; then
-            if ! [[ $BCRYPT_COST =~ ^[0-9]{1,2}$ ]] || ((10#$BCRYPT_COST < 10 || 10#$BCRYPT_COST > 31)); then
-              echo "::error::BCRYPT_COST in the $DEPLOY_ENVIRONMENT environment must be a whole number from 10 to 31."
+            if ! [[ $BCRYPT_COST =~ ^[0-9]{1,2}$ ]] || ((10#$BCRYPT_COST < 10 || 10#$BCRYPT_COST > 14)); then
+              echo "::error::BCRYPT_COST in the $DEPLOY_ENVIRONMENT environment must be a whole number from 10 to 14."
               exit 1
             fi
             printf 'BCRYPT_COST="%s"\n' "$BCRYPT_COST" >> .env

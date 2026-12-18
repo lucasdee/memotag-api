@@ -170,7 +170,7 @@ describe('env', () => {
 
     it.each([
       ['development', '4', 4],
-      ['test', '31', 31],
+      ['test', '14', 14],
       ['production', '10', 10],
     ])(
       'accepts it within the range (NODE_ENV=%s, BCRYPT_COST=%s)',
@@ -185,7 +185,7 @@ describe('env', () => {
     // A cost meant for test runs must not weaken real passwords.
     it.each([
       ['development', '3', 4],
-      ['development', '32', 4],
+      ['development', '15', 4],
       ['production', '9', 10],
     ])(
       'rejects it outside the range (NODE_ENV=%s, BCRYPT_COST=%s)',
@@ -194,7 +194,7 @@ describe('env', () => {
         vi.stubEnv('BCRYPT_COST', value);
 
         await expect(loadEnv()).rejects.toThrow(
-          `BCRYPT_COST must be between ${min} and 31 (NODE_ENV=${nodeEnv}), got "${value}"`,
+          `BCRYPT_COST must be between ${min} and 14 (NODE_ENV=${nodeEnv}), got "${value}"`,
         );
       },
     );
