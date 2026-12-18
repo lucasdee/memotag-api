@@ -265,17 +265,13 @@ model ShoppingListItem {
   listId          Int               @db.UnsignedInt
   name            String            @db.VarChar(64)
   description     String?           @db.VarChar(256)
-  // How many units, such as 0.73 (kg); the API calls it quantity. The item costs
-  // ROUND(amount * unitPriceMinor), rounded per item like a receipt.
+  // How many units, such as 0.73 (kg); the API calls it quantity, a name the old free-text column
+  // still had when this one was added. The item costs ROUND(amount * unitPriceMinor), rounded per
+  // item like a receipt.
   amount          Decimal           @default(1) @db.Decimal(6, 2)
   unit            ItemUnit          @default(PIECE)
   // The price of one unit, in the currency's minor unit (grosze for PLN).
   unitPriceMinor  Int?              @db.UnsignedInt
-  // Unused: the free-text quantity and the whole item's price from before units, which the
-  // migration 20261218120000_item_quantity_units moved to description and unitPriceMinor. They
-  // stay until that release is in production, as the release before it still writes them.
-  quantity        String?           @db.VarChar(32)
-  priceMinor      Int?              @db.UnsignedInt
   category        ShoppingCategory? @relation(fields: [categoryId], references: [id], onDelete: SetNull)
   categoryId      Int?              @db.UnsignedInt
   systemProduct   SystemProduct?    @relation(fields: [systemProductId], references: [id], onDelete: SetNull)
