@@ -4,10 +4,10 @@ Suggested next steps for the API, from what the code, its `shortcut:` comments a
 
 ## Change your password
 
-Nobody can change their password: the only endpoint that takes one besides logging in is `DELETE /users/me`. A password that leaked stays valid until the account is deleted.
+Nobody can change their password: besides registering and logging in, the only endpoint that takes one is `DELETE /users/me`. A password that leaked stays valid until the account is deleted.
 
 - `PUT /users/me/password` with `currentPassword` and `newPassword`, the new one checked as at registration (6–72 characters, at most 72 bytes). A wrong current password is 403, as for `DELETE /users/me`, so the PWA doesn't refresh and retry it, and the endpoint is rate-limited like account deletion, which also takes a password (see [auth.md](auth.md#rate-limiting)).
-- It logs out every other device: each login is a token family, so revoke all of the user's families but the one the request's refresh cookie belongs to (`revokeTokenFamily` in `token.repository.ts` does one).
+- It logs out every other device. The refresh cookie is `Path=/auth` (`utils/cookie.ts`), so it never reaches this endpoint, which therefore can't tell which login is the caller's. Instead it revokes all of the user's refresh tokens and answers with a new login, tokens and refresh cookie, as `POST /auth/login` does, so the device that changed the password stays signed in.
 - A forgotten password needs more, as the API sends no email. Until it does, the smallest way back in is an `ADMIN` setting a temporary password (`PUT /users/{userUuid}/password`, like `PUT /users/{userUuid}/role`), which the user then changes.
 
 ## Delete expired refresh tokens on their own
@@ -55,7 +55,7 @@ An open list refetches itself and its items every 15 seconds, two requests per o
 
 Someone who shares a list doesn't know when items are added until they open it. Web Push could tell them:
 
-- A `push_subscriptions` table (user, endpoint, keys), `POST` and `DELETE /users/me/push-subscriptions`, and VAPID keys as new settings (`docs/configuration.md`, `deploy-environment.yml` and both GitHub Environments).
+- A `push_subscriptions` table (user, endpoint, keys), `POST` and `DELETE /users/me/push-subscriptions`, and VAPID keys as new settings (`.env.example` and `docs/configuration.md`, `deploy-environment.yml` and both GitHub Environments).
 - Sending (the `web-push` library) after items are added to a list or a list is shared with someone, to everyone on it but the one who did it, batched so a burst of adds sends one notification. A subscription the push service reports gone (404 or 410) is deleted.
 
 ## Settle the two shopping races
