@@ -2,6 +2,14 @@
 
 Suggested next steps for the API, from what the code, its `shortcut:` comments and these docs leave open. None is planned yet; each says why it matters and what it would touch. [memotag-pwa](https://github.com/lucasdee/memotag-pwa) keeps its own, in its `docs/`.
 
+## Change your password
+
+Nobody can change their password: the only endpoint that takes one besides logging in is `DELETE /users/me`. A password that leaked stays valid until the account is deleted.
+
+- `PUT /users/me/password` with `currentPassword` and `newPassword`, the new one checked as at registration (6–72 characters, at most 72 bytes). A wrong current password is 403, as for `DELETE /users/me`, so the PWA doesn't refresh and retry it, and the endpoint is rate-limited like account deletion, which also takes a password (see [auth.md](auth.md#rate-limiting)).
+- It logs out every other device: each login is a token family, so revoke all of the user's families but the one the request's refresh cookie belongs to (`revokeTokenFamily` in `token.repository.ts` does one).
+- A forgotten password needs more, as the API sends no email. Until it does, the smallest way back in is an `ADMIN` setting a temporary password (`PUT /users/{userUuid}/password`, like `PUT /users/{userUuid}/role`), which the user then changes.
+
 ## Delete expired refresh tokens on their own
 
 Every refresh adds a row to `refresh_tokens`, and rows of logins that end without logging out stay after they expire, as only `POST /auth/revoke-expired-tokens` deletes them and nothing calls it (see [auth.md](auth.md#cleaning-up-expired-refresh-tokens)). An open app adds a row about every 5 minutes, so the table only grows.
@@ -12,6 +20,43 @@ Every refresh adds a row to `refresh_tokens`, and rows of logins that end withou
 ## Relevance search and memo content
 
 `GET /memos?q=` matches titles only, newest first. [memo-list-paging.md](memo-list-paging.md#later-relevance-search) plans the next step: a `FULLTEXT` index on `memos(title, content)`, `sort=relevance`, and a cursor of its own. Shopping lists could follow the same way for their titles and item names. memotag-pwa's search would then offer it.
+
+## Reuse a shopping list
+
+A weekly list ends up with every item checked ("Completed"), and nothing starts it over: unchecking or deleting items takes one request per item, and lists can't be copied.
+
+- `PUT /shopping-lists/{listUuid}/items/checked` with `{"checked": false}` unchecks every item, and `DELETE /shopping-lists/{listUuid}/items?checked=true` deletes the checked ones, each in one statement. Both change other people's view in the middle of their shopping, so they are for the list's editors (author, `MOD`, `ADMIN`), like adding and deleting items, not for everyone who may check.
+- `POST /shopping-lists/{listUuid}/copy` makes a new list of the caller's with the same title (as "… (copy)", as memotag-pwa names memo copies), description, tags, currency (its prices are in that currency's minor unit) and items, all unchecked. An item keeps its product link only where the caller may use the product (`SYSTEM`, or their own `CUSTOM`), as `POST …/items` requires.
+
+## Add several items at once
+
+Typing a list of groceries means one request per item. `POST /shopping-lists/{listUuid}/items/bulk` with up to 50 items, the same fields as `POST …/items`, added in one transaction: all or none. Counting them against the 200-item limit inside that transaction, with the list row locked, also settles that race for these adds (see [Settle the two shopping races](#settle-the-two-shopping-races)).
+
+## A category for typed items
+
+An item added by its name alone, not picked from a product, gets no category, so it lands in "No category" every week. When `POST …/items` has a name but no `categoryUuid` or `productUuid`, the API could take the category (and unit) of the newest item with the same name, compared as names are (ignoring case and accents), on the caller's lists. That lookup needs an index on `shopping_list_items(name)`. The PWA needs no change: it shows whatever category the item gets.
+
+## Memo history
+
+An edit replaces the title, content and tags, and "Save mine anyway" deliberately overwrites someone else's newer version. Keeping the old versions would let anyone with access see and restore what an edit replaced.
+
+- A `memo_versions` table (memo, version, title, content, tags, who and when), written in the same transaction that raises `memos.version`, deleted with the memo, and its editor set to null with their account. Capped per memo (the newest 50, say), so a memo edited every day doesn't grow without end.
+- `GET /memos/{memoUuid}/versions` (who and when, newest first) and `GET /memos/{memoUuid}/versions/{version}` for anyone with access. Restoring needs no endpoint of its own: it is an ordinary `PATCH` with the old values and `expectedVersion`.
+- Shopping lists could keep their title and description the same way.
+
+## Live updates for open lists
+
+An open list refetches itself and its items every 15 seconds, two requests per open list per 15 seconds, and others' checks show up to 15 seconds late. A stream that tells the app when a list changed would make both better:
+
+- `GET /shopping-lists/{listUuid}/events` as server-sent events, sending a short "changed" message after every change to the list or its items; the app refetches on each, so the stream needs no data model of its own. Browsers' `EventSource` can't send the access token header, so the PWA would read the stream with `fetch`.
+- Check the host first: Passenger has to pass a long-lived response through unbuffered, and may limit how many stay open. With more than one instance, the messages would need a shared channel (see [More than one instance](#more-than-one-instance)).
+
+## Notifications for shared lists
+
+Someone who shares a list doesn't know when items are added until they open it. Web Push could tell them:
+
+- A `push_subscriptions` table (user, endpoint, keys), `POST` and `DELETE /users/me/push-subscriptions`, and VAPID keys as new settings (`docs/configuration.md`, `deploy-environment.yml` and both GitHub Environments).
+- Sending (the `web-push` library) after items are added to a list or a list is shared with someone, to everyone on it but the one who did it, batched so a burst of adds sends one notification. A subscription the push service reports gone (404 or 410) is deleted.
 
 ## Settle the two shopping races
 
