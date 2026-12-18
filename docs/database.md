@@ -41,6 +41,8 @@ npx prisma migrate dev --name <describe-the-change>
 
 `prisma migrate dev` checks for schema drift in a shadow database. Set `SHADOW_DATABASE_NAME` to an empty database it may use; unset, Prisma creates and drops a temporary one, which needs a database user allowed to create databases (often not the case on shared hosting). `prisma migrate deploy` needs no shadow database, so servers and deployments can leave it unset.
 
+Migrations are applied in the order of their folder names. `migrate dev` names a new one after the current time, but some committed ones carry a time set by hand, later in their day (`20261218220000_drop_system_currency`), so one made the same day can sort before them. Check that a new migration sorts last; if it doesn't, rename its folder before it is applied anywhere, and reset any database `migrate dev` already applied it to under the old name.
+
 Never edit a migration that has already been applied somewhere: Prisma stores a checksum of each one and reports a mismatch.
 
 The database tests apply every migration to an empty MariaDB, and `migrations.db.test.ts` fails if the result differs from `schema.prisma`, so a schema change without its migration fails CI.
