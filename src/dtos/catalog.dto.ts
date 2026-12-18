@@ -1,4 +1,5 @@
 import { Example } from '@tsoa/runtime';
+import type { ItemUnit } from './shoppingList.dto';
 
 /** A category that products, and later shopping list items, are grouped by, such as Dairy. */
 export class ShoppingCategory {
@@ -40,6 +41,10 @@ export class Product {
   @Example('7c9e6679-7425-40de-944b-e07fc1f90ae7')
   categoryUuid!: string | null;
 
+  /** The unit an item picked from it starts with. */
+  @Example('L')
+  unit!: ItemUnit;
+
   @Example('SYSTEM')
   source!: 'SYSTEM' | 'CUSTOM';
 }
@@ -58,6 +63,10 @@ export class ProductCreateRequest {
   /** The category the product goes in by default. Left out, it has none. */
   @Example('7c9e6679-7425-40de-944b-e07fc1f90ae7')
   categoryUuid?: string;
+
+  /** The unit an item picked from it starts with. Left out, PIECE. */
+  @Example('L')
+  unit?: ItemUnit;
 
   /** SYSTEM for everyone, which needs the global role MOD or ADMIN; CUSTOM for only you. */
   @Example('CUSTOM')
@@ -78,4 +87,8 @@ export class ProductUpdateRequest {
   /** The category the product goes in by default; null for none. */
   @Example(null)
   categoryUuid?: string | null;
+
+  /** The unit an item picked from it starts with. */
+  @Example('KG')
+  unit?: ItemUnit;
 }

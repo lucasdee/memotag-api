@@ -64,6 +64,13 @@ export class ShoppingList {
   /** Whether every item is checked. A list without items isn't completed. */
   @Example(false)
   completed!: boolean;
+
+  /**
+   * What the priced items cost together, in the currency's minor unit: each item's quantity times
+   * its unit price, rounded half up per item. Null if no item has a price.
+   */
+  @Example(3247)
+  totalMinor!: number | null;
 }
 
 /** Your assignment to a shopping list, with the list where it is included. */
@@ -225,8 +232,15 @@ export class ShoppingListTagCount {
 }
 
 /**
+ * What an item's quantity counts, and what its unit price is per: pieces, kilograms, litres,
+ * packs or metres.
+ */
+export type ItemUnit = 'PIECE' | 'KG' | 'L' | 'PACK' | 'M';
+
+/**
  * An item on a shopping list. Its name and category are its own: picked from a product, they
- * were copied, and `productUuid` links to that product while it exists.
+ * were copied, and `productUuid` links to that product while it exists. It costs its quantity
+ * times its unit price, rounded half up to the minor unit.
  */
 export class ShoppingListItem {
   @Example('7d2a1c3e-8f4b-4a6d-9e1c-2b3a4c5d6e7f')
@@ -238,13 +252,16 @@ export class ShoppingListItem {
   @Example('The organic one')
   description!: string | null;
 
-  /** Free text, such as "2 kg". */
-  @Example('2 l')
-  quantity!: string | null;
+  /** How many units, with at most 2 decimals; 1 unless set. */
+  @Example(2)
+  quantity!: number;
 
-  /** The price of the whole item, in the currency's minor unit (grosze for PLN). */
-  @Example(799)
-  priceMinor!: number | null;
+  @Example('L')
+  unit!: ItemUnit;
+
+  /** The price of one unit, in the currency's minor unit (grosze for PLN). */
+  @Example(399)
+  unitPriceMinor!: number | null;
 
   @Example('7c9e6679-7425-40de-944b-e07fc1f90ae7')
   categoryUuid!: string | null;
@@ -278,7 +295,7 @@ export class ShoppingListItem {
   createdAt!: Date;
 }
 
-/** A new item. Picked from a product, the client sends its name and category too. */
+/** A new item. Picked from a product, the client sends its name, category and unit too. */
 export class ShoppingListItemCreateRequest {
   /**
    * Stored trimmed.
@@ -297,20 +314,26 @@ export class ShoppingListItemCreateRequest {
   description?: string;
 
   /**
-   * @isString Please provide a valid quantity
-   * @maxLength 32 Please provide a quantity that is at most 32 characters long
+   * How many units, with at most 2 decimals. Left out, 1.
+   * @isFloat Please provide the quantity as a number
+   * @minimum 0.01 Please provide a quantity of at least 0.01
+   * @maximum 9999.99 Please provide a quantity of at most 9999.99
    */
-  @Example('2 l')
-  quantity?: string;
+  @Example(2)
+  quantity?: number;
+
+  /** Left out, PIECE. */
+  @Example('L')
+  unit?: ItemUnit;
 
   /**
-   * The price of the whole item, in the currency's minor unit.
+   * The price of one unit, in the currency's minor unit.
    * @isInt Please provide the price as a whole number of the currency's minor unit
    * @minimum 0 Please provide a price of at least 0
    * @maximum 999999999 Please provide a price of at most 999999999
    */
-  @Example(799)
-  priceMinor?: number;
+  @Example(399)
+  unitPriceMinor?: number;
 
   @Example('7c9e6679-7425-40de-944b-e07fc1f90ae7')
   categoryUuid?: string;
@@ -339,19 +362,25 @@ export class ShoppingListItemUpdateRequest {
   description?: string | null;
 
   /**
-   * @isString Please provide a valid quantity
-   * @maxLength 32 Please provide a quantity that is at most 32 characters long
+   * How many units, with at most 2 decimals.
+   * @isFloat Please provide the quantity as a number
+   * @minimum 0.01 Please provide a quantity of at least 0.01
+   * @maximum 9999.99 Please provide a quantity of at most 9999.99
    */
-  @Example('3 l')
-  quantity?: string | null;
+  @Example(3)
+  quantity?: number;
+
+  @Example('L')
+  unit?: ItemUnit;
 
   /**
+   * The price of one unit; null removes it.
    * @isInt Please provide the price as a whole number of the currency's minor unit
    * @minimum 0 Please provide a price of at least 0
    * @maximum 999999999 Please provide a price of at most 999999999
    */
-  @Example(1199)
-  priceMinor?: number | null;
+  @Example(449)
+  unitPriceMinor?: number | null;
 
   @Example('7c9e6679-7425-40de-944b-e07fc1f90ae7')
   categoryUuid?: string | null;

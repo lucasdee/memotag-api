@@ -49,6 +49,7 @@ const toProduct = (product: PublicProduct, source: Product['source']): Product =
   uuid: product.uuid,
   name: product.name,
   categoryUuid: product.category?.uuid ?? null,
+  unit: product.unit,
   source,
 });
 
@@ -134,7 +135,7 @@ class CatalogService {
   /** Adds a product for everyone (SYSTEM, global MODs and ADMINs only) or for the caller only. */
   async createProduct(
     userId: number,
-    { name, categoryUuid, source }: ProductCreateRequest,
+    { name, categoryUuid, unit, source }: ProductCreateRequest,
   ): Promise<Product> {
     if (source === 'SYSTEM') await requireCatalogMod(userId);
     const normalized = normalizeName(name);
@@ -142,8 +143,8 @@ class CatalogService {
     const product = await withUniqueName(
       () =>
         source === 'SYSTEM'
-          ? catalogRepository.createSystemProduct(normalized, categoryId)
-          : catalogRepository.createUserProduct(userId, normalized, categoryId),
+          ? catalogRepository.createSystemProduct(normalized, categoryId, unit)
+          : catalogRepository.createUserProduct(userId, normalized, categoryId, unit),
       'PRODUCT_NAME_TAKEN',
       PRODUCT_TAKEN,
     );
@@ -157,12 +158,13 @@ class CatalogService {
   async updateProduct(
     userId: number,
     uuid: string,
-    { name, categoryUuid }: ProductUpdateRequest,
+    { name, categoryUuid, unit }: ProductUpdateRequest,
   ): Promise<Product> {
     const source = await this.requireProductRights(userId, uuid);
     const changes = {
       name: name === undefined ? undefined : normalizeName(name),
       categoryId: categoryUuid === undefined ? undefined : await categoryIdOf(categoryUuid),
+      unit,
     };
     const product = await withUniqueName(
       () =>

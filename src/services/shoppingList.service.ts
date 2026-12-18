@@ -24,10 +24,13 @@ import { decodeListCursor, encodeListCursor } from '../utils/listCursor';
 import { normalizeTags } from '../utils/tags';
 import { canAssign, canDelete, canEdit, canGiveRole, canRemoveAssignment } from './sharing';
 
-const NO_ITEMS: ItemCounts = { itemCount: 0, checkedCount: 0 };
+const NO_ITEMS: ItemCounts = { itemCount: 0, checkedCount: 0, totalMinor: null };
 
-/** A list with its item counts; completed once it has items and all are checked. */
-const toList = (list: PublicList, { itemCount, checkedCount }: ItemCounts): ShoppingList => ({
+/** A list with its item counts and total; completed once it has items and all are checked. */
+const toList = (
+  list: PublicList,
+  { itemCount, checkedCount, totalMinor }: ItemCounts,
+): ShoppingList => ({
   uuid: list.uuid,
   title: list.title,
   description: list.description,
@@ -44,6 +47,7 @@ const toList = (list: PublicList, { itemCount, checkedCount }: ItemCounts): Shop
   itemCount,
   checkedCount,
   completed: itemCount > 0 && checkedCount === itemCount,
+  totalMinor,
 });
 
 /** The item counts of one list. */

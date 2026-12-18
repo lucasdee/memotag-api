@@ -1,6 +1,7 @@
 import { prisma } from '../config/db';
 import { Prisma } from '../generated/prisma/client';
 import { userSummarySelect } from './user.repository';
+import type { ItemUnit } from '../generated/prisma/enums';
 import type {
   ShoppingListItemGetPayload,
   ShoppingListItemSelect,
@@ -11,8 +12,9 @@ export const publicItemSelect = {
   uuid: true,
   name: true,
   description: true,
-  quantity: true,
-  priceMinor: true,
+  amount: true,
+  unit: true,
+  unitPriceMinor: true,
   checked: true,
   checkedAt: true,
   createdAt: true,
@@ -28,16 +30,20 @@ export type PublicItem = ShoppingListItemGetPayload<{ select: typeof publicItemS
 export type ItemFields = {
   name?: string;
   description?: string | null;
-  quantity?: string | null;
-  priceMinor?: number | null;
+  amount?: number;
+  unit?: ItemUnit;
+  unitPriceMinor?: number | null;
   categoryId?: number | null;
 };
 
 /** The product a new item was picked from, by internal id. */
 export type ProductRef = { systemProductId: number } | { userProductId: number };
 
-/** How many items a list has, and how many of them are checked. */
-export type ItemCounts = { itemCount: number; checkedCount: number };
+/**
+ * How many items a list has, how many of them are checked, and what the priced ones cost together
+ * (null if none has a price).
+ */
+export type ItemCounts = { itemCount: number; checkedCount: number; totalMinor: number | null };
 
 class ShoppingListItemRepository {
   /** The list's items, oldest first. */
@@ -118,22 +124,35 @@ class ShoppingListItemRepository {
   }
 
   /**
-   * The item counts of the lists with these uuids, in one query. Prisma can count a relation only
-   * once per query, so a raw query counts all items and the checked ones together.
+   * The item counts and totals of the lists with these uuids, in one query. Prisma can count a
+   * relation only once per query, so a raw query counts all items and the checked ones together.
+   * An item costs ROUND(amount * unitPriceMinor): an exact DECIMAL product rounded half away from
+   * zero, which for these positive values is the half up of the clients' Math.round. SUM skips the
+   * unpriced items' NULLs, and is NULL when no item has a price.
    */
   async countsByList(listUuids: string[]): Promise<Map<string, ItemCounts>> {
     if (listUuids.length === 0) return new Map();
     const rows = await prisma.$queryRaw<
-      { uuid: string; itemCount: bigint; checkedCount: bigint }[]
+      {
+        uuid: string;
+        itemCount: bigint;
+        checkedCount: bigint;
+        totalMinor: Prisma.Decimal | null;
+      }[]
     >`
-      SELECT l.uuid, COUNT(i.id) AS itemCount, COUNT(CASE WHEN i.checked THEN 1 END) AS checkedCount
+      SELECT l.uuid, COUNT(i.id) AS itemCount, COUNT(CASE WHEN i.checked THEN 1 END) AS checkedCount,
+        SUM(ROUND(i.amount * i.unitPriceMinor)) AS totalMinor
       FROM shopping_lists l LEFT JOIN shopping_list_items i ON i.listId = l.id
       WHERE l.uuid IN (${Prisma.join(listUuids)})
       GROUP BY l.uuid`;
     return new Map(
-      rows.map(({ uuid, itemCount, checkedCount }) => [
+      rows.map(({ uuid, itemCount, checkedCount, totalMinor }) => [
         uuid,
-        { itemCount: Number(itemCount), checkedCount: Number(checkedCount) },
+        {
+          itemCount: Number(itemCount),
+          checkedCount: Number(checkedCount),
+          totalMinor: totalMinor === null ? null : Number(totalMinor),
+        },
       ]),
     );
   }

@@ -236,6 +236,7 @@ describe('products', () => {
       uuid: expect.any(String),
       name: 'Oat milk',
       categoryUuid: dairy.uuid,
+      unit: 'PIECE',
       source: 'CUSTOM',
     });
 
@@ -266,6 +267,28 @@ describe('products', () => {
       201,
     );
     expect((await as(user).post('/products', { name: 'Milk', source: 'CUSTOM' })).status).toBe(201);
+  });
+
+  it('keeps the unit a product’s items start with, in both catalogs and their search', async () => {
+    const ham = (await as(mod).post('/products', { name: 'Ham', unit: 'KG', source: 'SYSTEM' }))
+      .body;
+    const oat = (
+      await as(user).post('/products', { name: 'Oat milk', unit: 'L', source: 'CUSTOM' })
+    ).body;
+    expect([ham.unit, oat.unit]).toEqual(['KG', 'L']);
+
+    expect((await as(user).patch(`/products/${oat.uuid}`, { unit: 'PACK' })).body.unit).toBe(
+      'PACK',
+    );
+    expect((await as(mod).patch(`/products/${ham.uuid}`, { name: 'Smoked ham' })).body.unit).toBe(
+      'KG',
+    );
+
+    const found = (await as(user).get('/products')).body as { name: string; unit: string }[];
+    expect(found.map(({ name, unit }) => `${name}/${unit}`)).toEqual([
+      'Oat milk/PACK',
+      'Smoked ham/KG',
+    ]);
   });
 
   it('answers 404 for a category that does not exist', async () => {
@@ -340,6 +363,7 @@ describe('products', () => {
 
   it.each([
     ['an unknown source', { name: 'Milk', source: 'SHARED' }],
+    ['an unknown unit', { name: 'Milk', source: 'CUSTOM', unit: 'G' }],
     ['a name longer than 64 characters', { name: 'm'.repeat(65), source: 'CUSTOM' }],
     ['an unknown field', { name: 'Milk', source: 'CUSTOM', price: 1 }],
   ])('returns 422 for %s', async (_label, body) => {
