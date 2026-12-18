@@ -136,16 +136,13 @@ model MemoOnTag {
 }
 
 // Settings for the whole system, which admins change through PATCH /settings. They are kept in
-// one row, id 1, created by the first change: until then every setting has its default.
+// one row, id 1, which the migration 20261218220000_drop_system_currency created; without it
+// (a database emptied since, as in the tests) every setting has its default.
 model SystemSettings {
   @@map("system_settings")
   id                  Int      @id @db.UnsignedTinyInt
   // Whether POST /auth/register creates accounts. When it is off, only existing users can log in.
   registrationEnabled Boolean  @default(true)
-  // Unused: the currency every price was in, before each list had its own. The migration
-  // 20261218200000_list_and_user_currency copied it to every user and list; it stays until that
-  // release is in production, as the release before it still reads it.
-  currency            String   @default("PLN") @db.Char(3)
   updatedAt           DateTime @updatedAt
 }
 
