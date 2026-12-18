@@ -46,6 +46,7 @@ Only an admin can give global roles, so once you have registered, make yourself 
 | `npm run test:coverage`                                              | All tests once, with coverage, as CI runs them                        |
 | `npm run lint`, `npm run format:check`                               | ESLint and the Prettier check (`lint:fix` and `format` fix)           |
 | `npm run typecheck:test`                                             | Type-check the tests, which the build leaves out                      |
+| `npm run docs:check`                                                 | Check that every link and anchor in the docs leads somewhere          |
 | `npm run tsoa:spec`, `npm run tsoa:routes`, `npm run types:generate` | Regenerate the committed spec, routes and API types                   |
 
 ## Documentation

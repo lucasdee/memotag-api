@@ -18,10 +18,11 @@ npm run test:db        # *.db.test.ts against MariaDB in Docker (compose.test.ym
 npm run test:coverage  # everything once, as CI runs it
 npm run lint && npm run format:check    # ESLint, Prettier check (lint:fix and format write the fixes)
 npm run typecheck:test # type-check the tests (the build leaves them out)
+npm run docs:check     # every link and #anchor in README.md, CLAUDE.md and docs/ leads somewhere, and those between them and ../memotag-pwa's docs, both ways
 npx vitest run src/__test__/http/memos.db.test.ts # one file
 ```
 
-Before calling a change done, run what CI runs: build, `git status` (the generated files must be committed, see below), lint, the format check, the test type check, and all tests.
+Before calling a change done, run what CI runs: build, `git status` (the generated files must be committed, see below), lint, the format check, the docs' links (`docs:check`), the test type check, and all tests.
 
 **Windows:** run Vitest from PowerShell. From Git Bash the root resolves as `c:/…` instead of `C:/…`, and every file fails with "No test suite found". That is a path-casing problem, not a regression.
 
@@ -49,7 +50,7 @@ src/
 generated/api.ts     TS types + fetch client generated from swagger.json, committed for the PWA
 docs/                the reference and guides the README indexes (endpoints, auth, configuration, error codes, database, deployment, development, memo-list paging)
 prisma/              schema.prisma and committed migrations
-scripts/             clone-db.mjs: copies one database into another, for local use (see `docs/database.md`)
+scripts/             clone-db.mjs: copies one database into another, for local use (see `docs/database.md`); check-links.mjs: the docs' links, the same file as memotag-pwa's
 compose.test.yml     the throwaway MariaDB of the db tests
 app.js               Phusion Passenger entry (shared hosting): require('./dist/server.js')
 ```
@@ -156,5 +157,5 @@ Requests flow **controller → service → repository → Prisma**. Keep each la
 - One branch per change, made from an up-to-date `main`, named `<type>/<short-topic>` (`feat/memos-edit`, `fix/users-delete-lock-scope`, `docs/…`, `test/…`, `ci/…`, `chore/…`, `refactor/…`).
 - Conventional commit subjects with an optional scope: `feat(memos): …`, `fix(users): …`, `test: …`, `chore(deps): …`. The body explains the problem and why this fix, in prose.
 - Push the branch, then print a concise PR description (a title, plus a short body: what changed and why, and how it was tested) as raw Markdown in a code block, for the owner to paste into the PR. Then stop: the owner opens and merges the PR. Start the next change only after the merge.
-- CI (`.github/workflows/ci.yml`) runs on PRs and on pushes to `main`: `npm audit --audit-level=high`, build (with `.env.example` as `.env`), the generated-files diff, lint, the format check, the test type check, and tests with coverage, which include checking the migrations against `schema.prisma`.
+- CI (`.github/workflows/ci.yml`) runs on PRs and on pushes to `main`: `npm audit --audit-level=high`, build (with `.env.example` as `.env`), the generated-files diff, lint, the format check, the test type check, and tests with coverage, which include checking the migrations against `schema.prisma`; and, in a job of its own with memotag-pwa checked out beside, the docs' links, both ways between the two repos.
 - Every merge to `main` that passes CI is deployed (`.github/workflows/deploy.yml`, see `docs/deployment.md`): to `test` at once, to `production` after approval. Its migrations run before the restart, so they must work with the previous release still running. A new runtime setting must also be added to the `.env` step of `deploy-environment.yml` and to both GitHub Environments.
