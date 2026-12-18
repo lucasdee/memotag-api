@@ -93,3 +93,13 @@ jobs:
       - name: Check the links in the docs
         working-directory: memotag-api
         run: node scripts/check-links.mjs
+
+      # The script is the same file in both repos (CLAUDE.md), so a change to one must reach the
+      # other. This fails until the second pull request is merged.
+      - name: Check that the link check is the same as memotag-pwa's
+        working-directory: memotag-api
+        run: |
+          if ! cmp scripts/check-links.mjs ../memotag-pwa/scripts/check-links.mjs; then
+            echo "::error::scripts/check-links.mjs differs from memotag-pwa's on main. The two are one file: make the same change in both repos."
+            exit 1
+          fi
