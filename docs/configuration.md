@@ -44,9 +44,12 @@ Use three different long random values for the JWT secrets, for example from `op
 | `RATE_LIMIT_LOGIN_MAX`    | `10`                       | Login requests, and separately account deletions, per client IP per 15 minutes.                                |
 | `RATE_LIMIT_REGISTER_MAX` | `5`                        | Register requests per client IP per hour.                                                                      |
 | `RATE_LIMIT_REFRESH_MAX`  | `60`                       | Refresh requests per client IP per 15 minutes.                                                                 |
+| `BCRYPT_COST`             | `12`                       | bcrypt cost of new password hashes, 4–31, and at least 10 in production (see below).                           |
 | `SHADOW_DATABASE_NAME`    | unset: a temporary one     | Shadow database for `prisma migrate dev` (see [Migrations](database.md#migrations)).                           |
 
 The `*_ENABLED` settings accept exactly `true` or `false`.
+
+Each step of `BCRYPT_COST` doubles the work of a hash, for an attacker and for every register, login and account deletion alike. A cost below 10 is for test runs only: memotag-pwa's end-to-end tests run the API at 4, as they register hundreds of users. Changing it leaves existing passwords working, since each hash records its own cost; a password keeps its cost until it is set again.
 
 `NODE_ENV` changes the following:
 

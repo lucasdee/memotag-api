@@ -32,7 +32,7 @@ A release that memotag-pwa needs goes first: deploy the API, then the app's chan
 
 ### Settings per environment
 
-Each GitHub Environment (`test`, `production`) holds the settings below. The deployment writes the server's `.env` from them, and fails before uploading anything if one is empty or holds a character `.env` can't (a double quote, a backslash or a line break). What each setting means is in [configuration.md](configuration.md).
+Each GitHub Environment (`test`, `production`) holds the settings below. The deployment writes the server's `.env` from them, and fails before uploading anything if a required one is empty or holds a character `.env` can't (a double quote, a backslash or a line break), or if the optional `BCRYPT_COST` is set outside 10–31. What each setting means is in [configuration.md](configuration.md).
 
 | Name                                  | Kind     | Used for                                                         |
 | ------------------------------------- | -------- | ---------------------------------------------------------------- |
@@ -44,6 +44,7 @@ Each GitHub Environment (`test`, `production`) holds the settings below. The dep
 | `JWT_ACCESS_TOKEN_EXPIRES_IN_MINUTES` | variable | `.env`                                                           |
 | `JWT_REFRESH_TOKEN_EXPIRES_IN_DAYS`   | variable | `.env`                                                           |
 | `NODE_ENV`, `PORT`, `CORS_ORIGIN`     | variable | `.env`                                                           |
+| `BCRYPT_COST`                         | secret   | `.env`, only when set; unset, the API hashes at its default, 12  |
 | `FTP_HOST`, `FTP_USER`, `FTP_PASS`    | secret   | The FTPS upload                                                  |
 | `FTP_PORT`                            | variable | The FTPS upload                                                  |
 | `DEPLOY_PATH`                         | secret   | The app's folder on the server                                   |

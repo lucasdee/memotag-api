@@ -35,17 +35,24 @@ type UserSearchParams = { search?: string; limit?: number; offset?: number };
 
 const ROLES_ADMIN_ONLY = 'Only admins can manage global roles';
 
-/** bcrypt cost for stored passwords. */
-export const BCRYPT_COST = 12;
+/** bcrypt cost for stored passwords (`BCRYPT_COST`, 12 unless set). */
+export const BCRYPT_COST = env.bcryptCost;
+
+/** The dummy hash for the default cost, so that starting at that cost costs no hash. */
+const FIXED_DUMMY_HASH = '$2b$12$iyEVqvY7RZ7iz/x65Ek6..nnmrbCXoGyfwMi//.54YBx0XGSyhDku';
 
 /**
  * A bcrypt hash of a random value nobody knows, at the same cost as real password
  * hashes. Login compares against it when the username doesn't exist, so that an
  * unknown username takes as long to reject as a wrong password and response times
- * don't reveal which usernames are registered. Fixed rather than generated at
- * startup, which would add a cost-12 hash to every start.
+ * don't reveal which usernames are registered. Fixed for the default cost rather than
+ * generated at startup, which would add a cost-12 hash to every start; any other cost
+ * hashes one at startup, as a fixed hash would no longer cost the same.
  */
-export const DUMMY_PASSWORD_HASH = '$2b$12$iyEVqvY7RZ7iz/x65Ek6..nnmrbCXoGyfwMi//.54YBx0XGSyhDku';
+export const DUMMY_PASSWORD_HASH =
+  bcrypt.getRounds(FIXED_DUMMY_HASH) === BCRYPT_COST
+    ? FIXED_DUMMY_HASH
+    : bcrypt.hashSync(crypto.randomBytes(32).toString('hex'), BCRYPT_COST);
 
 const createRefreshTokenHash = (refreshToken: string): string => {
   return crypto.createHmac('sha512', refreshHashSecret).update(refreshToken).digest('hex');

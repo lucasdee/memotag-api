@@ -161,6 +161,51 @@ describe('env', () => {
     });
   });
 
+  describe('BCRYPT_COST', () => {
+    it('defaults to 12', async () => {
+      vi.stubEnv('BCRYPT_COST', '');
+
+      expect((await loadEnv()).bcryptCost).toBe(12);
+    });
+
+    it.each([
+      ['development', '4', 4],
+      ['test', '31', 31],
+      ['production', '10', 10],
+    ])(
+      'accepts it within the range (NODE_ENV=%s, BCRYPT_COST=%s)',
+      async (nodeEnv, value, cost) => {
+        vi.stubEnv('NODE_ENV', nodeEnv);
+        vi.stubEnv('BCRYPT_COST', value);
+
+        expect((await loadEnv()).bcryptCost).toBe(cost);
+      },
+    );
+
+    // A cost meant for test runs must not weaken real passwords.
+    it.each([
+      ['development', '3', 4],
+      ['development', '32', 4],
+      ['production', '9', 10],
+    ])(
+      'rejects it outside the range (NODE_ENV=%s, BCRYPT_COST=%s)',
+      async (nodeEnv, value, min) => {
+        vi.stubEnv('NODE_ENV', nodeEnv);
+        vi.stubEnv('BCRYPT_COST', value);
+
+        await expect(loadEnv()).rejects.toThrow(
+          `BCRYPT_COST must be between ${min} and 31 (NODE_ENV=${nodeEnv}), got "${value}"`,
+        );
+      },
+    );
+
+    it('rejects a value that is not a positive integer', async () => {
+      vi.stubEnv('BCRYPT_COST', '12.5');
+
+      await expect(loadEnv()).rejects.toThrow('BCRYPT_COST must be a positive integer, got "12.5"');
+    });
+  });
+
   it.each([
     ['', false],
     ['false', false],
