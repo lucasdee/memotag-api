@@ -56,7 +56,8 @@ export type ConflictErrorCode =
   | 'CATEGORY_ORDER_CHANGED'
   | 'SHOPPING_LIST_CHANGED'
   | 'SHOPPING_LIST_ALREADY_ASSIGNED'
-  | 'SHOPPING_LIST_FULL';
+  | 'SHOPPING_LIST_FULL'
+  | 'SHOPPING_LIST_CURRENCY_LOCKED';
 
 /**
  * Codes for errors that aren't thrown as an AuthError, ForbiddenError, NotFoundError or

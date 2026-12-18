@@ -21,11 +21,10 @@ beforeEach(() => {
 
 describe('SettingsService.getSettings', () => {
   it('returns the stored settings', async () => {
-    settings.getSettings.mockResolvedValue({ registrationEnabled: false, currency: 'PLN' });
+    settings.getSettings.mockResolvedValue({ registrationEnabled: false });
 
     await expect(settingsService.getSettings()).resolves.toEqual({
       registrationEnabled: false,
-      currency: 'PLN',
     });
   });
 });
@@ -33,11 +32,11 @@ describe('SettingsService.getSettings', () => {
 describe('SettingsService.updateSettings', () => {
   it('changes the settings for an admin', async () => {
     users.findById.mockResolvedValue({ role: 'ADMIN' } as never);
-    settings.updateSettings.mockResolvedValue({ registrationEnabled: false, currency: 'PLN' });
+    settings.updateSettings.mockResolvedValue({ registrationEnabled: false });
 
     const result = await settingsService.updateSettings(1, { registrationEnabled: false });
 
-    expect(result).toEqual({ registrationEnabled: false, currency: 'PLN' });
+    expect(result).toEqual({ registrationEnabled: false });
     expect(users.findById).toHaveBeenCalledWith(1);
     expect(settings.updateSettings).toHaveBeenCalledWith({ registrationEnabled: false });
   });

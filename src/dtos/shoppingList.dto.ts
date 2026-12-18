@@ -25,7 +25,10 @@ export class ShoppingList {
   @Example('2024-01-01T00:00:00.000Z')
   createdAt!: Date;
 
-  /** When the list's title, description or tags were last edited; its creation time if never. */
+  /**
+   * When the list's title, description, tags or currency were last changed; its creation time if
+   * never.
+   */
   @Example('2024-01-02T00:00:00.000Z')
   updatedAt!: Date;
 
@@ -71,6 +74,20 @@ export class ShoppingList {
    */
   @Example(3247)
   totalMinor!: number | null;
+
+  /**
+   * The ISO 4217 code of the currency the list's prices are in: its author's default when it was
+   * created. It changes only while no item has a price.
+   */
+  @Example('PLN')
+  currency!: string;
+}
+
+/** A shopping list's new currency. */
+export class ShoppingListCurrencyRequest {
+  /** @pattern ^[A-Z]{3}$ Please provide a currency as a three-letter ISO 4217 code, such as PLN */
+  @Example('EUR')
+  currency!: string;
 }
 
 /** Your assignment to a shopping list, with the list where it is included. */

@@ -129,7 +129,8 @@
 					"CATEGORY_ORDER_CHANGED",
 					"SHOPPING_LIST_CHANGED",
 					"SHOPPING_LIST_ALREADY_ASSIGNED",
-					"SHOPPING_LIST_FULL"
+					"SHOPPING_LIST_FULL",
+					"SHOPPING_LIST_CURRENCY_LOCKED"
 				],
 				"description": "409 codes: the request clashes with what is already there."
 			},
@@ -265,6 +266,11 @@
 						],
 						"example": "USER"
 					},
+					"currency": {
+						"type": "string",
+						"description": "The ISO 4217 code of the currency your new shopping lists are in; USD for a new account.",
+						"example": "PLN"
+					},
 					"createdAt": {
 						"type": "string",
 						"format": "date-time",
@@ -276,8 +282,29 @@
 					"username",
 					"email",
 					"role",
+					"currency",
 					"createdAt"
 				],
+				"type": "object",
+				"additionalProperties": false
+			},
+			"UserUpdateRequest": {
+				"description": "Changes to your own account. Fields left out stay as they are.",
+				"properties": {
+					"displayName": {
+						"type": "string",
+						"nullable": true,
+						"description": "Stored trimmed; null or only spaces removes it.",
+						"example": "John Doe",
+						"maxLength": 64
+					},
+					"currency": {
+						"type": "string",
+						"description": "The currency your new shopping lists are in. Lists you already have keep theirs.",
+						"example": "EUR",
+						"pattern": "^[A-Z]{3}$"
+					}
+				},
 				"type": "object",
 				"additionalProperties": false
 			},
@@ -606,7 +633,7 @@
 					"updatedAt": {
 						"type": "string",
 						"format": "date-time",
-						"description": "When the list's title, description or tags were last edited; its creation time if never.",
+						"description": "When the list's title, description, tags or currency were last changed; its creation time if\nnever.",
 						"example": "2024-01-02T00:00:00.000Z"
 					},
 					"updatedByUuid": {
@@ -667,6 +694,11 @@
 						"nullable": true,
 						"description": "What the priced items cost together, in the currency's minor unit: each item's quantity times\nits unit price, rounded half up per item. Null if no item has a price.",
 						"example": 3247
+					},
+					"currency": {
+						"type": "string",
+						"description": "The ISO 4217 code of the currency the list's prices are in: its author's default when it was\ncreated. It changes only while no item has a price.",
+						"example": "PLN"
 					}
 				},
 				"required": [
@@ -686,7 +718,8 @@
 					"itemCount",
 					"checkedCount",
 					"completed",
-					"totalMinor"
+					"totalMinor",
+					"currency"
 				],
 				"type": "object",
 				"additionalProperties": false
@@ -893,6 +926,21 @@
 				"type": "object",
 				"additionalProperties": false
 			},
+			"ShoppingListCurrencyRequest": {
+				"description": "A shopping list's new currency.",
+				"properties": {
+					"currency": {
+						"type": "string",
+						"example": "EUR",
+						"pattern": "^[A-Z]{3}$"
+					}
+				},
+				"required": [
+					"currency"
+				],
+				"type": "object",
+				"additionalProperties": false
+			},
 			"ShoppingListOnUserCreateRequest": {
 				"properties": {
 					"listUuid": {
@@ -987,16 +1035,10 @@
 						"type": "boolean",
 						"description": "Whether `POST /auth/register` creates accounts. When it doesn't, it answers 403.",
 						"example": true
-					},
-					"currency": {
-						"type": "string",
-						"description": "The ISO 4217 code of the currency prices are in.",
-						"example": "PLN"
 					}
 				},
 				"required": [
-					"registrationEnabled",
-					"currency"
+					"registrationEnabled"
 				],
 				"type": "object",
 				"additionalProperties": false
@@ -1008,12 +1050,6 @@
 						"type": "boolean",
 						"description": "Whether `POST /auth/register` creates accounts.",
 						"example": false
-					},
-					"currency": {
-						"type": "string",
-						"description": "The ISO 4217 code of the currency prices are in, in capitals.",
-						"example": "EUR",
-						"pattern": "^[A-Z]{3}$"
 					}
 				},
 				"type": "object",
@@ -1796,6 +1832,51 @@
 					}
 				],
 				"parameters": []
+			},
+			"patch": {
+				"operationId": "UpdateProfile",
+				"responses": {
+					"200": {
+						"description": "Ok",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/User"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "User not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorResponse"
+								}
+							}
+						}
+					}
+				},
+				"description": "Changes your display name or the currency your new shopping lists are in. A currency the\nserver doesn't know is 422, like one that isn't three capitals.",
+				"tags": [
+					"Users"
+				],
+				"security": [
+					{
+						"jwt": []
+					}
+				],
+				"parameters": [],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/UserUpdateRequest"
+							}
+						}
+					}
+				}
 			},
 			"delete": {
 				"operationId": "DeleteAccount",
@@ -2617,6 +2698,72 @@
 						}
 					}
 				]
+			}
+		},
+		"/shopping-lists/{listUuid}/currency": {
+			"put": {
+				"operationId": "SetCurrency",
+				"responses": {
+					"200": {
+						"description": "Ok",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ShoppingList"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Shopping list not found or you do not have access to it, or you are neither its author nor one of its ADMINs or MODs",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorResponse"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "The currency can't change once items have prices",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorResponse"
+								}
+							}
+						}
+					}
+				},
+				"description": "Sets the currency of a shopping list's prices, while none of its items has a price: prices\nare kept in the currency's minor unit, so they would change their worth. Setting the\ncurrency it has always succeeds. Only the list's author, ADMINs and MODs can do this. It\ndoesn't raise the list's version, so it never blocks an edit of the title.",
+				"tags": [
+					"Shopping lists"
+				],
+				"security": [
+					{
+						"jwt": []
+					}
+				],
+				"parameters": [
+					{
+						"in": "path",
+						"name": "listUuid",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/ShoppingListCurrencyRequest"
+							}
+						}
+					}
+				}
 			}
 		},
 		"/shopping-lists/assign": {

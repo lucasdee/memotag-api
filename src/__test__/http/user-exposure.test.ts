@@ -12,6 +12,7 @@ type UserRow = {
   password: string;
   email: string;
   displayName: string | null;
+  currency: string;
   role: 'USER' | 'MOD' | 'ADMIN';
   createdAt: Date;
 };
@@ -51,6 +52,7 @@ const { fakePrisma, users } = vi.hoisted(() => {
           email: '',
           displayName: null,
           role: 'USER',
+          currency: 'USD',
           createdAt: new Date(),
           ...data,
         };
@@ -71,7 +73,15 @@ const { fakePrisma, users } = vi.hoisted(() => {
 // vi.mock is hoisted above the imports, so `app` is loaded with the fake client.
 vi.mock('../../config/db', () => ({ prisma: fakePrisma }));
 
-const PUBLIC_USER_KEYS = ['createdAt', 'displayName', 'email', 'role', 'username', 'uuid'];
+const PUBLIC_USER_KEYS = [
+  'createdAt',
+  'currency',
+  'displayName',
+  'email',
+  'role',
+  'username',
+  'uuid',
+];
 
 const seedUser = async (overrides: Partial<UserRow> = {}): Promise<UserRow> => {
   const row: UserRow = {
@@ -82,6 +92,7 @@ const seedUser = async (overrides: Partial<UserRow> = {}): Promise<UserRow> => {
     email: 'alice@example.com',
     displayName: 'Alice',
     role: 'USER',
+    currency: 'USD',
     createdAt: new Date(),
     ...overrides,
   };

@@ -24,6 +24,7 @@ type List = {
   checkedCount: number;
   completed: boolean;
   totalMinor: number | null;
+  currency: string;
 };
 
 let alice: User;
@@ -339,6 +340,48 @@ describe('changing and deleting items', () => {
     expect(gone.status).toBe(404);
     expect(gone.body.code).toBe('SHOPPING_LIST_ITEM_NOT_FOUND');
     expect((await as(alice).patch(`${items()}/${randomUUID()}`, { name: 'X' })).status).toBe(404);
+  });
+});
+
+describe('the list’s currency', () => {
+  const setCurrency = (user: User, currency: string) =>
+    as(user).put(`/shopping-lists/${list.uuid}/currency`, { currency });
+
+  it('lets editors change it, without raising the version, while no item has a price', async () => {
+    await assign(bob, 'MOD');
+    await addItem(alice, { name: 'Milk' });
+
+    const res = await setCurrency(bob, 'EUR');
+
+    expect(res.status).toBe(200);
+    expect(res.body).toMatchObject({ currency: 'EUR', version: 1, updatedByUuid: bob.uuid });
+    expect(await listAs()).toMatchObject({ currency: 'EUR' });
+  });
+
+  it('refuses another currency once an item has a price, but takes the same one', async () => {
+    await addItem(alice, { name: 'Milk', unitPriceMinor: 399 });
+    const before = await snapshotDb();
+
+    const res = await setCurrency(alice, 'JPY');
+
+    expect(res.status).toBe(409);
+    expect(res.body).toEqual({
+      code: 'SHOPPING_LIST_CURRENCY_LOCKED',
+      message: "The currency can't change once items have prices",
+    });
+    expect(await snapshotDb()).toEqual(before);
+    expect((await setCurrency(alice, 'USD')).status).toBe(200);
+  });
+
+  it('refuses USERs of the list, and a currency the runtime doesn’t know', async () => {
+    await assign(bob, 'USER');
+
+    const byUser = await setCurrency(bob, 'EUR');
+    expect(byUser.status).toBe(403);
+    expect(byUser.body.code).toBe('SHOPPING_LIST_EDIT_FORBIDDEN');
+    expect((await setCurrency(alice, 'ABC')).status).toBe(422);
+    expect((await setCurrency(alice, 'eur')).status).toBe(422);
+    expect(await listAs()).toMatchObject({ currency: 'USD' });
   });
 });
 

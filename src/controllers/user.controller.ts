@@ -4,6 +4,7 @@ import {
   Delete,
   Get,
   Middlewares,
+  Patch,
   Path,
   Put,
   Route,
@@ -19,6 +20,7 @@ import {
   DeleteAccountRequest,
   User,
   UserRoleUpdateRequest,
+  UserUpdateRequest,
   UserSummary,
   UserWithRole,
 } from '../dtos/user.dto';
@@ -104,6 +106,20 @@ export class UserController extends Controller {
   @Response<ErrorResponse>(404, 'User not found')
   public async getProfile(@Request() req: AuthenticatedRequest): Promise<User> {
     return userService.getProfile(req.user!.userId);
+  }
+
+  /**
+   * Changes your display name or the currency your new shopping lists are in. A currency the
+   * server doesn't know is 422, like one that isn't three capitals.
+   */
+  @Patch('me')
+  @Security('jwt')
+  @Response<ErrorResponse>(404, 'User not found')
+  public async updateProfile(
+    @Request() req: AuthenticatedRequest,
+    @Body() body: UserUpdateRequest,
+  ): Promise<User> {
+    return userService.updateProfile(req.user!.userId, body);
   }
 
   /**

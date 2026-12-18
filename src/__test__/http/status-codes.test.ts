@@ -58,7 +58,7 @@ describe('GET /settings', () => {
     const res = await request(app).get('/settings');
 
     expect(res.status).toBe(200);
-    expect(res.body).toEqual({ registrationEnabled: true, currency: 'PLN' });
+    expect(res.body).toEqual({ registrationEnabled: true });
   });
 });
 

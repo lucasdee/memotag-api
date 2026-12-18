@@ -27,6 +27,7 @@ describe('publicUserSelect', () => {
   it('selects only fields that are safe to return to clients', () => {
     expect(Object.keys(publicUserSelect).sort()).toEqual([
       'createdAt',
+      'currency',
       'displayName',
       'email',
       'role',

@@ -69,7 +69,7 @@ const storedToken = (
 
 beforeEach(() => {
   vi.resetAllMocks();
-  settings.getSettings.mockResolvedValue({ registrationEnabled: true, currency: 'PLN' });
+  settings.getSettings.mockResolvedValue({ registrationEnabled: true });
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(NOW);
 });
@@ -132,7 +132,7 @@ describe('UserService.register', () => {
   });
 
   it('refuses with a ForbiddenError when registration is turned off, before hashing', async () => {
-    settings.getSettings.mockResolvedValue({ registrationEnabled: false, currency: 'PLN' });
+    settings.getSettings.mockResolvedValue({ registrationEnabled: false });
     const hash = vi.spyOn(bcrypt, 'hash');
 
     try {
@@ -148,7 +148,7 @@ describe('UserService.register', () => {
   });
 
   it('still reports invalid input when registration is turned off', async () => {
-    settings.getSettings.mockResolvedValue({ registrationEnabled: false, currency: 'PLN' });
+    settings.getSettings.mockResolvedValue({ registrationEnabled: false });
 
     await expect(userService.register({ ...input, password: '\u0142'.repeat(37) })).rejects.toThrow(
       ValidateError,

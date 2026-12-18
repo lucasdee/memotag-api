@@ -40,6 +40,8 @@ model User {
   email         String    @unique @db.VarChar(128)
   displayName   String?   @db.VarChar(64)
   role          Role      @default(USER)
+  // The ISO 4217 code of the currency the user's new shopping lists are in.
+  currency      String    @default("USD") @db.Char(3)
   createdAt     DateTime  @default(now())
   refreshTokens RefreshToken[]
   memos         MemoOnUser[]
@@ -140,7 +142,9 @@ model SystemSettings {
   id                  Int      @id @db.UnsignedTinyInt
   // Whether POST /auth/register creates accounts. When it is off, only existing users can log in.
   registrationEnabled Boolean  @default(true)
-  // The ISO 4217 code of the currency prices are in, such as PLN.
+  // Unused: the currency every price was in, before each list had its own. The migration
+  // 20261218200000_list_and_user_currency copied it to every user and list; it stays until that
+  // release is in production, as the release before it still reads it.
   currency            String   @default("PLN") @db.Char(3)
   updatedAt           DateTime @updatedAt
 }
@@ -209,6 +213,10 @@ model ShoppingList {
   title       String    @db.VarChar(128)
   // Markdown, like a memo's content, but optional: empty when there is none.
   description String    @db.Text
+  // The ISO 4217 code of the currency its prices are in: its author's when it was created. It
+  // changes only while no item has a price, as prices are kept in the currency's minor unit. The
+  // default is only for lists the release before it adds while its migration runs.
+  currency    String    @default("USD") @db.Char(3)
   author      User      @relation("listAuthor", fields: [authorId], references: [id])
   authorId    Int       @db.UnsignedInt
   createdAt   DateTime  @default(now())
