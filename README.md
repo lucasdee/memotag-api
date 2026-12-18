@@ -297,7 +297,7 @@ Only global `ADMIN`s (see [Global roles](#memos-tags--users)) may change the sys
 | --------------------- | ------- | --------------------------------------------------------------------------------------------- |
 | `registrationEnabled` | `true`  | Whether `POST /auth/register` creates accounts. Turning it off doesn't affect existing users. |
 
-The settings are one row of the `system_settings` table, created by the first change; until then every setting has its default.
+The settings are one row of the `system_settings` table, which a migration creates; without it every setting has its default.
 
 ## Errors
 
