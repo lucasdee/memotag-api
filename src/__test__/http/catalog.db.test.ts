@@ -1,8 +1,9 @@
 import { randomUUID } from 'crypto';
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
 import request from 'supertest';
 import app from '../../app';
 import type { User } from '../../generated/prisma/client';
+import { catalogRepository } from '../../repositories/catalog.repository';
 import { userRepository } from '../../repositories/user.repository';
 import { prisma, seedUser, snapshotDb } from '../helpers/test-db';
 import { bearer } from '../helpers/tokens';
@@ -402,6 +403,38 @@ describe('products', () => {
       });
     }
     expect(await snapshotDb()).toEqual(before);
+  });
+
+  it('never reports a default that is not one of the variants', async () => {
+    const bags = (
+      await as(user).post('/products', { name: 'Bin bags', variants: ['35 l'], source: 'CUSTOM' })
+    ).body as Product;
+    // What two PATCHes at the same moment could leave: each checked before the other wrote.
+    await prisma.$executeRaw`UPDATE user_products SET defaultVariant = '60 l'`;
+
+    expect((await as(user).get('/products')).body).toEqual([bags]);
+    const renamed = await as(user).patch(`/products/${bags.uuid}`, { name: 'Rubbish bags' });
+    expect(renamed.body).toEqual({ ...bags, name: 'Rubbish bags', defaultVariant: null });
+  });
+
+  it('answers 404 for a product deleted while its variants are changed', async () => {
+    const bags = (
+      await as(user).post('/products', { name: 'Bin bags', variants: ['35 l'], source: 'CUSTOM' })
+    ).body as Product;
+    const findVariants = catalogRepository.findVariants.bind(catalogRepository);
+    // The product goes after its rights are checked, before its variants are read.
+    const spy = vi
+      .spyOn(catalogRepository, 'findVariants')
+      .mockImplementationOnce(async (...args) => {
+        await prisma.userProduct.deleteMany();
+        return findVariants(...args);
+      });
+
+    const res = await as(user).patch(`/products/${bags.uuid}`, { defaultVariant: '35 l' });
+    spy.mockRestore();
+
+    expect(res.status).toBe(404);
+    expect(res.body).toEqual({ code: 'PRODUCT_NOT_FOUND', message: 'Product not found' });
   });
 
   it('reads a product from before variants as having none', async () => {

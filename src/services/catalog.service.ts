@@ -118,7 +118,12 @@ const variantChanges = async (
   stored: () => Promise<{ variants: Prisma.JsonValue; defaultVariant: string | null } | null>,
 ): Promise<{ variants?: string[]; defaultVariant?: string | null }> => {
   if (sentVariants === undefined && sentDefault === undefined) return {};
-  const current = sentVariants === undefined || sentDefault === undefined ? await stored() : null;
+  let current = null;
+  if (sentVariants === undefined || sentDefault === undefined) {
+    current = await stored();
+    // Deleted since its rights were checked: answered like any product that doesn't exist.
+    if (!current) throw new NotFoundError('PRODUCT_NOT_FOUND', PRODUCT_NOT_FOUND);
+  }
   const variants =
     sentVariants === undefined ? variantsOf(current?.variants) : normalizeVariants(sentVariants);
   return {
