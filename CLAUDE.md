@@ -85,7 +85,7 @@ Requests flow **controller → service → repository → Prisma**. Keep each la
 
 - Categories and `SYSTEM` products are changed only by global `MOD`s and `ADMIN`s (`requireGlobalRole(userId, Role.MOD, …)`, which ranks ADMIN above MOD). A user's `CUSTOM` products are only theirs: anyone else gets the same `404 PRODUCT_NOT_FOUND` as for a product that doesn't exist (`CatalogService.requireProductRights`).
 - Their names are trimmed and NFC (`normalizeName`), and unique ignoring case and accents through the tables' `utf8mb4_unicode_ci` and unique indexes; `user_products` is a table of its own because a unique `(userId, name)` with a NULL `userId` wouldn't keep `SYSTEM` names unique.
-- A product's `variants` are a JSON column, normalized like names with duplicates merged ignoring case (`normalizeVariants`). MariaDB stores JSON as text: Prisma's queries parse it, raw queries (`searchProducts`) must. `defaultVariant` is one of the variants: a PATCH sending only one of the two checks it against the other as stored, and clients only see a default while it is among the variants (`variantFields`).
+- A product's `variants` are a JSON column, normalized like names with duplicates merged ignoring case (`normalizeVariants`). Prisma's queries parse it; a raw query (`searchProducts`) casts it to text and parses that, as raw queries get JSON parsed on MySQL (the hosted databases) but as text on MariaDB (the db tests). `defaultVariant` is one of the variants: a PATCH sending only one of the two checks it against the other as stored, and clients only see a default while it is among the variants (`variantFields`).
 
 **Users and text**
 

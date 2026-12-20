@@ -174,15 +174,15 @@ class CatalogRepository {
     const parts: Prisma.Sql[] = [];
     if (source !== 'mine') {
       parts.push(Prisma.sql`
-        SELECT p.uuid, p.name, c.uuid AS categoryUuid, p.unit, p.variants, p.defaultVariant,
-          'SYSTEM' AS source
+        SELECT p.uuid, p.name, c.uuid AS categoryUuid, p.unit, CAST(p.variants AS CHAR) AS variants,
+          p.defaultVariant, 'SYSTEM' AS source
         FROM system_products p LEFT JOIN shopping_categories c ON c.id = p.categoryId
         WHERE ${matches}`);
     }
     if (source !== 'system') {
       parts.push(Prisma.sql`
-        SELECT p.uuid, p.name, c.uuid AS categoryUuid, p.unit, p.variants, p.defaultVariant,
-          'CUSTOM' AS source
+        SELECT p.uuid, p.name, c.uuid AS categoryUuid, p.unit, CAST(p.variants AS CHAR) AS variants,
+          p.defaultVariant, 'CUSTOM' AS source
         FROM user_products p LEFT JOIN shopping_categories c ON c.id = p.categoryId
         WHERE p.userId = ${userId} AND ${matches}`);
     }
@@ -190,7 +190,9 @@ class CatalogRepository {
       ${Prisma.join(parts, ' UNION ALL ')}
       ORDER BY name, source DESC, uuid
       LIMIT ${limit} OFFSET ${offset}`;
-    // MariaDB's JSON is a LONGTEXT, which a raw query returns as text; Prisma's own queries parse it.
+    // The variants are cast to text above, as raw queries return a JSON column parsed on MySQL (a
+    // JSON type) but as text on MariaDB (a LONGTEXT): this way both give text, and the db tests,
+    // which run on MariaDB, run the same code as production on MySQL.
     return rows.map((row) => ({
       ...row,
       variants: row.variants && (JSON.parse(row.variants) as string[]),
