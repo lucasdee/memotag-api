@@ -4,7 +4,7 @@ import type { Prisma, RefreshToken, User } from '../../generated/prisma/client';
 import type { Role } from '../../generated/prisma/enums';
 
 /**
- * Helpers for the tests of the `db` project, which run against the MariaDB of
+ * Helpers for the tests of the `db` project, which run against the MySQL of
  * compose.test.yml through the app's own Prisma client. src/__test__/db/setup.ts
  * empties the database before every test.
  */
@@ -108,9 +108,9 @@ export const deleteAssignment = async (user: Pick<User, 'id'>, memoUuid: string)
 
 /**
  * Waits until a transaction waits for a lock: then the next lock that closes a cycle deadlocks.
- * Read from the transactions in InnoDB's status report, as MariaDB leaves such a transaction
- * out of information_schema.INNODB_TRX. The report's last deadlock, above them, says LOCK WAIT
- * too.
+ * Read from the transactions in InnoDB's status report: MySQL refreshes
+ * information_schema.INNODB_TRX only after 0.1 s without reads, so polled every 10 ms it never
+ * shows the wait. The report's last deadlock, above the transactions, says LOCK WAIT too.
  */
 const waitForLockWait = async () => {
   for (let tries = 0; tries < 200; tries++) {
@@ -124,10 +124,10 @@ const waitForLockWait = async () => {
 
 /**
  * Runs `write`, a transaction that inserts a row and then a row of another table, so that
- * MariaDB rolls it back once as the victim of a deadlock. Another transaction first locks the
+ * MySQL rolls it back once as the victim of a deadlock. Another transaction first locks the
  * index gap `write`'s second insert goes into (`gap`, a locking read that finds nothing), so
  * that insert waits for it; then it locks the row `write` inserted first (`inserted`), and waits
- * for `write` in turn. Having written more rows, the other transaction is the one MariaDB keeps.
+ * for `write` in turn. Having written more rows, the other transaction is the one MySQL keeps.
  * Resolves to what `write` returned, or to the error it threw.
  */
 export const asDeadlockVictim = async <T>(

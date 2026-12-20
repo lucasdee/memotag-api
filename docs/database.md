@@ -1,6 +1,6 @@
 # Database
 
-The API stores everything in MySQL or MariaDB through Prisma. This document gives an overview of the tables, covers the migrations and how they are released, copying one database into another, how the `users` table compares text, and what we learned about locks and deadlocks.
+The API stores everything in MySQL 8.4, the version the hosted databases run, through Prisma. Prisma reaches MySQL through its MariaDB driver adapter (`@prisma/adapter-mariadb` and the `mariadb` driver), which is its adapter for both; the name is Prisma's. The database tests run on the same MySQL version in Docker. This document gives an overview of the tables, covers the migrations and how they are released, copying one database into another, how the `users` table compares text, and what we learned about locks and deadlocks.
 
 ## Data model
 
@@ -45,7 +45,7 @@ Migrations are applied in the order of their folder names. `migrate dev` names a
 
 Never edit a migration that has already been applied somewhere: Prisma stores a checksum of each one and reports a mismatch.
 
-The database tests apply every migration to an empty MariaDB, and `migrations.db.test.ts` fails if the result differs from `schema.prisma`, so a schema change without its migration fails CI.
+The database tests apply every migration to an empty MySQL database, and `migrations.db.test.ts` fails if the result differs from `schema.prisma`, so a schema change without its migration fails CI.
 
 ## Migrations and releases
 
@@ -77,11 +77,11 @@ The `users` table uses the `utf8mb4_bin` collation, so it compares text byte for
 
 ## Locks and deadlocks
 
-The API runs on InnoDB, where concurrent writes can deadlock. MariaDB then rolls one transaction back (Prisma's P2034). What we found, and the rules that came out of it:
+The API runs on InnoDB, where concurrent writes can deadlock. MySQL then rolls one transaction back (Prisma's P2034). What we found, and the rules that came out of it:
 
 - **Retry what can deadlock.** Transactions that can deadlock go through `retryOnWriteConflict`, which makes up to 3 attempts in all. Their queries must be built inside the callback, so each attempt runs fresh ones. A nested create is a transaction too: creating a memo or a shopping list writes it and its author's assignment together. Creating memos deadlocked in 4 of 20 CI runs of memotag-pwa's end-to-end tests, a 500 each time, while the API was saturated hashing passwords. Both creates are retried now.
 - **Insert new unique values sorted.** Creating several memos with the same new tags at once deadlocked in CI: `INSERT IGNORE` keeps a lock on a name it finds taken, then waits for a gap another statement holds. It passed 20 runs locally, and failed about half the runs only with 30 creates at once. `ensureTags` now inserts the names sorted, so every statement locks them in the same order, and retries; 6 × 30 stress rounds then passed every time.
-- **Delete by indexed columns, one statement each.** Account deletion removed assignments with `userId = ? OR assignedById = ?`, which MariaDB runs as a full table scan, locking every row. 100 deletions of unrelated users, 20 at a time, hit 18 deadlocks, and 2 still failed after 3 attempts (a 500). Two statements, each on its own index, lock only that user's rows, and the same runs had none.
+- **Delete by indexed columns, one statement each.** Account deletion removed assignments with `userId = ? OR assignedById = ?`, which MySQL 8.4 runs as an index merge of both indexes. 100 deletions of unrelated users, 20 at a time, needed 33 to 35 retries in three runs, and 9 or 10 still failed after 3 attempts (a 500). Two statements, each on its own index, lock only that user's rows, and the same runs needed no retry.
 - **Let the database settle races.** Uniqueness is checked by the unique index (Prisma P2002 → a 409), and edits by a conditional `updateMany` on the expected `version`, never by reading first and writing after.
 - **Lock what a check depends on, and no more.** `UserRepository.setRole` counts the admins with `SELECT … FOR UPDATE` before demoting one, so two admins demoting each other at once can't leave none. `role` has no index, so the locking read scans every row: the transaction runs in `READ COMMITTED`, which keeps only the matching rows locked. Under the default `REPEATABLE READ` it would lock the whole table and its gaps, holding back sign-ups.
 
@@ -90,4 +90,4 @@ The API runs on InnoDB, where concurrent writes can deadlock. MariaDB then rolls
 - **The collation moved from the column to the table.** At first only `users.username` was `utf8mb4_bin`. The `MODIFY` that `prisma migrate dev` generates for a changed column names no collation, so the column fell back to the table's `utf8mb4_unicode_ci` unless someone added the `COLLATE` back by hand. With the whole table binary, a generated migration keeps it: changing `username` to `VARCHAR(65)` on a throwaway database showed it.
 - **Emails are length-checked after normalizing.** Lowercasing can lengthen a string (`İ` becomes two code points), so `normalizeNew*` checks the length again after NFC and lowercasing.
 - **The retry test forces a real deadlock** rather than hoping for one. A test that deleted users who share memos deadlocked on every local run, but on CI runners never, and failed there. `retryOnWriteConflict.db.test.ts` now has two transactions lock two users in opposite order, each waiting until the other holds its first lock, so the retry is tested on every run.
-- **A create can be made a deadlock's victim on purpose.** The transaction that deadlocked with memo creation in CI didn't show up in any local run. `asDeadlockVictim` (`src/__test__/helpers/test-db.ts`) makes one instead: another transaction locks the gap the author's assignment goes into, waits until the create is blocked there, then locks the memo row the create already inserted. It has written more rows, so MariaDB rolls back the create. To see that a transaction waits, it reads `SHOW ENGINE INNODB STATUS`: MariaDB leaves such transactions out of `information_schema.INNODB_TRX`.
+- **A create can be made a deadlock's victim on purpose.** The transaction that deadlocked with memo creation in CI didn't show up in any local run. `asDeadlockVictim` (`src/__test__/helpers/test-db.ts`) makes one instead: another transaction locks the gap the author's assignment goes into, waits until the create is blocked there, then locks the memo row the create already inserted. It has written more rows, so MySQL rolls back the create. To see that the create waits, it reads `SHOW ENGINE INNODB STATUS` every 10 ms. `information_schema.INNODB_TRX` would show the wait too, but MySQL refreshes it only after 0.1 s without reads, so polled that often it never changes.

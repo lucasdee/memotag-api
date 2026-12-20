@@ -307,9 +307,9 @@ describe('UserRepository', () => {
     it('completes when users who share memos are deleted at the same time', async () => {
       // Each pair has written a memo and assigned it to the other. Deleting both users of a
       // pair at once makes the two transactions lock the same assignments in opposite order,
-      // and MariaDB often rolls one back as a deadlock (P2034), which deleteUserWithContent
-      // runs again. Often, not always: on a CI runner none of the pairs deadlocked once.
-      // retryOnWriteConflict.db.test.ts forces a real deadlock to test the retry itself.
+      // and MySQL can roll one back as a deadlock (P2034), which deleteUserWithContent
+      // runs again. They may not deadlock at all, so retryOnWriteConflict.db.test.ts forces a
+      // real deadlock to test the retry itself.
       const users: User[] = [];
       for (let i = 0; i < 5; i++) {
         const [author, assignee] = [await seedUser(), await seedUser()];
@@ -334,9 +334,9 @@ describe('UserRepository', () => {
     });
 
     it('deletes unrelated users at the same time without deadlocks', async () => {
-      // Each user has a memo, so each deletion removes assignments. When one delete
-      // covered both assignment columns with an OR, it scanned and locked the whole table:
-      // about one deletion in five deadlocked, and some failed even after the retries.
+      // Each user has a memo, so each deletion removes assignments. When one delete covered
+      // both assignment columns with an OR, 100 such deletions needed about 35 retries on
+      // MySQL 8.4, and about 10 failed even after them.
       const users = [alice];
       for (let i = 0; i < 19; i++) users.push(await seedUser());
       for (const user of users) await memoRepository.createMemo('Memo', 'Content', user.id);

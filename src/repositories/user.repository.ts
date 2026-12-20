@@ -204,8 +204,8 @@ class UserRepository {
    * as a deadlock (Prisma's P2034). That one is then run again.
    *
    * The assignments are deleted by userId and by assignedById separately, so each delete
-   * uses its index and locks only this user's rows. One delete with an OR of both scans
-   * the whole table, locking every assignment, and deletions of unrelated users deadlock.
+   * uses its index and locks only this user's rows. With one delete and an OR of both,
+   * deletions of unrelated users deadlocked (docs/database.md).
    */
   async deleteUserWithContent(id: number): Promise<boolean> {
     const [, , , , , , { count }] = await retryOnWriteConflict(() =>

@@ -7,8 +7,8 @@ export const isWriteConflict = (err: unknown): boolean => isPrismaError(err, WRI
 
 /**
  * Runs `transaction`, and runs it again when the database rolled it back over a write conflict
- * or a deadlock, up to `attempts` times in all. MySQL and MariaDB resolve a deadlock by rolling
- * back one of the transactions involved and expect it to be retried; the other one holds its
+ * or a deadlock, up to `attempts` times in all. MySQL resolves a deadlock by rolling back one
+ * of the transactions involved and expects it to be retried; the other one holds its
  * locks by then, so the retry waits for it instead of deadlocking again. `transaction` must
  * build its queries on every call, so that each attempt sends them anew.
  */

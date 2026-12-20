@@ -63,7 +63,7 @@ model MemoOnUser {
 }
 ```
 
-- `MemoRepository.listUserMemos` orders by `memoCreatedAt desc, memoUuid desc`, and `afterWhere` compares the cursor with the copies. A page is a backward range read of that index: `limit + 1` entries, with no sort, whatever N is. MariaDB reads an ascending index backwards for a descending order, so the index needs no `DESC`.
+- `MemoRepository.listUserMemos` orders by `memoCreatedAt desc, memoUuid desc`, and `afterWhere` compares the cursor with the copies. A page is a backward range read of that index: `limit + 1` entries, with no sort, whatever N is. MySQL reads an ascending index backwards for a descending order (`EXPLAIN` says `Backward index scan`), so the index needs no `DESC`.
 - The copies hold the same values as the memo, so the order, the cursor format, the API contract and the PWA are what they were before the index.
 - A memo's `createdAt` and `uuid` never change, so the copies can't go stale.
 - **Every place that creates an assignment sets them.** `createMemo` sets the memo's uuid, `createdAt` and `updatedAt` itself, so the author's assignment can copy them. `assignMemoToUser` reads them from the memo, and returns null if the memo no longer exists (the service answers 403 `MEMO_NO_ACCESS`).

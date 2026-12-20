@@ -6,7 +6,7 @@ Guidance for Claude Code (and anyone else) working in this repository. The [READ
 
 A REST API for **memos**: users write memos, tag them, and share them with other users, each with a role on that memo (`USER`, `MOD`, `ADMIN`). It has JWT auth with rotating refresh tokens. It is the backend of [memotag-pwa](https://github.com/lucasdee/memotag-pwa), usually checked out next to this repo (`../memotag-pwa`).
 
-Stack: Node ≥ 26, TypeScript 6, Express 5, tsoa 7 (RC) for routes, validation and the OpenAPI spec, Prisma 7 with the MariaDB driver adapter (MySQL/MariaDB), Vitest 5, ESLint 10 and Prettier. The output is CommonJS (`module: nodenext`, no `"type": "module"`).
+Stack: Node ≥ 26, TypeScript 6, Express 5, tsoa 7 (RC) for routes, validation and the OpenAPI spec, Prisma 7 on MySQL 8.4 (the hosted databases' version) through Prisma's MariaDB driver adapter, which is its adapter for MySQL too (`@prisma/adapter-mariadb` and the `mariadb` driver), Vitest 5, ESLint 10 and Prettier. The output is CommonJS (`module: nodenext`, no `"type": "module"`).
 
 ## Commands
 
@@ -14,7 +14,7 @@ Stack: Node ≥ 26, TypeScript 6, Express 5, tsoa 7 (RC) for routes, validation 
 npm run dev            # tsx watch src/server.ts (needs a .env)
 npm run build          # prisma generate, tsoa spec + routes, generated/api.ts, then tsc into dist/
 npm run test:unit      # unit project, no Docker
-npm run test:db        # *.db.test.ts against MariaDB in Docker (compose.test.yml, 127.0.0.1:3308)
+npm run test:db        # *.db.test.ts against MySQL 8.4 in Docker (compose.test.yml, 127.0.0.1:3308)
 npm run test:coverage  # everything once, as CI runs it
 npm run lint && npm run format:check    # ESLint, Prettier check (lint:fix and format write the fixes)
 npm run typecheck:test # type-check the tests (the build leaves them out)
@@ -35,7 +35,7 @@ src/
   app.ts             the Express app (helmet, /health, CORS, cookies, logs, tsoa routes, /docs, JSON 404, errorHandler). Tests import this, never server.ts
   health.ts          /health (liveness) and /health/ready (reaches the database); not in the API spec
   config/env.ts      reads and validates every env var once, on import. Everything else uses `env`, never process.env
-  config/db.ts       the one PrismaClient (MariaDB adapter, `omit: { user: { password: true } }`)
+  config/db.ts       the one PrismaClient (`PrismaMariaDb` adapter, `omit: { user: { password: true } }`)
   config/jwt.ts      signToken and verifiedUserId: every token is signed and checked there, with JWT_ALGORITHM only
   config/databaseUrl.ts   the connection URL prisma.config.ts gives the Prisma CLI
   controllers/       tsoa controllers: decorators, request/response wiring only
@@ -51,7 +51,7 @@ generated/api.ts     TS types + fetch client generated from swagger.json, commit
 docs/                the reference and guides the README indexes (endpoints, auth, configuration, error codes, database, deployment, development, memo-list paging)
 prisma/              schema.prisma and committed migrations
 scripts/             clone-db.mjs: copies one database into another, for local use (see `docs/database.md`); check-links.mjs: the docs' links, the same file as memotag-pwa's
-compose.test.yml     the throwaway MariaDB of the db tests
+compose.test.yml     the throwaway MySQL 8.4 of the db tests
 app.js               Phusion Passenger entry (shared hosting): require('./dist/server.js')
 ```
 
@@ -85,7 +85,7 @@ Requests flow **controller → service → repository → Prisma**. Keep each la
 
 - Categories and `SYSTEM` products are changed only by global `MOD`s and `ADMIN`s (`requireGlobalRole(userId, Role.MOD, …)`, which ranks ADMIN above MOD). A user's `CUSTOM` products are only theirs: anyone else gets the same `404 PRODUCT_NOT_FOUND` as for a product that doesn't exist (`CatalogService.requireProductRights`).
 - Their names are trimmed and NFC (`normalizeName`), and unique ignoring case and accents through the tables' `utf8mb4_unicode_ci` and unique indexes; `user_products` is a table of its own because a unique `(userId, name)` with a NULL `userId` wouldn't keep `SYSTEM` names unique.
-- A product's `variants` are a JSON column, normalized like names with duplicates merged ignoring case (`normalizeVariants`). Prisma's queries parse it; a raw query (`searchProducts`) casts it to text and parses that, as raw queries get JSON parsed on MySQL (the hosted databases) but as text on MariaDB (the db tests). `defaultVariant` is one of the variants: a PATCH sending only one of the two checks it against the other as stored, and clients only see a default while it is among the variants (`variantFields`).
+- A product's `variants` are a JSON column, normalized like names with duplicates merged ignoring case (`normalizeVariants`). Prisma's queries parse it; a raw query (`searchProducts`) casts it to text and parses that, so the result doesn't depend on how the driver maps JSON in a raw query. `defaultVariant` is one of the variants: a PATCH sending only one of the two checks it against the other as stored, and clients only see a default while it is among the variants (`variantFields`).
 
 **Users and text**
 
@@ -121,7 +121,8 @@ Requests flow **controller → service → repository → Prisma**. Keep each la
 ## Changing the database (Prisma)
 
 - Edit `prisma/schema.prisma`, then `npx prisma migrate dev --name <change>`, which needs a shadow database (`SHADOW_DATABASE_NAME`, or a temporary one Prisma creates). Commit the migration with the schema.
-- Never edit a migration that has been applied anywhere; Prisma checksums them. The db tests apply them all to an empty MariaDB, and `migrations.db.test.ts` fails if the result differs from `schema.prisma`.
+- Never edit a migration that has been applied anywhere; Prisma checksums them. The db tests apply them all to an empty MySQL database, and `migrations.db.test.ts` fails if the result differs from `schema.prisma`.
+- The hosted databases run MySQL 8.4, and so do the db tests (`compose.test.yml`) and memotag-pwa's E2E database (its `e2e/compose.yml` and CI): when the host's version changes, change all three, so the tests run what production runs.
 - Removing a column takes two releases, as the previous one still runs while migrations do: first stop reading it (every query selects columns by name), then drop it once that release is in production. Prisma writes the schema's `@default`s into every INSERT, so a column with a default also breaks the previous release's creates on that table; `20261218220000_drop_system_currency` creates the only row first for that reason.
 - A new table goes into `COPIED_TABLES` (in foreign-key order) or `SKIPPED_TABLES` in `scripts/clone-db.mjs`, which refuses to run on a table it doesn't know. Nothing in CI runs the script, so a missing table only shows when someone needs it.
 - `prisma.config.ts` imports `src/config/env.ts`, so even the Prisma CLI needs every required env var.
@@ -141,7 +142,7 @@ Requests flow **controller → service → repository → Prisma**. Keep each la
 
 - Tests live in `src/__test__/`, mirroring `src/` (`http/`, `services/`, `repositories/`, `utils/`, `middlewares/`, `config/`), and import from `vitest` explicitly.
 - **unit** project (`*.test.ts`): mocks the repositories or `config/db`, needs no database. HTTP tests use `supertest` against `app`.
-- **db** project (`*.db.test.ts`): runs against the real MariaDB from `compose.test.yml`. `db/global-setup.ts` starts it and runs `migrate deploy`, and `db/setup.ts` calls `resetDb` before every test. Files run one at a time. Seed data with `helpers/test-db.ts` (`seedUser`, `seedRefreshToken`, `updateAssignment`, `snapshotDb` to show nothing changed), and authenticate with `helpers/tokens.ts` (`bearer(user.id)`, `accessTokenFor`, `refreshCookieOf`). `helpers/errors.ts` builds Prisma errors (`prismaError(code)`) and reads a thrown 422's fields (`validationFieldsOf`); `helpers/inputs.ts` makes inputs at their limits (`tagList`, `emailOfLength`). Use them instead of local copies.
+- **db** project (`*.db.test.ts`): runs against the real MySQL 8.4 from `compose.test.yml`. `db/global-setup.ts` starts it and runs `migrate deploy`, and `db/setup.ts` calls `resetDb` before every test. Files run one at a time. Seed data with `helpers/test-db.ts` (`seedUser`, `seedRefreshToken`, `updateAssignment`, `snapshotDb` to show nothing changed), and authenticate with `helpers/tokens.ts` (`bearer(user.id)`, `accessTokenFor`, `refreshCookieOf`). `helpers/errors.ts` builds Prisma errors (`prismaError(code)`) and reads a thrown 422's fields (`validationFieldsOf`); `helpers/inputs.ts` makes inputs at their limits (`tagList`, `emailOfLength`). Use them instead of local copies.
 - Anything that depends on SQL behaviour (collations, cascades, constraints, locking, raw queries) needs a db test; a mocked Prisma can't show it.
 - Rate limits are off in tests (`RATE_LIMIT_ENABLED=false`); `rate-limit.test.ts` turns them back on.
 - The tests have their own `src/__test__/tsconfig.json` (bundler resolution), which `tsconfig.json` excludes.

@@ -50,7 +50,7 @@ export default defineConfig({
         },
       },
       {
-        // Runs against the MariaDB of compose.test.yml, which the global setup starts in Docker.
+        // Runs against the MySQL of compose.test.yml, which the global setup starts in Docker.
         extends: true,
         test: {
           name: 'db',

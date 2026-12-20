@@ -190,7 +190,7 @@ class ShoppingListRepository {
 
   /**
    * `tagNames` must already be normalized. The uuid and creation time are set here, not left to
-   * the defaults, because the author's assignment keeps copies of them. Run again when MariaDB
+   * the defaults, because the author's assignment keeps copies of them. Run again when MySQL
    * rolls it back as a deadlock, like `MemoRepository.createMemo`.
    */
   async createList(
