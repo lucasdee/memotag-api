@@ -26,7 +26,7 @@ npm run types:generate
 The tests need no `.env`: their settings are in `vitest.config.mts`. They form two Vitest projects:
 
 - `unit`: mocks Prisma or the repositories, and needs no database.
-- `db`: files named `*.db.test.ts`. They run against a throwaway MySQL 8.4 in Docker, the version the hosted databases run, defined in `compose.test.yml`. Before these tests, the database is started on `127.0.0.1:3308` (set `TEST_DB_PORT` to change the port) and the migrations are applied. Every test starts with an empty database. The container keeps running for the next run. Its data lives in memory, so removing it resets it.
+- `db`: files named `*.db.test.ts`. They run against a throwaway MySQL 8.0 in Docker, the version the hosted databases run, defined in `compose.test.yml`. Before these tests, the database is started on `127.0.0.1:3308` (set `TEST_DB_PORT` to change the port) and the migrations are applied. Every test starts with an empty database. The container keeps running for the next run. Its data lives in memory, so removing it resets it.
 
 The database in `.env` is never touched by the tests.
 

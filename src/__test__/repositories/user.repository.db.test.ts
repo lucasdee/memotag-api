@@ -336,7 +336,7 @@ describe('UserRepository', () => {
     it('deletes unrelated users at the same time without deadlocks', async () => {
       // Each user has a memo, so each deletion removes assignments. When one delete covered
       // both assignment columns with an OR, 100 such deletions needed about 35 retries on
-      // MySQL 8.4, and about 10 failed even after them.
+      // MySQL 8.0, and about 10 failed even after them.
       const users = [alice];
       for (let i = 0; i < 19; i++) users.push(await seedUser());
       for (const user of users) await memoRepository.createMemo('Memo', 'Content', user.id);

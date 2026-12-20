@@ -2,12 +2,12 @@
 # src/__test__/db/global-setup.ts starts it and applies the migrations before those tests run,
 # and leaves it running for the next run. `npm run test:db:down` removes it.
 # The data lives in memory (tmpfs), so every start is an empty database.
-# MySQL 8.4, what the hosted databases run (docs/database.md).
+# MySQL 8.0.43, what the hosted databases run (docs/database.md).
 name: memotag-api-test
 
 services:
   db:
-    image: mysql:8.4
+    image: mysql:8.0.43
     environment:
       MYSQL_ROOT_PASSWORD: test
       MYSQL_DATABASE: memotag_test

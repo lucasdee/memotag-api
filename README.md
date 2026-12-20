@@ -17,11 +17,11 @@ The REST API behind Memotag: memos written in markdown, tagged, and shared betwe
 - Per-IP rate limiting on login, register, refresh and account deletion
 - Liveness and readiness health checks, and graceful shutdown
 - Access log file, rotated daily
-- ESLint, Prettier and Vitest for linting, formatting and tests, including tests against MySQL 8.4 in Docker, run in CI on GitHub Actions
+- ESLint, Prettier and Vitest for linting, formatting and tests, including tests against MySQL 8.0 in Docker, run in CI on GitHub Actions
 
 ## Quick start
 
-Prerequisites: Node.js 26 or later with npm, a MySQL 8.4 database, and Docker for the database tests.
+Prerequisites: Node.js 26 or later with npm, a MySQL 8.0 database, and Docker for the database tests.
 
 ```bash
 npm install
@@ -42,7 +42,7 @@ Only an admin can give global roles, so once you have registered, make yourself 
 | `npm run dev`                                                        | Development server with hot reload                                    |
 | `npm run build`, `npm run start`                                     | Generate the client, spec, routes and types, compile, and run `dist/` |
 | `npm run test:unit`                                                  | Unit tests, no Docker needed                                          |
-| `npm run test:db`                                                    | Database tests against MySQL 8.4 in Docker                            |
+| `npm run test:db`                                                    | Database tests against MySQL 8.0 in Docker                            |
 | `npm run test:coverage`                                              | All tests once, with coverage, as CI runs them                        |
 | `npm run lint`, `npm run format:check`                               | ESLint and the Prettier check (`lint:fix` and `format` fix)           |
 | `npm run typecheck:test`                                             | Type-check the tests, which the build leaves out                      |
