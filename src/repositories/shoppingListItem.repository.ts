@@ -12,6 +12,7 @@ export const publicItemSelect = {
   uuid: true,
   name: true,
   description: true,
+  variant: true,
   amount: true,
   unit: true,
   unitPriceMinor: true,
@@ -30,6 +31,7 @@ export type PublicItem = ShoppingListItemGetPayload<{ select: typeof publicItemS
 export type ItemFields = {
   name?: string;
   description?: string | null;
+  variant?: string | null;
   amount?: number;
   unit?: ItemUnit;
   unitPriceMinor?: number | null;

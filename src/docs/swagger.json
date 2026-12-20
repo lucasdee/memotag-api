@@ -392,6 +392,12 @@
 						"nullable": true,
 						"example": "The organic one"
 					},
+					"variant": {
+						"type": "string",
+						"nullable": true,
+						"description": "The variant it was picked as, such as a size; null for none.",
+						"example": "60 l"
+					},
 					"quantity": {
 						"type": "number",
 						"format": "double",
@@ -468,6 +474,7 @@
 					"uuid",
 					"name",
 					"description",
+					"variant",
 					"quantity",
 					"unit",
 					"unitPriceMinor",
@@ -485,7 +492,7 @@
 				"additionalProperties": false
 			},
 			"ShoppingListItemCreateRequest": {
-				"description": "A new item. Picked from a product, the client sends its name, category and unit too.",
+				"description": "A new item. Picked from a product, the client sends its name, category and unit too, and the\nvariant chosen.",
 				"properties": {
 					"name": {
 						"type": "string",
@@ -498,6 +505,12 @@
 						"type": "string",
 						"example": "The organic one",
 						"maxLength": 256
+					},
+					"variant": {
+						"type": "string",
+						"description": "The variant picked, such as a size. Its own text, like the name: it needn't be one of the\nproduct's variants.",
+						"example": "60 l",
+						"maxLength": 32
 					},
 					"quantity": {
 						"type": "number",
@@ -551,6 +564,13 @@
 						"nullable": true,
 						"example": null,
 						"maxLength": 256
+					},
+					"variant": {
+						"type": "string",
+						"nullable": true,
+						"description": "The variant, such as a size; null removes it.",
+						"example": "80 l",
+						"maxLength": 32
 					},
 					"quantity": {
 						"type": "number",
@@ -1148,6 +1168,24 @@
 						"description": "The unit an item picked from it starts with.",
 						"example": "L"
 					},
+					"variants": {
+						"items": {
+							"type": "string"
+						},
+						"type": "array",
+						"description": "Its variants, such as sizes, in the order they are offered; empty for none.",
+						"example": [
+							"35 l",
+							"60 l",
+							"120 l"
+						]
+					},
+					"defaultVariant": {
+						"type": "string",
+						"nullable": true,
+						"description": "The variant offered first when it is picked: one of `variants`, or null for none.",
+						"example": "60 l"
+					},
 					"source": {
 						"type": "string",
 						"enum": [
@@ -1162,10 +1200,18 @@
 					"name",
 					"categoryUuid",
 					"unit",
+					"variants",
+					"defaultVariant",
 					"source"
 				],
 				"type": "object",
 				"additionalProperties": false
+			},
+			"VariantLabel": {
+				"type": "string",
+				"description": "One of a product's variants, such as a size (60 l). Stored trimmed and in NFC.",
+				"minLength": 1,
+				"maxLength": 32
 			},
 			"ProductCreateRequest": {
 				"description": "A new product.",
@@ -1186,6 +1232,24 @@
 						"$ref": "#/components/schemas/ItemUnit",
 						"description": "The unit an item picked from it starts with. Left out, PIECE.",
 						"example": "L"
+					},
+					"variants": {
+						"items": {
+							"$ref": "#/components/schemas/VariantLabel"
+						},
+						"type": "array",
+						"description": "Its variants, such as sizes, in the order they are offered. Duplicates (ignoring case) are\nmerged. Left out, none.",
+						"example": [
+							"35 l",
+							"60 l",
+							"120 l"
+						],
+						"maxItems": 20
+					},
+					"defaultVariant": {
+						"$ref": "#/components/schemas/VariantLabel",
+						"description": "The variant offered first when it is picked: one of `variants`. Left out, none.",
+						"example": "60 l"
 					},
 					"source": {
 						"type": "string",
@@ -1224,6 +1288,30 @@
 						"$ref": "#/components/schemas/ItemUnit",
 						"description": "The unit an item picked from it starts with.",
 						"example": "KG"
+					},
+					"variants": {
+						"items": {
+							"$ref": "#/components/schemas/VariantLabel"
+						},
+						"type": "array",
+						"description": "Replaces its variants. Duplicates (ignoring case) are merged, and a default that isn't among\nthem any more is removed.",
+						"example": [
+							"35 l",
+							"60 l",
+							"80 l",
+							"120 l"
+						],
+						"maxItems": 20
+					},
+					"defaultVariant": {
+						"allOf": [
+							{
+								"$ref": "#/components/schemas/VariantLabel"
+							}
+						],
+						"nullable": true,
+						"description": "The variant offered first when it is picked: one of its variants; null for none.",
+						"example": "80 l"
 					}
 				},
 				"type": "object",
@@ -3429,7 +3517,7 @@
 						}
 					}
 				},
-				"description": "Changes a product's name or category: a SYSTEM product if you are a global MOD or ADMIN, or one\nof your own. Anyone else's CUSTOM product is answered like one that doesn't exist (404).",
+				"description": "Changes a product's name, category, unit or variants: a SYSTEM product if you are a global MOD\nor ADMIN, or one of your own. Anyone else's CUSTOM product is answered like one that doesn't\nexist (404).",
 				"tags": [
 					"Shopping catalog"
 				],

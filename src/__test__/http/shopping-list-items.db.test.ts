@@ -72,6 +72,7 @@ describe('adding and reading items', () => {
     const res = await as(alice).post(items(), {
       name: '  Milk ',
       description: ' The organic one ',
+      variant: ' 3.2 % ',
       quantity: 0.73,
       unit: 'KG',
       unitPriceMinor: 2499,
@@ -81,6 +82,7 @@ describe('adding and reading items', () => {
       uuid: expect.any(String),
       name: 'Milk',
       description: 'The organic one',
+      variant: '3.2 %',
       quantity: 0.73,
       unit: 'KG',
       unitPriceMinor: 2499,
@@ -94,7 +96,7 @@ describe('adding and reading items', () => {
       checkedByDisplayName: null,
       createdAt: expect.any(String),
     });
-    await addItem(alice, { name: 'Bread', description: '   ' });
+    await addItem(alice, { name: 'Bread', description: '   ', variant: ' ' });
 
     const read = await as(bob).get(items());
     expect(read.status).toBe(200);
@@ -102,7 +104,7 @@ describe('adding and reading items', () => {
       ['Milk', 0.73, 'KG'],
       ['Bread', 1, 'PIECE'],
     ]);
-    expect(read.body[1]).toMatchObject({ description: null, unitPriceMinor: null });
+    expect(read.body[1]).toMatchObject({ description: null, variant: null, unitPriceMinor: null });
   });
 
   it('keeps a quantity’s 2 decimals, as binary floats can’t write some of them exactly', async () => {
@@ -300,6 +302,7 @@ describe('changing and deleting items', () => {
       quantity: 2,
       unit: 'L',
       unitPriceMinor: 399,
+      variant: '2 %',
     });
 
     const res = await as(alice).patch(`${items()}/${milk.uuid}`, {
@@ -308,6 +311,7 @@ describe('changing and deleting items', () => {
       unit: 'PACK',
       unitPriceMinor: null,
       description: 'Fresh',
+      variant: '3.2 %',
     });
 
     expect(res.status).toBe(200);
@@ -317,7 +321,24 @@ describe('changing and deleting items', () => {
       unit: 'PACK',
       unitPriceMinor: null,
       description: 'Fresh',
+      variant: '3.2 %',
     });
+    const removed = await as(alice).patch(`${items()}/${milk.uuid}`, { variant: null });
+    expect(removed.body).toMatchObject({ variant: null, description: 'Fresh' });
+  });
+
+  it('refuses a variant over 32 characters', async () => {
+    const milk = await addItem(alice, { name: 'Milk' });
+
+    for (const res of [
+      await as(alice).post(items(), { name: 'Bread', variant: 'v'.repeat(33) }),
+      await as(alice).patch(`${items()}/${milk.uuid}`, { variant: 'v'.repeat(33) }),
+    ]) {
+      expect(res.status).toBe(422);
+      expect(res.body.details['body.variant'].message).toContain(
+        'Please provide a variant that is at most 32 characters long',
+      );
+    }
   });
 
   it('refuses to remove a quantity or a unit, which every item has', async () => {

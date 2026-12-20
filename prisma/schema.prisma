@@ -207,6 +207,10 @@ model SystemProduct {
   categoryId Int?              @db.UnsignedInt
   // The unit an item picked from it starts with.
   unit       ItemUnit          @default(PIECE)
+  // Its variants, such as sizes: a JSON array of labels in the order they are offered, or null
+  // for none. The default is one of them, offered first when the product is picked.
+  variants       Json?
+  defaultVariant String?       @db.VarChar(32)
   createdAt  DateTime          @default(now())
   updatedAt  DateTime          @updatedAt
   items      ShoppingListItem[]
@@ -227,6 +231,9 @@ model UserProduct {
   categoryId Int?              @db.UnsignedInt
   // The unit an item picked from it starts with.
   unit       ItemUnit          @default(PIECE)
+  // Its variants and their default, as for system products.
+  variants       Json?
+  defaultVariant String?       @db.VarChar(32)
   createdAt  DateTime          @default(now())
   updatedAt  DateTime          @updatedAt
   items      ShoppingListItem[]
@@ -302,6 +309,9 @@ model ShoppingListItem {
   listId          Int               @db.UnsignedInt
   name            String            @db.VarChar(64)
   description     String?           @db.VarChar(256)
+  // The variant it was picked as, such as 60 l: its own text, like the name, which needn't be
+  // one of the product's.
+  variant         String?           @db.VarChar(32)
   // How many units, such as 0.73 (kg); the API calls it quantity, a name the old free-text column
   // still had when this one was added. The item costs ROUND(amount * unitPriceMinor), rounded per
   // item like a receipt.
