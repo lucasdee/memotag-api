@@ -9,7 +9,7 @@ import { retryOnWriteConflict } from '../utils/retryOnWriteConflict';
  *
  * INSERT IGNORE skips tags that exist already, but concurrent inserts of the same new names
  * can still deadlock: each statement that finds a name taken holds a shared lock on it, and
- * then waits to insert the next name into a gap another one has locked. MariaDB rolls one of
+ * then waits to insert the next name into a gap another one has locked. MySQL rolls one of
  * them back (P2034). On its own, that statement is simply run again; in a transaction, the
  * caller retries the whole transaction instead. Inserting the names sorted makes every
  * statement take its locks in the same order, which keeps such deadlocks rare.

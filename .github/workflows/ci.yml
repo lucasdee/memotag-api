@@ -61,7 +61,7 @@ jobs:
       - name: Type check tests
         run: npm run typecheck:test
 
-      # The db tests start the MariaDB of compose.test.yml in Docker themselves, apply the
+      # The db tests start the MySQL of compose.test.yml in Docker themselves, apply the
       # migrations to it, and check that they make the database schema.prisma describes.
       - name: Test
         run: npm run test:coverage

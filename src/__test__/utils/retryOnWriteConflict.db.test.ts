@@ -9,7 +9,7 @@ const signal = () => {
   return { promise, resolve };
 };
 
-describe('retryOnWriteConflict against MariaDB', () => {
+describe('retryOnWriteConflict against MySQL', () => {
   it('runs a transaction again that the database rolled back as a deadlock', async () => {
     const [a, b] = [await seedUser(), await seedUser()];
     const aLocked = signal();
@@ -20,7 +20,7 @@ describe('retryOnWriteConflict against MariaDB', () => {
     /**
      * Locks the row `first`, waits until the other transaction has locked its row, then
      * locks `second`. Run in opposite order, the two transactions wait for each other,
-     * and MariaDB always rolls one of them back. On the retry, the signals have resolved
+     * and MySQL always rolls one of them back. On the retry, the signals have resolved
      * already, so it waits only for the other transaction to commit.
      */
     const lockBoth = (first: number, second: number, locked: () => void, other: Promise<void>) =>

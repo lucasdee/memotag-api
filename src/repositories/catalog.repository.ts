@@ -190,9 +190,8 @@ class CatalogRepository {
       ${Prisma.join(parts, ' UNION ALL ')}
       ORDER BY name, source DESC, uuid
       LIMIT ${limit} OFFSET ${offset}`;
-    // The variants are cast to text above, as raw queries return a JSON column parsed on MySQL (a
-    // JSON type) but as text on MariaDB (a LONGTEXT): this way both give text, and the db tests,
-    // which run on MariaDB, run the same code as production on MySQL.
+    // The variants are cast to text above and parsed here, so the result doesn't depend on how
+    // the driver maps a JSON column in a raw query (docs/shopping-lists.md).
     return rows.map((row) => ({
       ...row,
       variants: row.variants && (JSON.parse(row.variants) as string[]),

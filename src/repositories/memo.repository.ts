@@ -199,7 +199,7 @@ class MemoRepository {
    * left to the defaults, because the author's assignment keeps copies of them.
    *
    * The memo, the author's assignment and the tag links are written in one transaction, which
-   * can deadlock with others writing next to them, such as an account deletion; MariaDB then
+   * can deadlock with others writing next to them, such as an account deletion; MySQL then
    * rolls it back (P2034), and it is run again.
    */
   async createMemo(
