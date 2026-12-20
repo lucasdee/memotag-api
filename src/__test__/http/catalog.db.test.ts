@@ -8,7 +8,17 @@ import { prisma, seedUser, snapshotDb } from '../helpers/test-db';
 import { bearer } from '../helpers/tokens';
 
 type Category = { uuid: string; name: string; icon: string | null };
-type Product = { uuid: string; name: string; categoryUuid: string | null; source: string };
+type Product = {
+  uuid: string;
+  name: string;
+  categoryUuid: string | null;
+  source: string;
+  variants: string[];
+  defaultVariant: string | null;
+};
+
+/** `count` different variants. */
+const variantList = (count: number) => Array.from({ length: count }, (_, i) => `${i + 1} l`);
 
 let user: User;
 let mod: User;
@@ -270,6 +280,8 @@ describe('products', () => {
       name: 'Oat milk',
       categoryUuid: dairy.uuid,
       unit: 'PIECE',
+      variants: [],
+      defaultVariant: null,
       source: 'CUSTOM',
     });
 
@@ -322,6 +334,85 @@ describe('products', () => {
       'Oat milk/PACK',
       'Smoked ham/KG',
     ]);
+  });
+
+  it('keeps a product’s variants, trimmed and without duplicates, and its default', async () => {
+    const res = await as(user).post('/products', {
+      name: 'Bin bags',
+      variants: [' 35 l', '60 l', '60 L', ' ', '120 l'],
+      defaultVariant: '60 L ',
+      source: 'CUSTOM',
+    });
+
+    expect(res.status).toBe(201);
+    expect(res.body).toMatchObject({ variants: ['35 l', '60 l', '120 l'], defaultVariant: '60 l' });
+    expect((await as(user).get('/products?search=bin')).body).toEqual([res.body]);
+  });
+
+  it('changes the variants and the default, each checked against the other', async () => {
+    const bags = (
+      await as(mod).post('/products', {
+        name: 'Bin bags',
+        variants: ['35 l', '60 l'],
+        defaultVariant: '60 l',
+        source: 'SYSTEM',
+      })
+    ).body as Product;
+    const change = async (body: object) => {
+      const res = await as(mod).patch(`/products/${bags.uuid}`, body);
+      expect(res.status).toBe(200);
+      return [res.body.variants, res.body.defaultVariant];
+    };
+
+    expect(await change({ name: 'Rubbish bags' })).toEqual([['35 l', '60 l'], '60 l']);
+    expect(await change({ variants: ['35 l', '60 l', '120 l'] })).toEqual([
+      ['35 l', '60 l', '120 l'],
+      '60 l',
+    ]);
+    expect(await change({ defaultVariant: '120 L' })).toEqual([['35 l', '60 l', '120 l'], '120 l']);
+    // Removing the default's variant removes the default too.
+    expect(await change({ variants: ['35 l', '60 l'] })).toEqual([['35 l', '60 l'], null]);
+    expect(await change({ variants: ['80 l'], defaultVariant: '80 l' })).toEqual([
+      ['80 l'],
+      '80 l',
+    ]);
+    expect(await change({ defaultVariant: null })).toEqual([['80 l'], null]);
+    expect(await change({ variants: [] })).toEqual([[], null]);
+  });
+
+  it('refuses a default that is not one of the variants, changing nothing', async () => {
+    const bags = (
+      await as(user).post('/products', { name: 'Bin bags', variants: ['35 l'], source: 'CUSTOM' })
+    ).body as Product;
+    const before = await snapshotDb();
+
+    for (const res of [
+      await as(user).post('/products', { name: 'Bags', defaultVariant: '35 l', source: 'CUSTOM' }),
+      await as(user).patch(`/products/${bags.uuid}`, { defaultVariant: '60 l' }),
+      await as(user).patch(`/products/${bags.uuid}`, {
+        variants: ['60 l'],
+        defaultVariant: '35 l',
+      }),
+    ]) {
+      expect(res.status).toBe(422);
+      expect(res.body.details).toEqual({
+        'body.defaultVariant': {
+          message: 'Please provide a default variant that is one of the variants',
+        },
+      });
+    }
+    expect(await snapshotDb()).toEqual(before);
+  });
+
+  it('reads a product from before variants as having none', async () => {
+    const milk = await addProduct(mod, 'Milk', 'SYSTEM');
+    // What the release before variants writes: neither column.
+    await prisma.$executeRaw`UPDATE system_products SET variants = NULL, defaultVariant = NULL`;
+
+    expect(milk).toMatchObject({ variants: [], defaultVariant: null });
+    expect((await as(user).get('/products')).body).toEqual([milk]);
+    const renamed = await as(mod).patch(`/products/${milk.uuid}`, { name: 'Whole milk' });
+    expect(renamed.body).toEqual({ ...milk, name: 'Whole milk' });
   });
 
   it('answers 404 for a category that does not exist', async () => {
@@ -399,11 +490,32 @@ describe('products', () => {
     ['an unknown unit', { name: 'Milk', source: 'CUSTOM', unit: 'G' }],
     ['a name longer than 64 characters', { name: 'm'.repeat(65), source: 'CUSTOM' }],
     ['an unknown field', { name: 'Milk', source: 'CUSTOM', price: 1 }],
+    ['more than 20 variants', { name: 'Milk', source: 'CUSTOM', variants: variantList(21) }],
+    [
+      'a variant over 32 characters',
+      { name: 'Milk', source: 'CUSTOM', variants: ['v'.repeat(33)] },
+    ],
+    ['an empty variant', { name: 'Milk', source: 'CUSTOM', variants: [''] }],
+    ['a variant that is not text', { name: 'Milk', source: 'CUSTOM', variants: [60] }],
   ])('returns 422 for %s', async (_label, body) => {
     const res = await as(user).post('/products', body);
 
     expect(res.status).toBe(422);
     expect(res.body.code).toBe('VALIDATION_FAILED');
+  });
+
+  it('checks a variant’s length again after NFC, which makes some labels longer', async () => {
+    // U+FB2C is one character that NFC turns into three.
+    const res = await as(user).post('/products', {
+      name: 'Milk',
+      source: 'CUSTOM',
+      variants: ['שּׁ'.repeat(11)],
+    });
+
+    expect(res.status).toBe(422);
+    expect(res.body.details).toEqual({
+      'body.variants': { message: 'Please provide a variant that is at most 32 characters long' },
+    });
   });
 
   it.each([['search='], ['source=everyone'], ['limit=51'], ['offset=-1']])(

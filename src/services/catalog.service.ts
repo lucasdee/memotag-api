@@ -1,6 +1,5 @@
 import {
   catalogRepository,
-  type ProductRow,
   type ProductSource,
   type PublicProduct,
 } from '../repositories/catalog.repository';
@@ -12,6 +11,7 @@ import {
   ShoppingCategoryRequest,
   ShoppingCategoryUpdateRequest,
 } from '../dtos/catalog.dto';
+import type { Prisma } from '../generated/prisma/client';
 import { Role } from '../generated/prisma/enums';
 import { ConflictError, NotFoundError } from '../errors';
 import { bodyValidationError } from '../utils/bodyValidationError';
@@ -47,11 +47,95 @@ const withUniqueName = async <T>(
 const CATEGORY_TAKEN = 'A category with this name already exists';
 const PRODUCT_TAKEN = 'A product with this name already exists';
 
+/** The same limit as the DTOs' `VariantLabel`; the default's column is VARCHAR(32). */
+const MAX_VARIANT_LENGTH = 32;
+
+/**
+ * A product's variants as stored: each trimmed and in NFC, empty ones dropped, and duplicates
+ * (ignoring case) merged into the first. Lengths are checked again, as `normalizeName` does.
+ */
+const normalizeVariants = (variants: string[]): string[] => {
+  const seen = new Set<string>();
+  const normalized: string[] = [];
+  for (const variant of variants.map((label) => label.normalize('NFC').trim())) {
+    if (!variant || seen.has(variant.toLowerCase())) continue;
+    if (variant.length > MAX_VARIANT_LENGTH) {
+      throw bodyValidationError(
+        'variants',
+        `Please provide a variant that is at most ${MAX_VARIANT_LENGTH} characters long`,
+      );
+    }
+    seen.add(variant.toLowerCase());
+    normalized.push(variant);
+  }
+  return normalized;
+};
+
+/** The variant `wanted` names (ignoring case), spelled as in `variants`; null if none is. */
+const variantNamed = (variants: string[], wanted: string | null): string | null => {
+  const key = wanted?.normalize('NFC').trim().toLowerCase();
+  return variants.find((variant) => variant.toLowerCase() === key) ?? null;
+};
+
+/** A default sent by the client, which must be one of the variants; null for none. */
+const requireVariant = (variants: string[], wanted: string | null): string | null => {
+  const variant = variantNamed(variants, wanted);
+  if (wanted !== null && variant === null) {
+    throw bodyValidationError(
+      'defaultVariant',
+      'Please provide a default variant that is one of the variants',
+    );
+  }
+  return variant;
+};
+
+/** The variants column as read: null (none, or a product from before variants) as none. */
+const variantsOf = (value: Prisma.JsonValue | undefined): string[] =>
+  Array.isArray(value) ? (value as string[]) : [];
+
+/**
+ * A product's variants and default as clients see them. The default is only reported while it
+ * is one of the variants: two PATCHes at once, one removing the variant and one making it the
+ * default, could each pass their check against what the other hadn't written yet.
+ */
+const variantFields = (product: { variants: Prisma.JsonValue; defaultVariant: string | null }) => {
+  const variants = variantsOf(product.variants);
+  const { defaultVariant } = product;
+  return {
+    variants,
+    defaultVariant:
+      defaultVariant !== null && variants.includes(defaultVariant) ? defaultVariant : null,
+  };
+};
+
+/**
+ * The variants and default a PATCH stores. Each is checked against the other, so the one left
+ * out is read as stored (`stored`): a default sent must be one of the variants, and a stored
+ * default is removed once its variant is.
+ */
+const variantChanges = async (
+  { variants: sentVariants, defaultVariant: sentDefault }: ProductUpdateRequest,
+  stored: () => Promise<{ variants: Prisma.JsonValue; defaultVariant: string | null } | null>,
+): Promise<{ variants?: string[]; defaultVariant?: string | null }> => {
+  if (sentVariants === undefined && sentDefault === undefined) return {};
+  const current = sentVariants === undefined || sentDefault === undefined ? await stored() : null;
+  const variants =
+    sentVariants === undefined ? variantsOf(current?.variants) : normalizeVariants(sentVariants);
+  return {
+    variants: sentVariants && variants,
+    defaultVariant:
+      sentDefault === undefined
+        ? variantNamed(variants, current?.defaultVariant ?? null)
+        : requireVariant(variants, sentDefault),
+  };
+};
+
 const toProduct = (product: PublicProduct, source: Product['source']): Product => ({
   uuid: product.uuid,
   name: product.name,
   categoryUuid: product.category?.uuid ?? null,
   unit: product.unit,
+  ...variantFields(product),
   source,
 });
 
@@ -138,23 +222,30 @@ class CatalogService {
       limit = PRODUCT_SEARCH_DEFAULT_LIMIT,
       offset = 0,
     }: { search?: string; source?: ProductSource; limit?: number; offset?: number } = {},
-  ): Promise<ProductRow[]> {
-    return catalogRepository.searchProducts(userId, { search, source, limit, offset });
+  ): Promise<Product[]> {
+    const rows = await catalogRepository.searchProducts(userId, { search, source, limit, offset });
+    return rows.map((row) => ({ ...row, ...variantFields(row) }));
   }
 
   /** Adds a product for everyone (SYSTEM, global MODs and ADMINs only) or for the caller only. */
   async createProduct(
     userId: number,
-    { name, categoryUuid, unit, source }: ProductCreateRequest,
+    { name, categoryUuid, unit, variants, defaultVariant, source }: ProductCreateRequest,
   ): Promise<Product> {
     if (source === 'SYSTEM') await requireCatalogMod(userId);
-    const normalized = normalizeName(name);
-    const categoryId = await categoryIdOf(categoryUuid ?? null);
+    const normalizedVariants = normalizeVariants(variants ?? []);
+    const fields = {
+      name: normalizeName(name),
+      categoryId: await categoryIdOf(categoryUuid ?? null),
+      unit,
+      variants: normalizedVariants,
+      defaultVariant: requireVariant(normalizedVariants, defaultVariant ?? null),
+    };
     const product = await withUniqueName(
       () =>
         source === 'SYSTEM'
-          ? catalogRepository.createSystemProduct(normalized, categoryId, unit)
-          : catalogRepository.createUserProduct(userId, normalized, categoryId, unit),
+          ? catalogRepository.createSystemProduct(fields)
+          : catalogRepository.createUserProduct(userId, fields),
       'PRODUCT_NAME_TAKEN',
       PRODUCT_TAKEN,
     );
@@ -168,13 +259,15 @@ class CatalogService {
   async updateProduct(
     userId: number,
     uuid: string,
-    { name, categoryUuid, unit }: ProductUpdateRequest,
+    request: ProductUpdateRequest,
   ): Promise<Product> {
+    const { name, categoryUuid, unit } = request;
     const source = await this.requireProductRights(userId, uuid);
     const changes = {
       name: name === undefined ? undefined : normalizeName(name),
       categoryId: categoryUuid === undefined ? undefined : await categoryIdOf(categoryUuid),
       unit,
+      ...(await variantChanges(request, () => catalogRepository.findVariants(uuid, source))),
     };
     const product = await withUniqueName(
       () =>

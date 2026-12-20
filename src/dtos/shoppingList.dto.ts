@@ -269,6 +269,10 @@ export class ShoppingListItem {
   @Example('The organic one')
   description!: string | null;
 
+  /** The variant it was picked as, such as a size; null for none. */
+  @Example('60 l')
+  variant!: string | null;
+
   /** How many units, with at most 2 decimals; 1 unless set. */
   @Example(2)
   quantity!: number;
@@ -312,7 +316,10 @@ export class ShoppingListItem {
   createdAt!: Date;
 }
 
-/** A new item. Picked from a product, the client sends its name, category and unit too. */
+/**
+ * A new item. Picked from a product, the client sends its name, category and unit too, and the
+ * variant chosen.
+ */
 export class ShoppingListItemCreateRequest {
   /**
    * Stored trimmed.
@@ -329,6 +336,15 @@ export class ShoppingListItemCreateRequest {
    */
   @Example('The organic one')
   description?: string;
+
+  /**
+   * The variant picked, such as a size. Its own text, like the name: it needn't be one of the
+   * product's variants.
+   * @isString Please provide a valid variant
+   * @maxLength 32 Please provide a variant that is at most 32 characters long
+   */
+  @Example('60 l')
+  variant?: string;
 
   /**
    * How many units, with at most 2 decimals. Left out, 1.
@@ -377,6 +393,14 @@ export class ShoppingListItemUpdateRequest {
    */
   @Example(null)
   description?: string | null;
+
+  /**
+   * The variant, such as a size; null removes it.
+   * @isString Please provide a valid variant
+   * @maxLength 32 Please provide a variant that is at most 32 characters long
+   */
+  @Example('80 l')
+  variant?: string | null;
 
   /**
    * How many units, with at most 2 decimals.

@@ -24,6 +24,7 @@ const toItem = (item: PublicItem): ShoppingListItem => ({
   uuid: item.uuid,
   name: item.name,
   description: item.description,
+  variant: item.variant,
   quantity: item.amount.toNumber(),
   unit: item.unit,
   unitPriceMinor: item.unitPriceMinor,
@@ -64,6 +65,7 @@ const normalizeQuantity = (quantity: number | undefined): number | undefined => 
 const normalizeFields = async (changes: ShoppingListItemUpdateRequest): Promise<ItemFields> => ({
   name: changes.name === undefined ? undefined : normalizeName(changes.name),
   description: normalizeOptionalText(changes.description, 'description', 256),
+  variant: normalizeOptionalText(changes.variant, 'variant', 32),
   amount: normalizeQuantity(changes.quantity),
   unit: changes.unit,
   unitPriceMinor: changes.unitPriceMinor,

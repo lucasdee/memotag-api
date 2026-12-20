@@ -25,6 +25,8 @@ const publicProductSelect = {
   uuid: true,
   name: true,
   unit: true,
+  variants: true,
+  defaultVariant: true,
   category: { select: { uuid: true } },
 } satisfies SystemProductSelect & UserProductSelect;
 
@@ -40,6 +42,8 @@ export type ProductRow = {
   name: string;
   categoryUuid: string | null;
   unit: ItemUnit;
+  variants: Prisma.JsonValue;
+  defaultVariant: string | null;
   source: 'SYSTEM' | 'CUSTOM';
 };
 
@@ -49,8 +53,17 @@ type ProductOwner = { source: 'SYSTEM' } | { source: 'CUSTOM'; userId: number };
 /** Fields of a category to change. Undefined ones stay; a null icon removes it. */
 type CategoryChanges = { name?: string; icon?: CategoryIcon | null };
 
-/** Fields of a product to change. Undefined ones stay; a null category removes it. */
-type ProductChanges = { name?: string; categoryId?: number | null; unit?: ItemUnit };
+/** Fields of a product to change. Undefined ones stay; null removes the category or default. */
+type ProductChanges = {
+  name?: string;
+  categoryId?: number | null;
+  unit?: ItemUnit;
+  variants?: string[];
+  defaultVariant?: string | null;
+};
+
+/** A new product's fields; the unit and variants may be left out. */
+type NewProduct = ProductChanges & { name: string; categoryId: number | null };
 
 /** Categories in their order: by position, then name for equal positions. */
 const categoryOrder = [
@@ -161,20 +174,27 @@ class CatalogRepository {
     const parts: Prisma.Sql[] = [];
     if (source !== 'mine') {
       parts.push(Prisma.sql`
-        SELECT p.uuid, p.name, c.uuid AS categoryUuid, p.unit, 'SYSTEM' AS source
+        SELECT p.uuid, p.name, c.uuid AS categoryUuid, p.unit, p.variants, p.defaultVariant,
+          'SYSTEM' AS source
         FROM system_products p LEFT JOIN shopping_categories c ON c.id = p.categoryId
         WHERE ${matches}`);
     }
     if (source !== 'system') {
       parts.push(Prisma.sql`
-        SELECT p.uuid, p.name, c.uuid AS categoryUuid, p.unit, 'CUSTOM' AS source
+        SELECT p.uuid, p.name, c.uuid AS categoryUuid, p.unit, p.variants, p.defaultVariant,
+          'CUSTOM' AS source
         FROM user_products p LEFT JOIN shopping_categories c ON c.id = p.categoryId
         WHERE p.userId = ${userId} AND ${matches}`);
     }
-    return prisma.$queryRaw<ProductRow[]>`
+    const rows = await prisma.$queryRaw<(ProductRow & { variants: string | null })[]>`
       ${Prisma.join(parts, ' UNION ALL ')}
       ORDER BY name, source DESC, uuid
       LIMIT ${limit} OFFSET ${offset}`;
+    // MariaDB's JSON is a LONGTEXT, which a raw query returns as text; Prisma's own queries parse it.
+    return rows.map((row) => ({
+      ...row,
+      variants: row.variants && (JSON.parse(row.variants) as string[]),
+    }));
   }
 
   /** For permission checks only: the catalog a product is in, or null if there is none. */
@@ -204,28 +224,27 @@ class CatalogRepository {
   }
 
   /** A duplicate name fails on the unique index (P2002). */
-  async createSystemProduct(
-    name: string,
-    categoryId: number | null,
-    unit?: ItemUnit,
-  ): Promise<PublicProduct> {
-    return prisma.systemProduct.create({
-      data: { name, categoryId, unit },
+  async createSystemProduct(product: NewProduct): Promise<PublicProduct> {
+    return prisma.systemProduct.create({ data: product, select: publicProductSelect });
+  }
+
+  /** A duplicate name among the user's products fails on the unique index (P2002). */
+  async createUserProduct(userId: number, product: NewProduct): Promise<PublicProduct> {
+    return prisma.userProduct.create({
+      data: { ...product, userId },
       select: publicProductSelect,
     });
   }
 
-  /** A duplicate name among the user's products fails on the unique index (P2002). */
-  async createUserProduct(
-    userId: number,
-    name: string,
-    categoryId: number | null,
-    unit?: ItemUnit,
-  ): Promise<PublicProduct> {
-    return prisma.userProduct.create({
-      data: { userId, name, categoryId, unit },
-      select: publicProductSelect,
-    });
+  /** A product's variants and default, as stored; null if it doesn't exist. */
+  async findVariants(
+    uuid: string,
+    source: 'SYSTEM' | 'CUSTOM',
+  ): Promise<{ variants: Prisma.JsonValue; defaultVariant: string | null } | null> {
+    const select = { variants: true, defaultVariant: true } as const;
+    return source === 'SYSTEM'
+      ? prisma.systemProduct.findUnique({ where: { uuid }, select })
+      : prisma.userProduct.findUnique({ where: { uuid }, select });
   }
 
   /** Null if the product doesn't exist. A duplicate name fails with P2002. */

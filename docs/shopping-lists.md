@@ -13,7 +13,7 @@ The lists exist for [memotag-pwa](https://github.com/lucasdee/memotag-pwa), wher
 
 ## Items
 
-- **An item keeps its own copy** of the name, category and unit it was picked with, and a link to the product. Renaming or deleting a product never changes a list. Deleting a product, a category, or a user who added or checked an item only clears that link (`SET NULL`); deleting a list deletes its items.
+- **An item keeps its own copy** of the name, category and unit it was picked with, and of the variant chosen, and a link to the product. Renaming or deleting a product never changes a list. Deleting a product, a category, or a user who added or checked an item only clears that link (`SET NULL`); deleting a list deletes its items.
 - **Items never raise the list's version.** Only the title, description and tags do, so checking milk never blocks someone editing the title.
 - **Checking sets the state sent**, `{ "checked": true }`, never a toggle. `ShoppingListItemRepository.setChecked` is a conditional `updateMany` on the opposite state: two people checking the same item at once both get a checked item, and it keeps who checked it first.
 - **Counts and totals come from one raw query per page** (`ShoppingListItemRepository.countsByList`): `itemCount`, `checkedCount` and `totalMinor` for every list on the page. Prisma counts a relation only once per query, and a filtered count of checked items would need a second one per list.
@@ -31,6 +31,8 @@ The lists exist for [memotag-pwa](https://github.com/lucasdee/memotag-pwa), wher
 - **A category's icon is a key, not a picture.** `shopping_categories.icon` is an `ENUM` of the drawings the PWA bundles (`CategoryIcon`), so the API stores and checks no SVG, which could carry scripts, and the icons work offline and take the theme's colours. A new icon needs both: a value added to the enum here, with a migration, and its drawing in the PWA.
 - **`SYSTEM` and `CUSTOM` products are two tables**, `system_products` and `user_products`. In one table, a unique `(userId, name)` with a `NULL` user id for `SYSTEM` products wouldn't keep their names unique, as unique indexes treat every `NULL` as different.
 - **One raw `UNION ALL` query** searches both tables, so a page is cut from the merged order (by name, `SYSTEM` first), not from each table on its own.
+- **Variants are labels in a JSON column** of each product table (`variants`, with `defaultVariant` beside it). They have no identity of their own: an item copies the label it was picked as, like the name. A table of them would take two (one per product table, as for the products themselves), and the search's one query would need to gather them per product.
+- **The default variant is one of the variants.** A PATCH that sends only one of the two is checked against the other as stored, and removing the default's variant removes the default. That check reads before it writes, so two PATCHes at the same moment could leave a default outside the list; the API only reports a default while it is one of the variants, so clients never see one.
 - **Names are unique ignoring case and accents** through the tables' `utf8mb4_unicode_ci` and their unique indexes. A clash is caught on the index (409 `CATEGORY_NAME_TAKEN`, `PRODUCT_NAME_TAKEN`), never checked first.
 
 ## How it was deployed
@@ -55,4 +57,5 @@ Settle either in a transaction that locks the list row, if it ever matters.
 
 - **The owner chose lists as their own entity** over a kind of memo. Sharing them like memos cost a refactor of the memo code first (`refactor: move the sharing rules, tag helpers and list cursor out of the memo code`), which left the generated spec, routes and types, and every memo test, unchanged.
 - **Dropping a column with a default breaks the previous release's inserts.** Prisma writes every `@default` into its `INSERT`s, so the release that still knows the column fails to create rows once it is gone. That is why `drop_system_currency` creates the settings row itself. The old item columns could be dropped as they were, as every query on items selects its columns by name; running `main`'s code against a database without them showed it.
+- **MariaDB's `JSON` is a `LONGTEXT`.** Prisma's own queries parse the `variants` column, but the raw product search gets it as text, so `searchProducts` parses it itself.
 - **A global currency was the first design**, in the catalog's change. It only showed its problem once prices existed: one setting relabelled every stored price. Money stored in minor units needs its currency next to it.

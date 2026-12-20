@@ -81,6 +81,14 @@ export class ShoppingCategoryOrderRequest {
   uuids!: string[];
 }
 
+/**
+ * One of a product's variants, such as a size (60 l). Stored trimmed and in NFC.
+ * @isString Please provide a valid variant
+ * @minLength 1 Please provide a variant that is at least 1 character long
+ * @maxLength 32 Please provide a variant that is at most 32 characters long
+ */
+export type VariantLabel = string;
+
 /** A product to pick for a shopping list: one everyone has (SYSTEM), or one of your own (CUSTOM). */
 export class Product {
   @Example('550e8400-e29b-41d4-a716-446655440000')
@@ -96,6 +104,14 @@ export class Product {
   /** The unit an item picked from it starts with. */
   @Example('L')
   unit!: ItemUnit;
+
+  /** Its variants, such as sizes, in the order they are offered; empty for none. */
+  @Example(['35 l', '60 l', '120 l'])
+  variants!: string[];
+
+  /** The variant offered first when it is picked: one of `variants`, or null for none. */
+  @Example('60 l')
+  defaultVariant!: string | null;
 
   @Example('SYSTEM')
   source!: 'SYSTEM' | 'CUSTOM';
@@ -120,6 +136,18 @@ export class ProductCreateRequest {
   @Example('L')
   unit?: ItemUnit;
 
+  /**
+   * Its variants, such as sizes, in the order they are offered. Duplicates (ignoring case) are
+   * merged. Left out, none.
+   * @maxItems 20 Please provide at most 20 variants
+   */
+  @Example(['35 l', '60 l', '120 l'])
+  variants?: VariantLabel[];
+
+  /** The variant offered first when it is picked: one of `variants`. Left out, none. */
+  @Example('60 l')
+  defaultVariant?: VariantLabel;
+
   /** SYSTEM for everyone, which needs the global role MOD or ADMIN; CUSTOM for only you. */
   @Example('CUSTOM')
   source!: 'SYSTEM' | 'CUSTOM';
@@ -143,4 +171,16 @@ export class ProductUpdateRequest {
   /** The unit an item picked from it starts with. */
   @Example('KG')
   unit?: ItemUnit;
+
+  /**
+   * Replaces its variants. Duplicates (ignoring case) are merged, and a default that isn't among
+   * them any more is removed.
+   * @maxItems 20 Please provide at most 20 variants
+   */
+  @Example(['35 l', '60 l', '80 l', '120 l'])
+  variants?: VariantLabel[];
+
+  /** The variant offered first when it is picked: one of its variants; null for none. */
+  @Example('80 l')
+  defaultVariant?: VariantLabel | null;
 }

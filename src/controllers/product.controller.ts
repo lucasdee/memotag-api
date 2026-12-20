@@ -67,8 +67,9 @@ export class ProductsController extends Controller {
   }
 
   /**
-   * Changes a product's name or category: a SYSTEM product if you are a global MOD or ADMIN, or one
-   * of your own. Anyone else's CUSTOM product is answered like one that doesn't exist (404).
+   * Changes a product's name, category, unit or variants: a SYSTEM product if you are a global MOD
+   * or ADMIN, or one of your own. Anyone else's CUSTOM product is answered like one that doesn't
+   * exist (404).
    */
   @Patch('{productUuid}')
   @Security('jwt')
