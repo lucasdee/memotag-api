@@ -8,6 +8,7 @@ import {
 import { userRepository } from '../repositories/user.repository';
 import { Memo, MemoAssignment, MemoOnUser, MemoPage } from '../dtos/memo.dto';
 import { TagCount } from '../dtos/tag.dto';
+import { Overview } from '../dtos/user.dto';
 import { Role } from '../generated/prisma/enums';
 import { ConflictError, ForbiddenError, NotFoundError } from '../errors';
 import { isPrismaError } from '../utils/prismaError';
@@ -209,6 +210,18 @@ class MemoService {
       items: items.map(toMemoOnUserWithMemo),
       nextCursor: links.length > limit && last ? encodeListCursor(last.memo) : null,
     };
+  }
+
+  /** How many memos the user has, and the `take` edited last. */
+  async getUserOverview(
+    userId: number,
+    take: number,
+  ): Promise<Pick<Overview, 'memoCount' | 'recentMemos'>> {
+    const [memoCount, recentMemos] = await Promise.all([
+      memoRepository.countUserMemos(userId),
+      memoRepository.listRecentlyEditedMemos(userId, take),
+    ]);
+    return { memoCount, recentMemos };
   }
 
   async listUserTags(userId: number): Promise<TagCount[]> {

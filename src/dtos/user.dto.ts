@@ -1,4 +1,6 @@
 import { Example } from '@tsoa/runtime';
+import { MemoSummary } from './memo.dto';
+import { ShoppingListSummary } from './shoppingList.dto';
 
 export class User {
   @Example('123e4567-e89b-12d3-a456-426614174000')
@@ -40,6 +42,26 @@ export class UserUpdateRequest {
    */
   @Example('EUR')
   currency?: string;
+}
+
+/** What a client shows first: how many memos and shopping lists you have, and the latest. */
+export class Overview {
+  /** How many memos are assigned to you, your own included. */
+  @Example(12)
+  memoCount!: number;
+
+  /** How many shopping lists are assigned to you, your own included. */
+  @Example(3)
+  shoppingListCount!: number;
+
+  /** Your 5 memos edited last, by anyone, last edited first. */
+  recentMemos!: MemoSummary[];
+
+  /**
+   * Your 5 shopping lists changed last, by anyone, last changed first. Adding, editing or checking
+   * an item counts as a change, though it leaves the list's `updatedAt`; deleting one doesn't.
+   */
+  recentShoppingLists!: ShoppingListSummary[];
 }
 
 /** What other users may see of a user: enough to pick them, nothing private. */

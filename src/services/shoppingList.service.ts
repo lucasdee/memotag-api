@@ -17,6 +17,7 @@ import {
   ShoppingListPage,
   ShoppingListTagCount,
 } from '../dtos/shoppingList.dto';
+import { Overview } from '../dtos/user.dto';
 import { Role } from '../generated/prisma/enums';
 import { ConflictError, ForbiddenError, NotFoundError } from '../errors';
 import { isPrismaError } from '../utils/prismaError';
@@ -27,7 +28,11 @@ import { canAssign, canDelete, canEdit, canGiveRole, canRemoveAssignment } from 
 
 const NO_ITEMS: ItemCounts = { itemCount: 0, checkedCount: 0, totalMinor: null };
 
-/** A list with its item counts and total; completed once it has items and all are checked. */
+/** Whether a list is done: it has items, and all are checked. */
+const isCompleted = ({ itemCount, checkedCount }: Pick<ItemCounts, 'itemCount' | 'checkedCount'>) =>
+  itemCount > 0 && checkedCount === itemCount;
+
+/** A list with its item counts and total. */
 const toList = (
   list: PublicList,
   { itemCount, checkedCount, totalMinor }: ItemCounts,
@@ -48,7 +53,7 @@ const toList = (
   tags: list.tags.map((t) => t.tag.name).sort(),
   itemCount,
   checkedCount,
-  completed: itemCount > 0 && checkedCount === itemCount,
+  completed: isCompleted({ itemCount, checkedCount }),
   totalMinor,
 });
 
@@ -230,6 +235,21 @@ class ShoppingListService {
         toListOnUserWithList(item, counts.get(item.list.uuid) ?? NO_ITEMS),
       ),
       nextCursor: links.length > limit && last ? encodeListCursor(last.list) : null,
+    };
+  }
+
+  /** How many lists the user has, and the `take` that changed last. */
+  async getUserOverview(
+    userId: number,
+    take: number,
+  ): Promise<Pick<Overview, 'shoppingListCount' | 'recentShoppingLists'>> {
+    const [shoppingListCount, lists] = await Promise.all([
+      shoppingListRepository.countUserLists(userId),
+      shoppingListRepository.listRecentlyChangedLists(userId, take),
+    ]);
+    return {
+      shoppingListCount,
+      recentShoppingLists: lists.map((list) => ({ ...list, completed: isCompleted(list) })),
     };
   }
 

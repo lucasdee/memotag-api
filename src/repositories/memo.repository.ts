@@ -30,6 +30,9 @@ export const publicMemoSelect = {
   tags: { select: { tag: { select: { name: true } } } },
 } satisfies MemoSelect;
 
+/** What an overview shows of a memo: not its content. */
+const memoSummarySelect = { uuid: true, title: true, updatedAt: true } satisfies MemoSelect;
+
 export const publicMemoOnUserSelect = {
   role: true,
   assignedAt: true,
@@ -51,6 +54,7 @@ export const publicMemoAssignmentSelect = {
   assignedBy: { select: userSummarySelect },
 } satisfies MemoOnUserSelect;
 
+export type MemoSummary = MemoGetPayload<{ select: typeof memoSummarySelect }>;
 export type PublicMemo = MemoGetPayload<{ select: typeof publicMemoSelect }>;
 export type PublicMemoOnUser = MemoOnUserGetPayload<{ select: typeof publicMemoOnUserSelect }>;
 export type PublicMemoOnUserWithMemo = MemoOnUserGetPayload<{
@@ -130,6 +134,26 @@ class MemoRepository {
       orderBy: [{ memoCreatedAt: 'desc' }, { memoUuid: 'desc' }],
       take: page.take,
       select: publicMemoOnUserWithMemoSelect,
+    });
+  }
+
+  /** How many memos the user is assigned to, their own included. */
+  async countUserMemos(userId: number): Promise<number> {
+    return prisma.memoOnUser.count({ where: { userId } });
+  }
+
+  /**
+   * The `take` memos of the user that were edited last, by anyone, last edited first; one never
+   * edited counts from its creation.
+   * shortcut: sorts all of the user's memos; copy `updatedAt` to the assignments and index it, as
+   * for the memo list (docs/memo-list-paging.md), once someone has many thousands.
+   */
+  async listRecentlyEditedMemos(userId: number, take: number): Promise<MemoSummary[]> {
+    return prisma.memo.findMany({
+      where: { users: { some: { userId } } },
+      orderBy: [{ updatedAt: 'desc' }, { uuid: 'desc' }],
+      take,
+      select: memoSummarySelect,
     });
   }
 

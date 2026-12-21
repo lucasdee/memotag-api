@@ -57,6 +57,19 @@ export class Memo {
   tags!: string[];
 }
 
+/** A memo as an overview shows it: enough to name and open it, without its content. */
+export class MemoSummary {
+  @Example('123e4567-e89b-12d3-a456-426614174000')
+  uuid!: string;
+
+  @Example('My first memo')
+  title!: string;
+
+  /** When the memo was last edited; its creation time if it never was. */
+  @Example('2024-01-02T00:00:00.000Z')
+  updatedAt!: Date;
+}
+
 export class MemoOnUser {
   @Example('123e4567-e89b-12d3-a456-426614174000')
   memoUuid!: string;

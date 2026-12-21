@@ -53,6 +53,7 @@ A memo you have no access to gets the same 403 `MEMO_NO_ACCESS` as one that does
 ## Users
 
 - `GET /users/me` returns your profile, with the `currency` your new shopping lists are in (an ISO 4217 code; `USD` for a new account).
+- `GET /users/me/overview` returns what a client shows first: how many memos and shopping lists are assigned to you, your own included (`memoCount`, `shoppingListCount`), and the 5 of each that were edited last, by anyone, last edited first. Both are summaries: `recentMemos` have a `uuid`, `title` and `updatedAt`, and `recentShoppingLists` a `uuid`, `title`, `itemCount`, `checkedCount` and `completed`. Adding, editing or checking an item moves its list up too, though it leaves the list's own `updatedAt`; deleting one doesn't, as nothing records when.
 - `PATCH /users/me` changes your `displayName` (stored trimmed; `null` or only spaces removes it) or your `currency` (three capitals that the runtime's `Intl` knows, or 422), and returns your profile. Lists you already have keep their currency.
 - `DELETE /users/me` deletes your account and returns 204. It needs your current password as `{"password": "..."}`; a wrong one returns 403 and deletes nothing. Deleted with the account:
   - the memos and shopping lists you wrote, for everyone they are assigned to, with their assignments and tag links,
