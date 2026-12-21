@@ -22,6 +22,7 @@ import { sendMail } from '../config/mailer';
 import { AuthTokens } from './types';
 import { User, UserSummary, UserUpdateRequest, UserWithRole } from '../dtos/user.dto';
 import { Role } from '../generated/prisma/enums';
+import type { UserCreateInput } from '../generated/prisma/models';
 import { bodyValidationError } from '../utils/bodyValidationError';
 import { requireKnownCurrency } from '../utils/currency';
 import { assertPasswordFitsBcrypt } from '../utils/password';
@@ -110,6 +111,36 @@ const sendEmailCode = async (to: string, code: string, language?: EmailLanguage)
 };
 
 /**
+ * Emails the unconfirmed user a new code, which replaces the one they had, unless that one was
+ * sent less than a minute ago: its email is still on its way, and a double click, or anyone with
+ * the password, can't flood the mailbox.
+ */
+const renewEmailCode = async (user: { id: number; email: string }, language?: EmailLanguage) => {
+  const code = newEmailCode();
+  const expiresAt = emailCodeExpiry();
+  // A code that expires after this one minus the pause was sent within the pause.
+  const sentTooRecently = new Date(expiresAt.getTime() - EMAIL_CODE_RESEND_SECONDS * 1000);
+  if (
+    await userRepository.replaceEmailCode(user.id, hashEmailCode(code), expiresAt, sentTooRecently)
+  ) {
+    await sendEmailCode(user.email, code, language);
+  }
+};
+
+/**
+ * Waits for a registration's email, and removes the unconfirmed account if it can't be sent, so
+ * that registering again works at once.
+ */
+const removeUnlessSent = async (uuid: string, sending: Promise<void>) => {
+  try {
+    await sending;
+  } catch (err) {
+    await userRepository.deleteUnverified(uuid);
+    throw err;
+  }
+};
+
+/**
  * The account the username and password belong to, or an AuthError (401). bcrypt runs even for
  * an unknown username (see DUMMY_PASSWORD_HASH).
  */
@@ -164,6 +195,11 @@ class UserService {
    * the code is emailed to it. If the email can't be sent, the account is removed again and a
    * ServiceUnavailableError (503) thrown: nobody could confirm it, and it would hold its username
    * and email for a day.
+   *
+   * An unconfirmed account with the same username and password is the caller's own, say with a
+   * mistyped email address, so the new account replaces it at once. If the email address is the
+   * same too, the account stays, and gets a new code only as often as `resendVerificationCode`
+   * sends one: repeating a registration must not be a way around that pause.
    */
   async register(request: RegisterRequest): Promise<User> {
     const { password, displayName, language } = request;
@@ -184,17 +220,37 @@ class UserService {
       await userRepository.deleteStaleUnverified(username, email, cutoff);
     }
 
-    if (await userRepository.existsByUsername(username)) {
-      throw new ConflictError('USERNAME_TAKEN', 'Username is already taken');
+    const existing = await userRepository.findCredentialsByUsername(username);
+    if (existing) {
+      // bcrypt runs for a confirmed account too, against a hash nothing matches, so that the time
+      // a 409 takes doesn't tell which accounts are unconfirmed.
+      const hash = existing.emailVerifiedAt ? DUMMY_PASSWORD_HASH : existing.password;
+      if (!(await bcrypt.compare(password, hash))) {
+        throw new ConflictError('USERNAME_TAKEN', 'Username is already taken');
+      }
+      if (emailVerificationRequired && existing.email === email) {
+        const user = await userRepository.updateUser(existing.id, {
+          displayName: displayName ?? null,
+        });
+        // Null if the account was deleted meanwhile; it is then created like any other.
+        if (user) {
+          await removeUnlessSent(user.uuid, renewEmailCode(existing, language));
+          return user;
+        }
+      }
     }
+    const createUser = (data: UserCreateInput) =>
+      existing
+        ? userRepository.replaceUnverified(existing.uuid, data)
+        : userRepository.createUser(data);
 
     const hashed = await bcrypt.hash(password, BCRYPT_COST);
     if (!emailVerificationRequired) {
-      return userRepository.createUser({ username, password: hashed, email, displayName });
+      return createUser({ username, password: hashed, email, displayName });
     }
 
     const code = newEmailCode();
-    const user = await userRepository.createUser({
+    const user = await createUser({
       username,
       password: hashed,
       email,
@@ -203,12 +259,7 @@ class UserService {
       emailCodeHash: hashEmailCode(code),
       emailCodeExpiresAt: emailCodeExpiry(),
     });
-    try {
-      await sendEmailCode(email, code, language);
-    } catch (err) {
-      await userRepository.deleteUnverified(username);
-      throw err;
-    }
+    await removeUnlessSent(user.uuid, sendEmailCode(email, code, language));
     return user;
   }
 
@@ -257,32 +308,15 @@ class UserService {
   }
 
   /**
-   * Emails a new code to the user, whose email address isn't confirmed yet, replacing the one
-   * they had. Nothing happens if it is confirmed, or if a code was sent less than a minute ago:
-   * that email is still on its way, and a double click, or anyone with the password, can't flood
-   * the mailbox.
+   * Emails a new code to the user, whose email address isn't confirmed yet. Nothing happens if it
+   * is confirmed, or if a code was sent less than a minute ago (see `renewEmailCode`).
    */
   async resendVerificationCode({
     language,
     ...credentials
   }: ResendVerificationRequest): Promise<void> {
     const user = await checkCredentials(credentials);
-    if (user.emailVerifiedAt) return;
-
-    const code = newEmailCode();
-    const expiresAt = emailCodeExpiry();
-    // A code that expires after this one minus the pause was sent within the pause.
-    const sentTooRecently = new Date(expiresAt.getTime() - EMAIL_CODE_RESEND_SECONDS * 1000);
-    if (
-      await userRepository.replaceEmailCode(
-        user.id,
-        hashEmailCode(code),
-        expiresAt,
-        sentTooRecently,
-      )
-    ) {
-      await sendEmailCode(user.email, code, language);
-    }
+    if (!user.emailVerifiedAt) await renewEmailCode(user, language);
   }
 
   async refreshAccessToken(currentRefreshToken: string): Promise<AuthTokens> {

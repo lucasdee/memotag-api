@@ -20,7 +20,7 @@ beforeEach(() => {
 
 describe('POST /auth/register', () => {
   it('returns 409 when the username is already taken', async () => {
-    prisma.user.findUnique.mockResolvedValue({ id: 1 });
+    prisma.user.findUnique.mockResolvedValue({ id: 1, emailVerifiedAt: new Date() });
 
     const res = await request(app).post('/auth/register').send({
       username: 'alice',

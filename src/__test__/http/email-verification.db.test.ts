@@ -4,6 +4,7 @@ import bcrypt from 'bcryptjs';
 import app from '../../app';
 import { sendMail } from '../../config/mailer';
 import type { User } from '../../generated/prisma/client';
+import { userRepository } from '../../repositories/user.repository';
 import { prisma, seedUser } from '../helpers/test-db';
 import { bearer, refreshCookieOf } from '../helpers/tokens';
 
@@ -147,8 +148,11 @@ describe('email confirmation', () => {
   it('lets a registration take over an account left unconfirmed for a day', async () => {
     await register();
 
-    // Within the day, both the username and the email stay taken.
-    expect((await register({ email: 'other@example.com' })).body.code).toBe('USERNAME_TAKEN');
+    // Within the day, both the username and the email stay taken for anyone else.
+    const other = await register({ email: 'other@example.com', password: 'other-secret' });
+    expect(other.status).toBe(409);
+    expect(other.body.code).toBe('USERNAME_TAKEN');
+    expect((await alice()).email).toBe('alice@example.com');
     expect((await register({ username: 'bob' })).status).toBe(409);
 
     await prisma.user.update({
@@ -159,6 +163,99 @@ describe('email confirmation', () => {
     expect(again.status).toBe(201);
     expect(await prisma.user.count({ where: { username: 'alice' } })).toBe(1);
     expect((await alice()).email).toBe('alice2@example.com');
+  });
+
+  describe('registering again over your own unconfirmed account', () => {
+    it('replaces it at once, so a mistyped email can be corrected', async () => {
+      await register({ email: 'alcie@example.com' });
+      const first = lastCode();
+
+      const again = await register();
+
+      expect(again.status).toBe(201);
+      expect(mail.mock.calls.at(-1)![0].to).toBe('alice@example.com');
+      expect(await prisma.user.count({ where: { username: 'alice' } })).toBe(1);
+      const second = lastCode();
+      if (second !== first) {
+        expect((await verify(first)).body.code).toBe('VERIFICATION_CODE_INVALID');
+      }
+      expect((await verify(second)).status).toBe(200);
+
+      // The mistyped address is free again, and the account, now confirmed, can't be replaced.
+      expect((await register({ username: 'bob', email: 'alcie@example.com' })).status).toBe(201);
+      expect((await register({ email: 'new@example.com' })).body.code).toBe('USERNAME_TAKEN');
+      expect((await alice()).email).toBe('alice@example.com');
+    });
+
+    it('keeps it when the new email is already registered', async () => {
+      await register({ email: 'alcie@example.com' });
+      const code = lastCode();
+
+      const again = await register({ email: admin.email });
+
+      expect(again.status).toBe(409);
+      expect(again.body.code).toBe('DUPLICATE_VALUE');
+      expect((await alice()).email).toBe('alcie@example.com');
+      expect((await verify(code)).status).toBe(200);
+    });
+
+    it('keeps it for the same email, sending a new code at most once a minute', async () => {
+      const { uuid } = (await register()).body as { uuid: string };
+
+      const again = await register({ displayName: 'Alice' });
+      expect(again.status).toBe(201);
+      expect(again.body).toMatchObject({ uuid, displayName: 'Alice' });
+      expect(mail).toHaveBeenCalledOnce();
+
+      // A minute later, a new one is sent: the current code then expires in 14 minutes or less.
+      await prisma.user.update({
+        where: { username: 'alice' },
+        data: { emailCodeExpiresAt: new Date(Date.now() + 13 * 60 * 1000) },
+      });
+      expect((await register()).body).toMatchObject({ uuid, displayName: null });
+      expect(mail).toHaveBeenCalledTimes(2);
+      expect((await verify(lastCode())).status).toBe(200);
+    });
+
+    it('leaves one account when sent several times at once', async () => {
+      await register({ email: 'alcie@example.com' });
+
+      const statuses = (await Promise.all([register(), register(), register()])).map(
+        (res) => res.status,
+      );
+
+      expect(statuses).toContain(201);
+      expect(statuses.filter((status) => status !== 201 && status !== 409)).toEqual([]);
+      expect(await prisma.user.count({ where: { username: 'alice' } })).toBe(1);
+    });
+
+    it('is refused when the account is confirmed meanwhile', async () => {
+      await register({ email: 'alcie@example.com' });
+      const pending = await userRepository.findCredentialsByUsername('alice');
+      vi.spyOn(userRepository, 'findCredentialsByUsername').mockImplementationOnce(async () => {
+        await prisma.user.update({
+          where: { username: 'alice' },
+          data: { emailVerifiedAt: new Date() },
+        });
+        return pending;
+      });
+
+      expect((await register()).status).toBe(409);
+      expect((await alice()).email).toBe('alcie@example.com');
+    });
+
+    it('survives the first registration removing its account when its email fails late', async () => {
+      vi.spyOn(console, 'error').mockImplementation(() => {});
+      mail.mockImplementationOnce(async () => {
+        expect((await register()).status).toBe(201);
+        throw new Error('550 No such user');
+      });
+
+      expect((await register({ email: 'alcie@example.com' })).status).toBe(503);
+
+      expect((await alice()).email).toBe('alice@example.com');
+      expect((await verify(lastCode())).status).toBe(200);
+    });
   });
 
   it('keeps unconfirmed accounts from being shared with, so a takeover stays possible', async () => {

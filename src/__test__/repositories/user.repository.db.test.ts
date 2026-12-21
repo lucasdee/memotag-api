@@ -2,7 +2,7 @@ import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest';
 import type { User } from '../../generated/prisma/client';
 import { memoRepository } from '../../repositories/memo.repository';
 import { userRepository } from '../../repositories/user.repository';
-import { prisma, seedRefreshToken, seedUser } from '../helpers/test-db';
+import { prisma, seedRefreshToken, seedUser, snapshotDb } from '../helpers/test-db';
 
 const PUBLIC_USER_KEYS = [
   'createdAt',
@@ -111,15 +111,6 @@ describe('UserRepository', () => {
     });
   });
 
-  it.each([
-    ['alice', true],
-    ['ALICE', false],
-    ['Alice', false],
-    ['bob', false],
-  ])('existsByUsername(%s) is %s', async (username, expected) => {
-    expect(await userRepository.existsByUsername(username)).toBe(expected);
-  });
-
   it('findIdByUuid resolves a uuid in either case to the internal id, or null', async () => {
     expect(await userRepository.findIdByUuid(alice.uuid)).toBe(alice.id);
     expect(await userRepository.findIdByUuid(alice.uuid.toUpperCase())).toBe(alice.id);
@@ -132,14 +123,16 @@ describe('UserRepository', () => {
     expect(await userRepository.findIdByUuid(pending.uuid)).toBeNull();
   });
 
-  it('findCredentialsByUsername returns the id, password hash, email and confirmation, or null', async () => {
+  it('findCredentialsByUsername returns the ids, password hash, email and confirmation, or null', async () => {
     expect(await userRepository.findCredentialsByUsername('alice')).toEqual({
       id: alice.id,
+      uuid: alice.uuid,
       password: 'alice-hash',
       email: 'alice@example.com',
       emailVerifiedAt: alice.emailVerifiedAt,
     });
     expect(alice.emailVerifiedAt).toEqual(expect.any(Date));
+    expect(await userRepository.findCredentialsByUsername('ALICE')).toBeNull();
     expect(await userRepository.findCredentialsByUsername('bob')).toBeNull();
   });
 
@@ -491,14 +484,51 @@ describe('UserRepository', () => {
       expect(left.map((u) => u.username)).toEqual(['alice', 'fresh', 'kept']);
     });
 
+    it('replaceUnverified creates the user in place of the unconfirmed account', async () => {
+      const bob = await seedPending(10, { username: 'bob', email: 'bbo@example.com' });
+
+      const created = await userRepository.replaceUnverified(bob.uuid, {
+        username: 'bob',
+        password: 'hash',
+        email: 'bob@example.com',
+      });
+
+      expect(Object.keys(created).sort()).toEqual(PUBLIC_USER_KEYS);
+      expect(created.uuid).not.toBe(bob.uuid);
+      expect(await prisma.user.findUnique({ where: { id: bob.id } })).toBeNull();
+      expect(await prisma.user.count({ where: { username: 'bob' } })).toBe(1);
+    });
+
+    it('replaceUnverified changes nothing for a taken email or a confirmed account', async () => {
+      const bob = await seedPending(10, { username: 'bob' });
+      const before = await snapshotDb();
+
+      await expect(
+        userRepository.replaceUnverified(bob.uuid, {
+          username: 'bob',
+          password: 'hash',
+          email: alice.email,
+        }),
+      ).rejects.toMatchObject({ code: 'P2002' });
+      await expect(
+        userRepository.replaceUnverified(alice.uuid, {
+          username: 'alice',
+          password: 'hash',
+          email: 'new@example.com',
+        }),
+      ).rejects.toMatchObject({ code: 'P2002' });
+
+      expect(await snapshotDb()).toEqual(before);
+    });
+
     it('deleteUnverified deletes the account only while it is unconfirmed', async () => {
-      await seedPending(10, { username: 'bob' });
+      const bob = await seedPending(10, { username: 'bob' });
 
-      await userRepository.deleteUnverified('bob');
-      await userRepository.deleteUnverified('alice');
+      await userRepository.deleteUnverified(bob.uuid);
+      await userRepository.deleteUnverified(alice.uuid);
 
-      expect(await userRepository.existsByUsername('bob')).toBe(false);
-      expect(await userRepository.existsByUsername('alice')).toBe(true);
+      expect(await userRepository.findCredentialsByUsername('bob')).toBeNull();
+      expect(await userRepository.findCredentialsByUsername('alice')).not.toBeNull();
     });
 
     it('confirmPendingEmails confirms every account waiting for its code', async () => {
