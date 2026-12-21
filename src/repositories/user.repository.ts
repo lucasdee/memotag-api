@@ -50,7 +50,11 @@ type UserSearch = {
 type UserCredentials = { id: number; password: string };
 
 /** What logging in checks: the credentials, and whether the email address is confirmed. */
-type LoginCredentials = UserCredentials & { email: string; emailVerifiedAt: Date | null };
+type LoginCredentials = UserCredentials & {
+  uuid: string;
+  email: string;
+  emailVerifiedAt: Date | null;
+};
 
 /** How a code that confirms an email address was received (see `useEmailCode`). */
 type EmailCodeResult = 'VERIFIED' | 'INVALID' | 'EXPIRED';
@@ -161,12 +165,26 @@ class UserRepository {
     });
   }
 
-  async existsByUsername(username: string): Promise<boolean> {
-    const user = await prisma.user.findUnique({
-      where: { username },
-      select: { id: true },
-    });
-    return user !== null;
+  /**
+   * Creates the user in place of the unconfirmed account with this uuid. In one transaction, so
+   * that the account stays if the new one is refused, say for an email already registered. If it
+   * was confirmed meanwhile it isn't deleted, and its username refuses the new one (P2002).
+   *
+   * Registrations replacing the same account at once can deadlock (P2034) and are run again. READ
+   * COMMITTED keeps that rare: under the default REPEATABLE READ, deleting an account another
+   * one just replaced locks the gap it left, where their inserts then block each other.
+   */
+  async replaceUnverified(uuid: string, data: UserCreateInput): Promise<PublicUser> {
+    const [, user] = await retryOnWriteConflict(() =>
+      prisma.$transaction(
+        [
+          prisma.user.deleteMany({ where: { uuid, emailVerifiedAt: null } }),
+          prisma.user.create({ data, select: publicUserSelect }),
+        ],
+        { isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted },
+      ),
+    );
+    return user;
   }
 
   /**
@@ -186,13 +204,14 @@ class UserRepository {
   }
 
   /**
-   * For credential checks only (login, and confirming the email address). The result contains
-   * the password hash and must never be returned to a client.
+   * For credential checks only (login, confirming the email address, and registering over one's
+   * own unconfirmed account). The result contains the password hash and must never be returned to
+   * a client.
    */
   async findCredentialsByUsername(username: string): Promise<LoginCredentials | null> {
     return prisma.user.findUnique({
       where: { username },
-      select: { id: true, password: true, email: true, emailVerifiedAt: true },
+      select: { id: true, uuid: true, password: true, email: true, emailVerifiedAt: true },
     });
   }
 
@@ -208,9 +227,12 @@ class UserRepository {
     await prisma.user.deleteMany({ where: { email, ...stale } });
   }
 
-  /** Deletes the account with this username if its email address isn't confirmed. */
-  async deleteUnverified(username: string): Promise<void> {
-    await prisma.user.deleteMany({ where: { username, emailVerifiedAt: null } });
+  /**
+   * Deletes this account if its email address isn't confirmed. By uuid rather than username, as
+   * another registration may have replaced the account meanwhile, and that one must stay.
+   */
+  async deleteUnverified(uuid: string): Promise<void> {
+    await prisma.user.deleteMany({ where: { uuid, emailVerifiedAt: null } });
   }
 
   /**

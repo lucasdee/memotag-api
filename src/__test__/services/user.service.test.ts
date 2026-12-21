@@ -24,8 +24,9 @@ import { hashRefreshToken, refreshTokenFor } from '../helpers/tokens';
 
 vi.mock('../../repositories/user.repository', () => ({
   userRepository: {
-    existsByUsername: vi.fn(),
     createUser: vi.fn(),
+    replaceUnverified: vi.fn(),
+    updateUser: vi.fn(),
     findCredentialsByUsername: vi.fn(),
     findCredentialsById: vi.fn(),
     deleteStaleUnverified: vi.fn(),
@@ -82,11 +83,12 @@ const storedToken = (
   familyId: 'family-a',
 });
 
-/** What the repository returns to log alice in: confirmed unless `emailVerifiedAt` says otherwise. */
+/** Alice's credentials as the repository returns them: confirmed unless `emailVerifiedAt` says otherwise. */
 const loginCredentials = async ({
   emailVerifiedAt = NOW,
 }: { emailVerifiedAt?: Date | null } = {}) => ({
   id: 7,
+  uuid: 'u-7',
   password: await bcrypt.hash('secret123', 4),
   email: 'alice@example.com',
   emailVerifiedAt,
@@ -129,24 +131,33 @@ describe('UserService.register', () => {
     displayName: 'Alice',
   };
 
-  it('rejects a taken username with a ConflictError', async () => {
-    users.existsByUsername.mockResolvedValue(true);
+  it('rejects the username of a confirmed account, even with its password, after running bcrypt', async () => {
+    users.findCredentialsByUsername.mockResolvedValue(await loginCredentials());
+    const compare = vi.spyOn(bcrypt, 'compare');
 
-    await expect(userService.register(input)).rejects.toThrow(ConflictError);
-    expect(users.createUser).not.toHaveBeenCalled();
+    try {
+      await expect(userService.register(input)).rejects.toThrow(
+        new ConflictError('USERNAME_TAKEN', 'Username is already taken'),
+      );
+      expect(compare).toHaveBeenCalledWith('secret123', DUMMY_PASSWORD_HASH);
+      expect(users.replaceUnverified).not.toHaveBeenCalled();
+      expect(users.createUser).not.toHaveBeenCalled();
+    } finally {
+      compare.mockRestore();
+    }
   });
 
   it('rejects a password longer than 72 bytes before touching the repository', async () => {
     await expect(userService.register({ ...input, password: 'ł'.repeat(37) })).rejects.toThrow(
       ValidateError,
     );
-    expect(users.existsByUsername).not.toHaveBeenCalled();
+    expect(users.findCredentialsByUsername).not.toHaveBeenCalled();
     expect(users.createUser).not.toHaveBeenCalled();
   });
 
   it('stores a bcrypt hash and returns the created user', async () => {
     const created = { uuid: 'u-1', username: 'alice' };
-    users.existsByUsername.mockResolvedValue(false);
+    users.findCredentialsByUsername.mockResolvedValue(null);
     users.createUser.mockResolvedValue(created as never);
 
     const result = await userService.register(input);
@@ -164,13 +175,13 @@ describe('UserService.register', () => {
   });
 
   it('checks and stores the username in Unicode NFC', async () => {
-    users.existsByUsername.mockResolvedValue(false);
+    users.findCredentialsByUsername.mockResolvedValue(null);
     users.createUser.mockResolvedValue({} as never);
 
     // 'e' followed by a combining acute accent: NFC makes it the single code point 'é'.
     await userService.register({ ...input, username: 'Rene\u0301' });
 
-    expect(users.existsByUsername).toHaveBeenCalledWith('Ren\u00e9');
+    expect(users.findCredentialsByUsername).toHaveBeenCalledWith('Ren\u00e9');
     expect(users.createUser.mock.calls[0][0].username).toBe('Ren\u00e9');
   });
 
@@ -186,7 +197,7 @@ describe('UserService.register', () => {
         new ForbiddenError('REGISTRATION_CLOSED', 'Registration is turned off'),
       );
       expect(hash).not.toHaveBeenCalled();
-      expect(users.existsByUsername).not.toHaveBeenCalled();
+      expect(users.findCredentialsByUsername).not.toHaveBeenCalled();
       expect(users.createUser).not.toHaveBeenCalled();
     } finally {
       hash.mockRestore();
@@ -194,7 +205,7 @@ describe('UserService.register', () => {
   });
 
   it('creates a confirmed account and sends nothing while confirmation is not required', async () => {
-    users.existsByUsername.mockResolvedValue(false);
+    users.findCredentialsByUsername.mockResolvedValue(null);
     users.createUser.mockResolvedValue({} as never);
 
     await userService.register(input);
@@ -207,7 +218,7 @@ describe('UserService.register', () => {
   describe('while email addresses must be confirmed', () => {
     beforeEach(() => {
       requireEmailVerification();
-      users.existsByUsername.mockResolvedValue(false);
+      users.findCredentialsByUsername.mockResolvedValue(null);
     });
 
     it('creates the account unconfirmed, with only an HMAC of the code it emails', async () => {
@@ -249,13 +260,87 @@ describe('UserService.register', () => {
         new Date(NOW.getTime() - DAY),
       );
       expect(users.deleteStaleUnverified.mock.invocationCallOrder[0]).toBeLessThan(
-        users.existsByUsername.mock.invocationCallOrder[0],
+        users.findCredentialsByUsername.mock.invocationCallOrder[0],
       );
+    });
+
+    it('replaces an unconfirmed account when the password is its own', async () => {
+      const created = { uuid: 'u-1', username: 'alice' };
+      users.findCredentialsByUsername.mockResolvedValue(
+        await loginCredentials({ emailVerifiedAt: null }),
+      );
+      users.replaceUnverified.mockResolvedValue(created as never);
+
+      expect(await userService.register({ ...input, email: 'right@example.com' })).toBe(created);
+
+      const { to, code } = sentEmail();
+      expect(to).toBe('right@example.com');
+      expect(users.replaceUnverified).toHaveBeenCalledExactlyOnceWith(
+        'u-7',
+        expect.objectContaining({
+          username: 'alice',
+          email: 'right@example.com',
+          emailVerifiedAt: null,
+          emailCodeHash: hashEmailCode(code),
+        }),
+      );
+      expect(users.createUser).not.toHaveBeenCalled();
+    });
+
+    it.each([true, false])(
+      'keeps the account when the email is the same too, emailing a code only if one is due (%s)',
+      async (due) => {
+        const updated = { uuid: 'u-7', username: 'alice' };
+        users.findCredentialsByUsername.mockResolvedValue(
+          await loginCredentials({ emailVerifiedAt: null }),
+        );
+        users.updateUser.mockResolvedValue(updated as never);
+        users.replaceEmailCode.mockResolvedValue(due);
+
+        expect(await userService.register({ ...input, email: 'Alice@Example.com' })).toBe(updated);
+
+        expect(users.updateUser).toHaveBeenCalledWith(7, { displayName: 'Alice' });
+        expect(users.replaceEmailCode).toHaveBeenCalledWith(
+          7,
+          expect.any(String),
+          new Date(NOW.getTime() + 15 * MINUTE),
+          new Date(NOW.getTime() + 14 * MINUTE),
+        );
+        expect(mail).toHaveBeenCalledTimes(due ? 1 : 0);
+        expect(users.replaceUnverified).not.toHaveBeenCalled();
+        expect(users.deleteUnverified).not.toHaveBeenCalled();
+      },
+    );
+
+    it('removes a kept account as well when its new code cannot be sent', async () => {
+      vi.spyOn(console, 'error').mockImplementation(() => {});
+      users.findCredentialsByUsername.mockResolvedValue(
+        await loginCredentials({ emailVerifiedAt: null }),
+      );
+      users.updateUser.mockResolvedValue({ uuid: 'u-7' } as never);
+      users.replaceEmailCode.mockResolvedValue(true);
+      mail.mockRejectedValue(new Error('connect ECONNREFUSED'));
+
+      await expect(userService.register(input)).rejects.toThrow(ServiceUnavailableError);
+      expect(users.deleteUnverified).toHaveBeenCalledExactlyOnceWith('u-7');
+    });
+
+    it('keeps an unconfirmed account when the password is not its own', async () => {
+      users.findCredentialsByUsername.mockResolvedValue(
+        await loginCredentials({ emailVerifiedAt: null }),
+      );
+
+      await expect(userService.register({ ...input, password: 'wrong-secret' })).rejects.toThrow(
+        new ConflictError('USERNAME_TAKEN', 'Username is already taken'),
+      );
+      expect(users.replaceUnverified).not.toHaveBeenCalled();
+      expect(users.createUser).not.toHaveBeenCalled();
+      expect(mail).not.toHaveBeenCalled();
     });
 
     it('removes the account again and answers 503 when the email cannot be sent', async () => {
       const error = vi.spyOn(console, 'error').mockImplementation(() => {});
-      users.createUser.mockResolvedValue({} as never);
+      users.createUser.mockResolvedValue({ uuid: 'u-1' } as never);
       mail.mockRejectedValue(new Error('connect ECONNREFUSED'));
 
       await expect(userService.register(input)).rejects.toThrow(
@@ -264,7 +349,7 @@ describe('UserService.register', () => {
           'The email with the code could not be sent, please try again later',
         ),
       );
-      expect(users.deleteUnverified).toHaveBeenCalledWith('alice');
+      expect(users.deleteUnverified).toHaveBeenCalledExactlyOnceWith('u-1');
       expect(error).toHaveBeenCalled();
     });
   });
