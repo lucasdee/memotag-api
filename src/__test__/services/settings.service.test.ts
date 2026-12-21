@@ -9,11 +9,13 @@ vi.mock('../../repositories/settings.repository', () => ({
 }));
 
 vi.mock('../../repositories/user.repository', () => ({
-  userRepository: { findById: vi.fn() },
+  userRepository: { findById: vi.fn(), confirmPendingEmails: vi.fn() },
 }));
 
 const settings = vi.mocked(settingsRepository);
 const users = vi.mocked(userRepository);
+
+const STORED = { registrationEnabled: false, emailVerificationRequired: false };
 
 beforeEach(() => {
   vi.resetAllMocks();
@@ -21,24 +23,42 @@ beforeEach(() => {
 
 describe('SettingsService.getSettings', () => {
   it('returns the stored settings', async () => {
-    settings.getSettings.mockResolvedValue({ registrationEnabled: false });
+    settings.getSettings.mockResolvedValue(STORED);
 
-    await expect(settingsService.getSettings()).resolves.toEqual({
-      registrationEnabled: false,
-    });
+    await expect(settingsService.getSettings()).resolves.toEqual(STORED);
   });
 });
 
 describe('SettingsService.updateSettings', () => {
   it('changes the settings for an admin', async () => {
     users.findById.mockResolvedValue({ role: 'ADMIN' } as never);
-    settings.updateSettings.mockResolvedValue({ registrationEnabled: false });
+    settings.updateSettings.mockResolvedValue(STORED);
 
     const result = await settingsService.updateSettings(1, { registrationEnabled: false });
 
-    expect(result).toEqual({ registrationEnabled: false });
+    expect(result).toEqual(STORED);
     expect(users.findById).toHaveBeenCalledWith(1);
     expect(settings.updateSettings).toHaveBeenCalledWith({ registrationEnabled: false });
+    expect(users.confirmPendingEmails).not.toHaveBeenCalled();
+  });
+
+  it('confirms the accounts waiting for their code when email confirmation is turned off', async () => {
+    users.findById.mockResolvedValue({ role: 'ADMIN' } as never);
+    settings.updateSettings.mockResolvedValue(STORED);
+
+    await settingsService.updateSettings(1, { emailVerificationRequired: false });
+
+    expect(settings.updateSettings).toHaveBeenCalledWith({ emailVerificationRequired: false });
+    expect(users.confirmPendingEmails).toHaveBeenCalledOnce();
+  });
+
+  it('confirms nobody when email confirmation is turned on', async () => {
+    users.findById.mockResolvedValue({ role: 'ADMIN' } as never);
+    settings.updateSettings.mockResolvedValue({ ...STORED, emailVerificationRequired: true });
+
+    await settingsService.updateSettings(1, { emailVerificationRequired: true });
+
+    expect(users.confirmPendingEmails).not.toHaveBeenCalled();
   });
 
   it.each([
@@ -52,5 +72,6 @@ describe('SettingsService.updateSettings', () => {
       new ForbiddenError('SETTINGS_ADMIN_ONLY', 'Only admins can change the system settings'),
     );
     expect(settings.updateSettings).not.toHaveBeenCalled();
+    expect(users.confirmPendingEmails).not.toHaveBeenCalled();
   });
 });

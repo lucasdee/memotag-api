@@ -4,6 +4,7 @@ import path from 'path';
 import { Writable } from 'stream';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import request from 'supertest';
+import { SMTP_ENV } from '../helpers/smtp';
 import type { Express } from 'express';
 
 /**
@@ -31,7 +32,7 @@ vi.mock('morgan', async (importOriginal) => {
 vi.mock('../../config/db', () => ({ prisma: { $queryRaw: async () => [{ 1: 1 }] } }));
 
 const loadApp = async (settings: Record<string, string>) => {
-  Object.entries(settings).forEach(([name, value]) => vi.stubEnv(name, value));
+  Object.entries({ ...SMTP_ENV, ...settings }).forEach(([name, value]) => vi.stubEnv(name, value));
   return (await import('../../app')).default as Express;
 };
 

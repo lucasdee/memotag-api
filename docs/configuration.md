@@ -41,13 +41,24 @@ Use three different long random values for the JWT secrets, for example from `op
 | `ACCESS_LOG_DIR`          | `logs`                     | Folder for `access.log`. A relative path is resolved against the working directory.                            |
 | `TRUST_PROXY`             | unset: no proxy is trusted | Behind a reverse proxy: the number of proxy hops (e.g. `1`), or trusted addresses or subnets, comma-separated. |
 | `RATE_LIMIT_ENABLED`      | `true`                     | Turn the rate limits on or off.                                                                                |
-| `RATE_LIMIT_LOGIN_MAX`    | `10`                       | Login requests, and separately account deletions, per client IP per 15 minutes.                                |
-| `RATE_LIMIT_REGISTER_MAX` | `5`                        | Register requests per client IP per hour.                                                                      |
+| `RATE_LIMIT_LOGIN_MAX`    | `10`                       | Login requests, and separately account deletions and email confirmations, per client IP per 15 minutes.        |
+| `RATE_LIMIT_REGISTER_MAX` | `5`                        | Register requests, and separately requests for a new email code, per client IP per hour.                       |
 | `RATE_LIMIT_REFRESH_MAX`  | `60`                       | Refresh requests per client IP per 15 minutes.                                                                 |
 | `BCRYPT_COST`             | `12`                       | bcrypt cost of new password hashes, 4–14, and at least 10 in production (see below).                           |
 | `SHADOW_DATABASE_NAME`    | unset: a temporary one     | Shadow database for `prisma migrate dev` (see [Migrations](database.md#migrations)).                           |
 
 The `*_ENABLED` settings accept exactly `true` or `false`.
+
+**Email**
+
+| Variable                  | Example               | Description                                                                                                          |
+| ------------------------- | --------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| `EMAIL_SUPPORT_SMTP_HOST` | `smtp.example.com`    | SMTP server of the mailbox the API sends its emails from.                                                            |
+| `EMAIL_SUPPORT_SMTP_PORT` | `465`                 | Its port (1–65535). 465 uses TLS from the start; any other port upgrades with STARTTLS, which production insists on. |
+| `EMAIL_SUPPORT_USER`      | `support@example.com` | The mailbox's login, and the address the emails come from.                                                           |
+| `EMAIL_SUPPORT_PASS`      |                       | The mailbox's password.                                                                                              |
+
+Set all four or none. Production requires them: they send the codes that confirm new users' email addresses (see [Confirming email addresses](auth.md#confirming-email-addresses)). Elsewhere, without them, the API prints each email to the console, code included, so development needs no mailbox. The tests set them empty, so a mailbox in a local `.env` never gets their emails.
 
 Each step of `BCRYPT_COST` doubles the work of a hash, for an attacker and for every register, login and account deletion alike. A cost below 10 is for test runs only: memotag-pwa's end-to-end tests run the API at 4, as they register hundreds of users. The top is 14, not bcrypt's 31, so that a typo such as 21 for 12 can't make every login take minutes.
 
@@ -55,6 +66,6 @@ Choose it before the first user registers, and don't change it on a server that 
 
 `NODE_ENV` changes the following:
 
-- `production`: the refresh cookie gets `Secure`, so browsers only send it over HTTPS. `/docs` is off and there is no console request log.
+- `production`: the refresh cookie gets `Secure`, so browsers only send it over HTTPS. `/docs` is off and there is no console request log. The email settings are required, and the connection to the mail server must use TLS.
 - `test`: no access log file and no console request log.
 - `development`, or anything else: Swagger UI at `/docs`, the access log file and a colored console request log.

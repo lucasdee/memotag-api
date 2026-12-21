@@ -1,4 +1,5 @@
 import { Example } from '@tsoa/runtime';
+import type { EmailLanguage } from '../utils/verificationEmail';
 
 export class RegisterRequest {
   /**
@@ -32,6 +33,13 @@ export class RegisterRequest {
    */
   @Example('John Doe')
   displayName?: string | null;
+
+  /**
+   * The language of the email with the code, when an admin requires email addresses to be
+   * confirmed; English unless given.
+   */
+  @Example('pl')
+  language?: EmailLanguage;
 }
 
 export class LoginRequest {
@@ -50,6 +58,24 @@ export class LoginRequest {
    */
   @Example('admin')
   password!: string;
+}
+
+/** Confirms the email address of a new account with the code emailed to it, and logs in. */
+export class VerifyEmailRequest extends LoginRequest {
+  /**
+   * The code from the email.
+   * @isString Please provide the 8-digit code
+   * @pattern ^\d{8}$ Please provide the 8-digit code
+   */
+  @Example('12345678')
+  code!: string;
+}
+
+/** Emails a new code to an account whose address isn't confirmed yet. */
+export class ResendVerificationRequest extends LoginRequest {
+  /** The language of the email; English unless given. */
+  @Example('pl')
+  language?: EmailLanguage;
 }
 
 export class AuthResponse {

@@ -15,6 +15,9 @@ export type AuthErrorCode =
 /** 403 codes: the caller may not do this. */
 export type ForbiddenErrorCode =
   | 'REGISTRATION_CLOSED'
+  | 'EMAIL_NOT_VERIFIED'
+  | 'VERIFICATION_CODE_INVALID'
+  | 'VERIFICATION_CODE_EXPIRED'
   | 'INCORRECT_PASSWORD'
   | 'SETTINGS_ADMIN_ONLY'
   | 'TOKENS_ADMIN_ONLY'
@@ -59,9 +62,12 @@ export type ConflictErrorCode =
   | 'SHOPPING_LIST_FULL'
   | 'SHOPPING_LIST_CURRENCY_LOCKED';
 
+/** 503 codes: a service the API depends on, such as the mail server, failed. */
+export type ServiceUnavailableErrorCode = 'EMAIL_SEND_FAILED';
+
 /**
- * Codes for errors that aren't thrown as an AuthError, ForbiddenError, NotFoundError or
- * ConflictError: validation, database errors caused by the request's data, malformed
+ * Codes for errors that aren't thrown as an AuthError, ForbiddenError, NotFoundError,
+ * ConflictError or ServiceUnavailableError: validation, database errors caused by the request's data, malformed
  * requests, rate limits and unexpected errors.
  */
 export type HandlerErrorCode =
@@ -76,7 +82,12 @@ export type HandlerErrorCode =
 
 /** Every code an error response can carry. */
 export type ErrorCode =
-  AuthErrorCode | ForbiddenErrorCode | NotFoundErrorCode | ConflictErrorCode | HandlerErrorCode;
+  | AuthErrorCode
+  | ForbiddenErrorCode
+  | NotFoundErrorCode
+  | ConflictErrorCode
+  | ServiceUnavailableErrorCode
+  | HandlerErrorCode;
 
 export class AuthError extends Error {
   readonly code: AuthErrorCode;
@@ -114,6 +125,16 @@ export class ConflictError extends Error {
   constructor(code: ConflictErrorCode, message: string) {
     super(message);
     this.name = 'ConflictError';
+    this.code = code;
+  }
+}
+
+export class ServiceUnavailableError extends Error {
+  readonly code: ServiceUnavailableErrorCode;
+
+  constructor(code: ServiceUnavailableErrorCode, message: string) {
+    super(message);
+    this.name = 'ServiceUnavailableError';
     this.code = code;
   }
 }

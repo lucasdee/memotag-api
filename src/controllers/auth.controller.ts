@@ -13,11 +13,23 @@ import {
 import type { Request as ExpressRequest } from 'express';
 import { buildRefreshCookie, clearRefreshCookie } from '../utils/cookie';
 import { userService } from '../services/user.service';
-import { LoginRequest, RegisterRequest, AuthResponse } from '../dtos/auth.dto';
+import {
+  LoginRequest,
+  RegisterRequest,
+  AuthResponse,
+  VerifyEmailRequest,
+  ResendVerificationRequest,
+} from '../dtos/auth.dto';
 import { User } from '../dtos/user.dto';
 import { AuthenticatedRequest } from './types';
 import { AuthError } from '../errors';
-import { loginRateLimit, refreshRateLimit, registerRateLimit } from '../middlewares/rateLimit';
+import {
+  loginRateLimit,
+  refreshRateLimit,
+  registerRateLimit,
+  resendVerificationRateLimit,
+  verifyEmailRateLimit,
+} from '../middlewares/rateLimit';
 import type { ErrorResponse } from '../dtos/error.dto';
 import type { AuthTokens } from '../services/types';
 
@@ -50,15 +62,45 @@ export class AuthController extends Controller {
   @Response<ErrorResponse>(403, 'Registration is turned off')
   @Response<ErrorResponse>(409, 'Username is already taken')
   @Response<ErrorResponse>(429, 'Too many requests, please try again later')
+  @Response<ErrorResponse>(503, 'The email with the code could not be sent')
   public async register(@Body() body: RegisterRequest): Promise<User> {
     return userService.register(body);
   }
 
   @Post('login')
   @Middlewares(loginRateLimit)
+  @Response<ErrorResponse>(401, 'Invalid credentials')
+  @Response<ErrorResponse>(403, 'The email address is not confirmed yet')
   @Response<ErrorResponse>(429, 'Too many requests, please try again later')
   public async login(@Body() body: LoginRequest): Promise<AuthResponse> {
     return this.respondWith(await userService.login(body));
+  }
+
+  /**
+   * Confirms the email address of a new account with the code emailed to it, and logs in like
+   * `POST /auth/login`. An account that is already confirmed is just logged in.
+   */
+  @Post('verify-email')
+  @Middlewares(verifyEmailRateLimit)
+  @Response<ErrorResponse>(401, 'Invalid credentials')
+  @Response<ErrorResponse>(403, 'The code is incorrect, or no longer valid')
+  @Response<ErrorResponse>(429, 'Too many requests, please try again later')
+  public async verifyEmail(@Body() body: VerifyEmailRequest): Promise<AuthResponse> {
+    return this.respondWith(await userService.verifyEmail(body));
+  }
+
+  /**
+   * Emails a new code to an account whose address isn't confirmed yet. Does nothing if it is, or
+   * if the last code went out less than a minute ago.
+   */
+  @Post('verify-email/resend')
+  @Middlewares(resendVerificationRateLimit)
+  @Response(204, 'No Content')
+  @Response<ErrorResponse>(401, 'Invalid credentials')
+  @Response<ErrorResponse>(429, 'Too many requests, please try again later')
+  @Response<ErrorResponse>(503, 'The email with the code could not be sent')
+  public async resendVerificationCode(@Body() body: ResendVerificationRequest): Promise<void> {
+    await userService.resendVerificationCode(body);
   }
 
   @Post('refresh')

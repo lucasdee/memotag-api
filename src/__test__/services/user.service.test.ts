@@ -5,13 +5,21 @@ import jwt, { type JwtPayload } from 'jsonwebtoken';
 import {
   BCRYPT_COST,
   DUMMY_PASSWORD_HASH,
+  EMAIL_CODE_MAX_ATTEMPTS,
   USER_SEARCH_DEFAULT_LIMIT,
   userService,
 } from '../../services/user.service';
 import { userRepository } from '../../repositories/user.repository';
 import { tokenRepository } from '../../repositories/token.repository';
 import { settingsRepository } from '../../repositories/settings.repository';
-import { AuthError, ConflictError, ForbiddenError, NotFoundError } from '../../errors';
+import { sendMail } from '../../config/mailer';
+import {
+  AuthError,
+  ConflictError,
+  ForbiddenError,
+  NotFoundError,
+  ServiceUnavailableError,
+} from '../../errors';
 import { hashRefreshToken, refreshTokenFor } from '../helpers/tokens';
 
 vi.mock('../../repositories/user.repository', () => ({
@@ -20,6 +28,10 @@ vi.mock('../../repositories/user.repository', () => ({
     createUser: vi.fn(),
     findCredentialsByUsername: vi.fn(),
     findCredentialsById: vi.fn(),
+    deleteStaleUnverified: vi.fn(),
+    deleteUnverified: vi.fn(),
+    useEmailCode: vi.fn(),
+    replaceEmailCode: vi.fn(),
     deleteUserWithContent: vi.fn(),
     findById: vi.fn(),
     searchUsers: vi.fn(),
@@ -43,9 +55,12 @@ vi.mock('../../repositories/settings.repository', () => ({
   settingsRepository: { getSettings: vi.fn() },
 }));
 
+vi.mock('../../config/mailer', () => ({ sendMail: vi.fn() }));
+
 const users = vi.mocked(userRepository);
 const tokens = vi.mocked(tokenRepository);
 const settings = vi.mocked(settingsRepository);
+const mail = vi.mocked(sendMail);
 
 const NOW = new Date('2026-01-01T12:00:00.000Z');
 const MINUTE = 60 * 1000;
@@ -67,9 +82,37 @@ const storedToken = (
   familyId: 'family-a',
 });
 
+/** What the repository returns to log alice in: confirmed unless `emailVerifiedAt` says otherwise. */
+const loginCredentials = async ({
+  emailVerifiedAt = NOW,
+}: { emailVerifiedAt?: Date | null } = {}) => ({
+  id: 7,
+  password: await bcrypt.hash('secret123', 4),
+  email: 'alice@example.com',
+  emailVerifiedAt,
+});
+
+/** The code in the email sent last, and the email itself. */
+const sentEmail = () => {
+  const email = mail.mock.calls.at(-1)![0];
+  return { ...email, code: /\b\d{8}\b/.exec(email.subject)![0] };
+};
+
+/** The stored form of a code that confirms an email address. */
+const hashEmailCode = (code: string) => hashRefreshToken(`email-code:${code}`);
+
+const requireEmailVerification = () =>
+  settings.getSettings.mockResolvedValue({
+    registrationEnabled: true,
+    emailVerificationRequired: true,
+  });
+
 beforeEach(() => {
   vi.resetAllMocks();
-  settings.getSettings.mockResolvedValue({ registrationEnabled: true });
+  settings.getSettings.mockResolvedValue({
+    registrationEnabled: true,
+    emailVerificationRequired: false,
+  });
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(NOW);
 });
@@ -132,7 +175,10 @@ describe('UserService.register', () => {
   });
 
   it('refuses with a ForbiddenError when registration is turned off, before hashing', async () => {
-    settings.getSettings.mockResolvedValue({ registrationEnabled: false });
+    settings.getSettings.mockResolvedValue({
+      registrationEnabled: false,
+      emailVerificationRequired: false,
+    });
     const hash = vi.spyOn(bcrypt, 'hash');
 
     try {
@@ -147,8 +193,87 @@ describe('UserService.register', () => {
     }
   });
 
+  it('creates a confirmed account and sends nothing while confirmation is not required', async () => {
+    users.existsByUsername.mockResolvedValue(false);
+    users.createUser.mockResolvedValue({} as never);
+
+    await userService.register(input);
+
+    expect(users.createUser.mock.calls[0][0]).not.toHaveProperty('emailVerifiedAt');
+    expect(users.deleteStaleUnverified).not.toHaveBeenCalled();
+    expect(mail).not.toHaveBeenCalled();
+  });
+
+  describe('while email addresses must be confirmed', () => {
+    beforeEach(() => {
+      requireEmailVerification();
+      users.existsByUsername.mockResolvedValue(false);
+    });
+
+    it('creates the account unconfirmed, with only an HMAC of the code it emails', async () => {
+      const created = { uuid: 'u-1', username: 'alice' };
+      users.createUser.mockResolvedValue(created as never);
+
+      expect(await userService.register(input)).toBe(created);
+
+      const { to, subject, text, code } = sentEmail();
+      expect(to).toBe('alice@example.com');
+      expect(subject).toBe(`Your Memotag code: ${code}`);
+      expect(text).toContain('valid for 15 minutes');
+      expect(users.createUser.mock.calls[0][0]).toMatchObject({
+        username: 'alice',
+        emailVerifiedAt: null,
+        emailCodeHash: hashEmailCode(code),
+        emailCodeExpiresAt: new Date(NOW.getTime() + 15 * MINUTE),
+      });
+    });
+
+    it('emails the code in Polish when asked to', async () => {
+      users.createUser.mockResolvedValue({} as never);
+
+      await userService.register({ ...input, language: 'pl' });
+
+      const { subject, text, code } = sentEmail();
+      expect(subject).toBe(`Twój kod do Memotag: ${code}`);
+      expect(text).toContain('Jest ważny przez 15 minut.');
+    });
+
+    it('first frees the username and email of accounts left unconfirmed for a day', async () => {
+      users.createUser.mockResolvedValue({} as never);
+
+      await userService.register({ ...input, email: 'Alice@Example.com' });
+
+      expect(users.deleteStaleUnverified).toHaveBeenCalledWith(
+        'alice',
+        'alice@example.com',
+        new Date(NOW.getTime() - DAY),
+      );
+      expect(users.deleteStaleUnverified.mock.invocationCallOrder[0]).toBeLessThan(
+        users.existsByUsername.mock.invocationCallOrder[0],
+      );
+    });
+
+    it('removes the account again and answers 503 when the email cannot be sent', async () => {
+      const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+      users.createUser.mockResolvedValue({} as never);
+      mail.mockRejectedValue(new Error('connect ECONNREFUSED'));
+
+      await expect(userService.register(input)).rejects.toThrow(
+        new ServiceUnavailableError(
+          'EMAIL_SEND_FAILED',
+          'The email with the code could not be sent, please try again later',
+        ),
+      );
+      expect(users.deleteUnverified).toHaveBeenCalledWith('alice');
+      expect(error).toHaveBeenCalled();
+    });
+  });
+
   it('still reports invalid input when registration is turned off', async () => {
-    settings.getSettings.mockResolvedValue({ registrationEnabled: false });
+    settings.getSettings.mockResolvedValue({
+      registrationEnabled: false,
+      emailVerificationRequired: false,
+    });
 
     await expect(userService.register({ ...input, password: '\u0142'.repeat(37) })).rejects.toThrow(
       ValidateError,
@@ -157,7 +282,7 @@ describe('UserService.register', () => {
 });
 
 describe('UserService.login', () => {
-  const credentials = async () => ({ id: 7, password: await bcrypt.hash('secret123', 4) });
+  const credentials = loginCredentials;
 
   it('rejects an unknown user', async () => {
     users.findCredentialsByUsername.mockResolvedValue(null);
@@ -257,6 +382,154 @@ describe('UserService.login', () => {
 
     const [first, second] = tokens.saveRefreshToken.mock.calls.map((call) => call[3]);
     expect(first).not.toBe(second);
+  });
+
+  it('refuses an unconfirmed account with the right password, issuing no tokens', async () => {
+    users.findCredentialsByUsername.mockResolvedValue(await credentials({ emailVerifiedAt: null }));
+
+    await expect(userService.login({ username: 'alice', password: 'secret123' })).rejects.toThrow(
+      new ForbiddenError(
+        'EMAIL_NOT_VERIFIED',
+        'Please confirm your email address with the code sent to it',
+      ),
+    );
+    expect(tokens.saveRefreshToken).not.toHaveBeenCalled();
+  });
+
+  it('answers a wrong password to an unconfirmed account like any wrong password', async () => {
+    users.findCredentialsByUsername.mockResolvedValue(await credentials({ emailVerifiedAt: null }));
+
+    await expect(userService.login({ username: 'alice', password: 'wrong' })).rejects.toThrow(
+      new AuthError('INVALID_CREDENTIALS', 'Invalid credentials'),
+    );
+  });
+});
+
+describe('UserService.verifyEmail', () => {
+  const request = { username: 'alice', password: 'secret123', code: '01234567' };
+
+  it('rejects wrong credentials before looking at the code', async () => {
+    users.findCredentialsByUsername.mockResolvedValue(
+      await loginCredentials({ emailVerifiedAt: null }),
+    );
+
+    await expect(userService.verifyEmail({ ...request, password: 'wrong' })).rejects.toThrow(
+      new AuthError('INVALID_CREDENTIALS', 'Invalid credentials'),
+    );
+    expect(users.useEmailCode).not.toHaveBeenCalled();
+  });
+
+  it('confirms the address with the code and logs in', async () => {
+    users.findCredentialsByUsername.mockResolvedValue(
+      await loginCredentials({ emailVerifiedAt: null }),
+    );
+    users.useEmailCode.mockResolvedValue('VERIFIED');
+
+    const result = await userService.verifyEmail(request);
+
+    expect(users.useEmailCode).toHaveBeenCalledWith(
+      7,
+      hashEmailCode('01234567'),
+      EMAIL_CODE_MAX_ATTEMPTS,
+    );
+    expect(EMAIL_CODE_MAX_ATTEMPTS).toBe(5);
+    expect(result.accessToken).toEqual(expect.any(String));
+    expect(tokens.saveRefreshToken).toHaveBeenCalledOnce();
+  });
+
+  it('just logs in an account that is already confirmed', async () => {
+    users.findCredentialsByUsername.mockResolvedValue(await loginCredentials());
+
+    await userService.verifyEmail(request);
+
+    expect(users.useEmailCode).not.toHaveBeenCalled();
+    expect(tokens.saveRefreshToken).toHaveBeenCalledOnce();
+  });
+
+  it.each([
+    ['INVALID', new ForbiddenError('VERIFICATION_CODE_INVALID', 'The code is incorrect')],
+    [
+      'EXPIRED',
+      new ForbiddenError(
+        'VERIFICATION_CODE_EXPIRED',
+        'The code is no longer valid, please request a new one',
+      ),
+    ],
+  ] as const)('answers a code that is %s with a ForbiddenError', async (result, error) => {
+    users.findCredentialsByUsername.mockResolvedValue(
+      await loginCredentials({ emailVerifiedAt: null }),
+    );
+    users.useEmailCode.mockResolvedValue(result);
+
+    await expect(userService.verifyEmail(request)).rejects.toThrow(error);
+    expect(tokens.saveRefreshToken).not.toHaveBeenCalled();
+  });
+});
+
+describe('UserService.resendVerificationCode', () => {
+  const request = { username: 'alice', password: 'secret123' };
+
+  it('rejects wrong credentials without sending anything', async () => {
+    users.findCredentialsByUsername.mockResolvedValue(
+      await loginCredentials({ emailVerifiedAt: null }),
+    );
+
+    await expect(
+      userService.resendVerificationCode({ ...request, password: 'wrong' }),
+    ).rejects.toThrow(AuthError);
+    expect(users.replaceEmailCode).not.toHaveBeenCalled();
+    expect(mail).not.toHaveBeenCalled();
+  });
+
+  it('replaces the code and emails the new one, unless one went out within a minute', async () => {
+    users.findCredentialsByUsername.mockResolvedValue(
+      await loginCredentials({ emailVerifiedAt: null }),
+    );
+    users.replaceEmailCode.mockResolvedValue(true);
+
+    await userService.resendVerificationCode({ ...request, language: 'pl' });
+
+    const { to, subject, code } = sentEmail();
+    expect(to).toBe('alice@example.com');
+    expect(subject).toBe(`Twój kod do Memotag: ${code}`);
+    expect(users.replaceEmailCode).toHaveBeenCalledWith(
+      7,
+      hashEmailCode(code),
+      new Date(NOW.getTime() + 15 * MINUTE),
+      new Date(NOW.getTime() + 14 * MINUTE),
+    );
+  });
+
+  it('sends nothing when the last code went out less than a minute ago', async () => {
+    users.findCredentialsByUsername.mockResolvedValue(
+      await loginCredentials({ emailVerifiedAt: null }),
+    );
+    users.replaceEmailCode.mockResolvedValue(false);
+
+    await expect(userService.resendVerificationCode(request)).resolves.toBeUndefined();
+    expect(mail).not.toHaveBeenCalled();
+  });
+
+  it('does nothing for an account that is already confirmed', async () => {
+    users.findCredentialsByUsername.mockResolvedValue(await loginCredentials());
+
+    await userService.resendVerificationCode(request);
+
+    expect(users.replaceEmailCode).not.toHaveBeenCalled();
+    expect(mail).not.toHaveBeenCalled();
+  });
+
+  it('answers 503 when the email cannot be sent', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    users.findCredentialsByUsername.mockResolvedValue(
+      await loginCredentials({ emailVerifiedAt: null }),
+    );
+    users.replaceEmailCode.mockResolvedValue(true);
+    mail.mockRejectedValue(new Error('535 Authentication failed'));
+
+    await expect(userService.resendVerificationCode(request)).rejects.toThrow(
+      ServiceUnavailableError,
+    );
   });
 });
 

@@ -88,6 +88,38 @@ const readBcryptCost = (): number => {
   return cost;
 };
 
+/** The SMTP mailbox the API sends its emails from, such as the codes that confirm addresses. */
+type EmailSettings = { host: string; port: number; user: string; pass: string };
+
+const EMAIL_SETTINGS = [
+  'EMAIL_SUPPORT_SMTP_HOST',
+  'EMAIL_SUPPORT_SMTP_PORT',
+  'EMAIL_SUPPORT_USER',
+  'EMAIL_SUPPORT_PASS',
+] as const;
+
+/**
+ * All four EMAIL_SUPPORT_* settings, or none. Production needs them, or nobody could confirm an
+ * address; elsewhere, unset means emails are printed to the console instead (config/mailer.ts).
+ */
+const readEmailSettings = (): EmailSettings | null => {
+  const missing = EMAIL_SETTINGS.filter((name) => read(name) === undefined);
+  if (missing.length === EMAIL_SETTINGS.length && nodeEnv !== 'production') return null;
+  if (missing.length > 0) {
+    throw new Error(
+      `${missing.join(', ')} ${missing.length === 1 ? 'is' : 'are'} not defined in environment ` +
+        `variables: set all of ${EMAIL_SETTINGS.join(', ')}` +
+        (nodeEnv === 'production' ? ' (required when NODE_ENV=production)' : ', or none'),
+    );
+  }
+  return {
+    host: required('EMAIL_SUPPORT_SMTP_HOST'),
+    port: requiredPort('EMAIL_SUPPORT_SMTP_PORT'),
+    user: required('EMAIL_SUPPORT_USER'),
+    pass: required('EMAIL_SUPPORT_PASS'),
+  };
+};
+
 export const env = {
   nodeEnv,
   port: requiredPort('PORT'),
@@ -113,6 +145,7 @@ export const env = {
   },
   trustProxy: parseTrustProxy(read('TRUST_PROXY')),
   bcryptCost: readBcryptCost(),
+  email: readEmailSettings(),
   // Access log file, rotated daily (see app.ts). A relative directory is resolved
   // against the working directory. Off in tests, so test requests don't end up in it.
   accessLog: {

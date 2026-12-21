@@ -38,3 +38,12 @@ export const refreshRateLimit = perIpLimit(15 * MINUTE, env.rateLimit.refreshMax
  * with bcrypt. Counted separately from login, with the same limit.
  */
 export const deleteAccountRateLimit = perIpLimit(15 * MINUTE, env.rateLimit.loginMax);
+
+/**
+ * Slows down guessing codes that confirm email addresses; every try also checks the password
+ * with bcrypt. Counted separately from login, with the same limit.
+ */
+export const verifyEmailRateLimit = perIpLimit(15 * MINUTE, env.rateLimit.loginMax);
+
+/** Limits new codes like registrations: each one is an email. */
+export const resendVerificationRateLimit = perIpLimit(60 * MINUTE, env.rateLimit.registerMax);

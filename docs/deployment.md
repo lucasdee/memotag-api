@@ -34,23 +34,26 @@ A release that memotag-pwa needs goes first: deploy the API, then the app's chan
 
 Each GitHub Environment (`test`, `production`) holds the settings below. The deployment writes the server's `.env` from them, and fails before uploading anything if a required one is empty or holds a character `.env` can't (a double quote, a backslash or a line break), or if the optional `BCRYPT_COST` is set outside 10–14. What each setting means is in [configuration.md](configuration.md).
 
-| Name                                  | Kind     | Used for                                                         |
-| ------------------------------------- | -------- | ---------------------------------------------------------------- |
-| `DATABASE_HOST`, `DATABASE_NAME`      | secret   | The migrations and `.env`                                        |
-| `DATABASE_USER`, `DATABASE_PASSWORD`  | secret   | The migrations and `.env`                                        |
-| `DATABASE_PORT`                       | variable | The migrations and `.env`                                        |
-| `JWT_SECRET`, `JWT_REFRESH_SECRET`    | secret   | `.env`                                                           |
-| `JWT_REFRESH_HASH_SECRET`             | secret   | `.env`                                                           |
-| `JWT_ACCESS_TOKEN_EXPIRES_IN_MINUTES` | variable | `.env`                                                           |
-| `JWT_REFRESH_TOKEN_EXPIRES_IN_DAYS`   | variable | `.env`                                                           |
-| `NODE_ENV`, `PORT`, `CORS_ORIGIN`     | variable | `.env`                                                           |
-| `BCRYPT_COST`                         | secret   | `.env`, only when set; unset, the API hashes at 12 (see below)   |
-| `FTP_HOST`, `FTP_USER`, `FTP_PASS`    | secret   | The FTPS upload                                                  |
-| `FTP_PORT`                            | variable | The FTPS upload                                                  |
-| `DEPLOY_PATH`                         | secret   | The app's folder on the server                                   |
-| `SSH_HOST`, `SSH_USER`, `SSH_KEY`     | secret   | The install and restart over SSH                                 |
-| `SSH_PORT`, `SSH_KNOWN_HOSTS`         | variable | The SSH connection; `SSH_KNOWN_HOSTS` pins the server's host key |
-| `API_BASE_URL`                        | variable | The final check of `/health/ready`                               |
+| Name                                       | Kind     | Used for                                                         |
+| ------------------------------------------ | -------- | ---------------------------------------------------------------- |
+| `DATABASE_HOST`, `DATABASE_NAME`           | secret   | The migrations and `.env`                                        |
+| `DATABASE_USER`, `DATABASE_PASSWORD`       | secret   | The migrations and `.env`                                        |
+| `DATABASE_PORT`                            | variable | The migrations and `.env`                                        |
+| `JWT_SECRET`, `JWT_REFRESH_SECRET`         | secret   | `.env`                                                           |
+| `JWT_REFRESH_HASH_SECRET`                  | secret   | `.env`                                                           |
+| `JWT_ACCESS_TOKEN_EXPIRES_IN_MINUTES`      | variable | `.env`                                                           |
+| `JWT_REFRESH_TOKEN_EXPIRES_IN_DAYS`        | variable | `.env`                                                           |
+| `NODE_ENV`, `PORT`, `CORS_ORIGIN`          | variable | `.env`                                                           |
+| `EMAIL_SUPPORT_SMTP_HOST`                  | secret   | `.env`: the mailbox the API sends from                           |
+| `EMAIL_SUPPORT_USER`, `EMAIL_SUPPORT_PASS` | secret   | `.env`: the mailbox the API sends from                           |
+| `EMAIL_SUPPORT_SMTP_PORT`                  | variable | `.env`: the mailbox the API sends from                           |
+| `BCRYPT_COST`                              | secret   | `.env`, only when set; unset, the API hashes at 12 (see below)   |
+| `FTP_HOST`, `FTP_USER`, `FTP_PASS`         | secret   | The FTPS upload                                                  |
+| `FTP_PORT`                                 | variable | The FTPS upload                                                  |
+| `DEPLOY_PATH`                              | secret   | The app's folder on the server                                   |
+| `SSH_HOST`, `SSH_USER`, `SSH_KEY`          | secret   | The install and restart over SSH                                 |
+| `SSH_PORT`, `SSH_KNOWN_HOSTS`              | variable | The SSH connection; `SSH_KNOWN_HOSTS` pins the server's host key |
+| `API_BASE_URL`                             | variable | The final check of `/health/ready`                               |
 
 `BCRYPT_COST` is the one optional setting. Set it, if at all, before the first user registers in that environment, never later: existing passwords keep the cost they were hashed with, and response times would then tell which usernames exist (see [configuration.md](configuration.md#environment)).
 

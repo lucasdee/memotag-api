@@ -104,13 +104,18 @@ jobs:
           DATABASE_NAME: ${{ secrets.DATABASE_NAME }}
           DATABASE_HOST: ${{ secrets.DATABASE_HOST }}
           DATABASE_PORT: ${{ vars.DATABASE_PORT }}
+          EMAIL_SUPPORT_SMTP_HOST: ${{ secrets.EMAIL_SUPPORT_SMTP_HOST }}
+          EMAIL_SUPPORT_SMTP_PORT: ${{ vars.EMAIL_SUPPORT_SMTP_PORT }}
+          EMAIL_SUPPORT_USER: ${{ secrets.EMAIL_SUPPORT_USER }}
+          EMAIL_SUPPORT_PASS: ${{ secrets.EMAIL_SUPPORT_PASS }}
           # Optional: unset or empty, the API hashes passwords at its default cost.
           BCRYPT_COST: ${{ secrets.BCRYPT_COST }}
         run: |
           names=(NODE_ENV PORT CORS_ORIGIN TRUST_PROXY
             JWT_SECRET JWT_REFRESH_SECRET JWT_REFRESH_HASH_SECRET
             JWT_ACCESS_TOKEN_EXPIRES_IN_MINUTES JWT_REFRESH_TOKEN_EXPIRES_IN_DAYS
-            DATABASE_USER DATABASE_PASSWORD DATABASE_NAME DATABASE_HOST DATABASE_PORT)
+            DATABASE_USER DATABASE_PASSWORD DATABASE_NAME DATABASE_HOST DATABASE_PORT
+            EMAIL_SUPPORT_SMTP_HOST EMAIL_SUPPORT_SMTP_PORT EMAIL_SUPPORT_USER EMAIL_SUPPORT_PASS)
           umask 077
           : > .env
           for name in "${names[@]}"; do

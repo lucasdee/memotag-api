@@ -20,7 +20,12 @@ const { tokens, prisma } = vi.hoisted(() => {
     user: {
       findUnique: async ({ where }: { where: { username?: string } }) =>
         where.username === credentials.username
-          ? { id: credentials.id, password: credentials.password }
+          ? {
+              id: credentials.id,
+              password: credentials.password,
+              email: 'alice@example.com',
+              emailVerifiedAt: new Date(),
+            }
           : null,
     },
     refreshToken: {

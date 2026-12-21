@@ -22,6 +22,12 @@ const testEnv = {
   DATABASE_PORT: '3306',
   // All requests in a test come from the same IP. rate-limit.test.ts turns it back on.
   RATE_LIMIT_ENABLED: 'false',
+  // Empty, so that a mailbox in a local .env never gets the tests' emails: dotenv doesn't override
+  // variables that are set, and env.ts treats empty as unset, which prints emails instead.
+  EMAIL_SUPPORT_SMTP_HOST: '',
+  EMAIL_SUPPORT_SMTP_PORT: '',
+  EMAIL_SUPPORT_USER: '',
+  EMAIL_SUPPORT_PASS: '',
 };
 
 /** The database of compose.test.yml. src/__test__/db/global-setup.ts migrates it with these too. */

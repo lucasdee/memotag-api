@@ -6,6 +6,7 @@ import {
   ConflictError,
   ForbiddenError,
   NotFoundError,
+  ServiceUnavailableError,
   type HandlerErrorCode,
 } from '../errors';
 import type { ErrorResponse } from '../dtos/error.dto';
@@ -74,6 +75,10 @@ export function errorHandler(
 
   if (err instanceof AuthError) {
     return send(res, 401, { code: err.code, message: err.message });
+  }
+
+  if (err instanceof ServiceUnavailableError) {
+    return send(res, 503, { code: err.code, message: err.message });
   }
 
   // Database errors caused by the request's data, with a generic message

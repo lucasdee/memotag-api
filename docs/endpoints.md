@@ -6,7 +6,7 @@ What each endpoint does, who may call it, and the rules behind it. Signing in, r
 
 What holds for every endpoint below, unless it says otherwise:
 
-- **Access token.** Every endpoint needs `Authorization: Bearer <access token>`, except `POST /auth/register`, `/auth/login`, `/auth/refresh` and `/auth/logout` (the last two take the refresh cookie), `GET /settings`, and the health checks.
+- **Access token.** Every endpoint needs `Authorization: Bearer <access token>`, except `POST /auth/register`, `/auth/login`, `/auth/verify-email`, `/auth/verify-email/resend`, `/auth/refresh` and `/auth/logout` (the last two take the refresh cookie), `GET /settings`, and the health checks.
 - **Uuids, never ids.** Users, memos, lists, items, categories and products are identified by their uuid; numeric database ids are never returned. Uuids in requests are accepted in either case, and responses always give them in lowercase.
 - **Two kinds of paging.** The memo and list lists use an opaque cursor (`limit`, then `cursor` set to the previous page's `nextCursor`), as they change while someone scrolls through them. Users, roles and products use `limit` and `offset`. `limit` is 1–50, 20 by default.
 - **Creating and sharing.** Memos and lists are created with `POST …/create` and shared with `POST …/assign`; categories and products with a plain `POST` on their collection.
@@ -40,7 +40,7 @@ The author's right to edit and delete doesn't depend on their role, so they keep
 - `DELETE /memos/{memoUuid}` deletes a memo for everyone it is assigned to and returns 204. Its assignments and tag links are deleted with it; the tags themselves stay, as other memos may use them.
 - `GET /memos/{memoUuid}/assignments` lists everyone a memo is assigned to, oldest assignment first (so the author usually comes first). Each entry has the assignee's `userUuid`, `username`, `displayName` and `role` on the memo, `assignedAt`, and the same three fields for whoever assigned them (`assignedByUuid`, `assignedByUsername`, `assignedByDisplayName`). Email addresses and global roles are never included.
 - `DELETE /memos/{memoUuid}/assignments/{userUuid}` removes a user's assignment to a memo and returns 204. The memo then no longer shows up in their list, and they lose access to it. Removing the author returns 403. It returns 404 if the user isn't assigned to the memo.
-- `POST /memos/assign` assigns a memo to another user, given `memoUuid`, `userUuid` and an optional `role` (`USER` by default), and returns 201. It returns 404 if the user doesn't exist, and 409 if they are already assigned.
+- `POST /memos/assign` assigns a memo to another user, given `memoUuid`, `userUuid` and an optional `role` (`USER` by default), and returns 201. It returns 404 if the user doesn't exist or hasn't confirmed their email address yet, and 409 if they are already assigned.
 
 A memo in a response has `uuid`, `title`, `content`, `authorUuid`, `authorUsername`, `authorDisplayName` (null if the author has none), `createdAt`, `updatedAt` (when it was last edited; `createdAt` if never), `updatedByUuid`, `updatedByUsername` and `updatedByDisplayName` (who made that edit; null if no one has edited it, or their account has been deleted since), `version` (1 for a new memo, raised by every edit; sharing doesn't change it) and `tags`. Tags are stored lowercased and returned sorted.
 
@@ -62,7 +62,7 @@ A memo you have no access to gets the same 403 `MEMO_NO_ACCESS` as one that does
 
   Tags stay, and so do other users' memos and lists you edited and the items you added or checked on them, which no longer name you. Access tokens already issued keep passing authentication until they expire, but no longer find the account: `GET /users/me` returns 404. The endpoint is rate-limited per client IP like login, with its own count.
 
-- `GET /users` lists other users, sorted by username ignoring case (names that differ only in case are ordered by their exact spelling), for example to pick whom to assign a memo to. It returns only their uuid, username and display name, and never lists you. `search` matches the username or display name, ignoring case and accents: `alice` also finds `Ålice`. `limit` (1–50, 20 by default) and `offset` page through the results.
+- `GET /users` lists other users, sorted by username ignoring case (names that differ only in case are ordered by their exact spelling), for example to pick whom to assign a memo to. It returns only their uuid, username and display name, and never lists you, nor accounts whose email address isn't confirmed yet (see [auth.md](auth.md#confirming-email-addresses)). `search` matches the username or display name, ignoring case and accents: `alice` also finds `Ålice`. `limit` (1–50, 20 by default) and `offset` page through the results.
 
 ## Global roles
 
@@ -81,7 +81,7 @@ Shopping lists are shared and tagged like memos, by the same rules: whoever crea
 - `PATCH /shopping-lists/{listUuid}` changes the title, description and tags, with `expectedVersion` as for memos (409 `SHOPPING_LIST_CHANGED`). Its author, `ADMIN`s and `MOD`s may; others get 403 `SHOPPING_LIST_EDIT_FORBIDDEN`.
 - `PUT /shopping-lists/{listUuid}/currency`, `{"currency": "EUR"}`, sets the currency of its prices while none of its items has one: as prices are kept in the minor unit, they would change their worth (409 `SHOPPING_LIST_CURRENCY_LOCKED`). Setting the currency it has always succeeds. The same users may as for `PATCH`; it doesn't raise the `version`.
 - `DELETE /shopping-lists/{listUuid}` deletes it for everyone (204). Its author and `ADMIN`s may; others get 403 `SHOPPING_LIST_DELETE_FORBIDDEN`.
-- `POST /shopping-lists/assign`, `{"listUuid": "…", "userUuid": "…", "role": "USER"}`, shares it (201). `ADMIN`s may give any role, `MOD`s only `USER` (403 `SHOPPING_LIST_ASSIGN_FORBIDDEN` or `SHOPPING_LIST_ROLE_NOT_ASSIGNABLE`). A second assignment is 409 `SHOPPING_LIST_ALREADY_ASSIGNED`, an unknown user 404 `USER_NOT_FOUND`.
+- `POST /shopping-lists/assign`, `{"listUuid": "…", "userUuid": "…", "role": "USER"}`, shares it (201). `ADMIN`s may give any role, `MOD`s only `USER` (403 `SHOPPING_LIST_ASSIGN_FORBIDDEN` or `SHOPPING_LIST_ROLE_NOT_ASSIGNABLE`). A second assignment is 409 `SHOPPING_LIST_ALREADY_ASSIGNED`, an unknown user, or one whose email address isn't confirmed yet, 404 `USER_NOT_FOUND`.
 - `GET /shopping-lists/{listUuid}/assignments` lists everyone it is shared with, oldest assignment first.
 - `DELETE /shopping-lists/{listUuid}/assignments/{userUuid}` removes an assignment, by the memo rules (204): 403 `SHOPPING_LIST_AUTHOR_NOT_REMOVABLE` or `SHOPPING_LIST_ASSIGNMENT_REMOVE_FORBIDDEN`, 404 `SHOPPING_LIST_NOT_ASSIGNED`.
 
@@ -123,8 +123,9 @@ Only global `ADMIN`s (see [Global roles](#global-roles)) may change the system s
 - `GET /settings` returns the system settings. It needs no access token, so that a client can tell before anyone logs in whether registration is open.
 - `PATCH /settings` changes them and returns them all. It needs the access token of a global `ADMIN`; anyone else gets 403 `SETTINGS_ADMIN_ONLY`. Settings left out stay as they are.
 
-| Setting               | Default | Meaning                                                                                       |
-| --------------------- | ------- | --------------------------------------------------------------------------------------------- |
-| `registrationEnabled` | `true`  | Whether `POST /auth/register` creates accounts. Turning it off doesn't affect existing users. |
+| Setting                     | Default | Meaning                                                                                                                                                                                                                   |
+| --------------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `registrationEnabled`       | `true`  | Whether `POST /auth/register` creates accounts. Turning it off doesn't affect existing users.                                                                                                                             |
+| `emailVerificationRequired` | `false` | Whether new accounts must confirm their email address with an emailed code before they can log in (see [auth.md](auth.md#confirming-email-addresses)). Turning it off confirms the accounts still waiting for their code. |
 
 The settings are one row of the `system_settings` table, which a migration creates; without it every setting has its default.
