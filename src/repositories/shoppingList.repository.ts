@@ -63,6 +63,9 @@ export type PublicListAssignment = ShoppingListOnUserGetPayload<{
   select: typeof publicListAssignmentSelect;
 }>;
 
+/** What an overview shows of a list: not its description. */
+export type ListSummary = { uuid: string; title: string; itemCount: number; checkedCount: number };
+
 /** A list's internal id, its author's id and the given user's role on it, if they have one. */
 type ListAccess = { id: number; authorId: number; users: { role: Role }[] };
 
@@ -133,6 +136,39 @@ class ShoppingListRepository {
       take: page.take,
       select: publicListOnUserWithListSelect,
     });
+  }
+
+  /** How many lists the user is assigned to, their own included. */
+  async countUserLists(userId: number): Promise<number> {
+    return prisma.shoppingListOnUser.count({ where: { userId } });
+  }
+
+  /**
+   * The `take` lists of the user that changed last, by anyone, last changed first. Adding, editing
+   * or checking an item counts as a change of its list here, though it leaves the list's own
+   * `updatedAt`, so the list someone is shopping from comes first. Deleting an item doesn't: nothing
+   * records when. A raw query, as Prisma can't order by the newest of a relation's dates.
+   * shortcut: reads every item of the user's lists; keep the date of the last change on the
+   * assignments and index it once someone has many thousands.
+   */
+  async listRecentlyChangedLists(userId: number, take: number): Promise<ListSummary[]> {
+    const rows = await prisma.$queryRaw<
+      { uuid: string; title: string; itemCount: bigint; checkedCount: bigint }[]
+    >`
+      SELECT l.uuid, l.title, COUNT(i.id) AS itemCount,
+        COUNT(CASE WHEN i.checked THEN 1 END) AS checkedCount
+      FROM shopping_lists_on_users su
+        JOIN shopping_lists l ON l.id = su.listId
+        LEFT JOIN shopping_list_items i ON i.listId = l.id
+      WHERE su.userId = ${userId}
+      GROUP BY l.id
+      ORDER BY GREATEST(l.updatedAt, COALESCE(MAX(i.updatedAt), l.updatedAt)) DESC, l.uuid DESC
+      LIMIT ${take}`;
+    return rows.map((row) => ({
+      ...row,
+      itemCount: Number(row.itemCount),
+      checkedCount: Number(row.checkedCount),
+    }));
   }
 
   /** Tags on lists the user is assigned to, counting only those lists. */

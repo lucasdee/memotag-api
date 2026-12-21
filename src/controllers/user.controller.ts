@@ -15,9 +15,11 @@ import {
   QueryParam,
 } from '@tsoa/runtime';
 import { AuthenticatedRequest } from './types';
+import { overviewService } from '../services/overview.service';
 import { userService } from '../services/user.service';
 import {
   DeleteAccountRequest,
+  Overview,
   User,
   UserRoleUpdateRequest,
   UserUpdateRequest,
@@ -106,6 +108,16 @@ export class UserController extends Controller {
   @Response<ErrorResponse>(404, 'User not found')
   public async getProfile(@Request() req: AuthenticatedRequest): Promise<User> {
     return userService.getProfile(req.user!.userId);
+  }
+
+  /**
+   * Returns how many memos and shopping lists are assigned to you, and the 5 of each that were
+   * edited last, by anyone, last edited first.
+   */
+  @Get('me/overview')
+  @Security('jwt')
+  public async getOverview(@Request() req: AuthenticatedRequest): Promise<Overview> {
+    return await overviewService.getOverview(req.user!.userId);
   }
 
   /**

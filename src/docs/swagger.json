@@ -302,6 +302,109 @@
 				"type": "object",
 				"additionalProperties": false
 			},
+			"MemoSummary": {
+				"description": "A memo as an overview shows it: enough to name and open it, without its content.",
+				"properties": {
+					"uuid": {
+						"type": "string",
+						"example": "123e4567-e89b-12d3-a456-426614174000"
+					},
+					"title": {
+						"type": "string",
+						"example": "My first memo"
+					},
+					"updatedAt": {
+						"type": "string",
+						"format": "date-time",
+						"description": "When the memo was last edited; its creation time if it never was.",
+						"example": "2024-01-02T00:00:00.000Z"
+					}
+				},
+				"required": [
+					"uuid",
+					"title",
+					"updatedAt"
+				],
+				"type": "object",
+				"additionalProperties": false
+			},
+			"ShoppingListSummary": {
+				"description": "A shopping list as an overview shows it: its title and how far along it is.",
+				"properties": {
+					"uuid": {
+						"type": "string",
+						"example": "0b6e2f8a-5d1c-4f3e-9a7b-2c8d4e6f1a3b"
+					},
+					"title": {
+						"type": "string",
+						"example": "Weekend shopping"
+					},
+					"itemCount": {
+						"type": "number",
+						"format": "double",
+						"example": 10
+					},
+					"checkedCount": {
+						"type": "number",
+						"format": "double",
+						"description": "How many of its items are checked.",
+						"example": 3
+					},
+					"completed": {
+						"type": "boolean",
+						"description": "Whether every item is checked. A list without items isn't completed.",
+						"example": false
+					}
+				},
+				"required": [
+					"uuid",
+					"title",
+					"itemCount",
+					"checkedCount",
+					"completed"
+				],
+				"type": "object",
+				"additionalProperties": false
+			},
+			"Overview": {
+				"description": "What a client shows first: how many memos and shopping lists you have, and the latest.",
+				"properties": {
+					"memoCount": {
+						"type": "number",
+						"format": "double",
+						"description": "How many memos are assigned to you, your own included.",
+						"example": 12
+					},
+					"shoppingListCount": {
+						"type": "number",
+						"format": "double",
+						"description": "How many shopping lists are assigned to you, your own included.",
+						"example": 3
+					},
+					"recentMemos": {
+						"items": {
+							"$ref": "#/components/schemas/MemoSummary"
+						},
+						"type": "array",
+						"description": "Your 5 memos edited last, by anyone, last edited first."
+					},
+					"recentShoppingLists": {
+						"items": {
+							"$ref": "#/components/schemas/ShoppingListSummary"
+						},
+						"type": "array",
+						"description": "Your 5 shopping lists changed last, by anyone, last changed first. Adding, editing or checking\nan item counts as a change, though it leaves the list's `updatedAt`; deleting one doesn't."
+					}
+				},
+				"required": [
+					"memoCount",
+					"shoppingListCount",
+					"recentMemos",
+					"recentShoppingLists"
+				],
+				"type": "object",
+				"additionalProperties": false
+			},
 			"UserUpdateRequest": {
 				"description": "Changes to your own account. Fields left out stay as they are.",
 				"properties": {
@@ -2190,6 +2293,33 @@
 						}
 					}
 				}
+			}
+		},
+		"/users/me/overview": {
+			"get": {
+				"operationId": "GetOverview",
+				"responses": {
+					"200": {
+						"description": "Ok",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Overview"
+								}
+							}
+						}
+					}
+				},
+				"description": "Returns how many memos and shopping lists are assigned to you, and the 5 of each that were\nedited last, by anyone, last edited first.",
+				"tags": [
+					"Users"
+				],
+				"security": [
+					{
+						"jwt": []
+					}
+				],
+				"parameters": []
 			}
 		},
 		"/tags": {

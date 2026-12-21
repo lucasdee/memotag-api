@@ -83,6 +83,26 @@ export class ShoppingList {
   currency!: string;
 }
 
+/** A shopping list as an overview shows it: its title and how far along it is. */
+export class ShoppingListSummary {
+  @Example('0b6e2f8a-5d1c-4f3e-9a7b-2c8d4e6f1a3b')
+  uuid!: string;
+
+  @Example('Weekend shopping')
+  title!: string;
+
+  @Example(10)
+  itemCount!: number;
+
+  /** How many of its items are checked. */
+  @Example(3)
+  checkedCount!: number;
+
+  /** Whether every item is checked. A list without items isn't completed. */
+  @Example(false)
+  completed!: boolean;
+}
+
 /** A shopping list's new currency. */
 export class ShoppingListCurrencyRequest {
   /** @pattern ^[A-Z]{3}$ Please provide a currency as a three-letter ISO 4217 code, such as PLN */
