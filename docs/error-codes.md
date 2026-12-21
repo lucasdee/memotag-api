@@ -42,75 +42,80 @@ A 422 adds `details`, the invalid fields keyed like `body.title`, as tsoa report
 
 The codes are the `ErrorCode` type in `src/errors.ts`, and in the OpenAPI spec and `generated/api.ts`:
 
-| Status | Code                                        | When                                                                                     |
-| ------ | ------------------------------------------- | ---------------------------------------------------------------------------------------- |
-| 400    | `VALUE_TOO_LONG`                            | A value is too long for the database                                                     |
-| 400    | `REFERENCE_MISSING`                         | Something the request refers to was deleted meanwhile                                    |
-| 4xx    | `BAD_REQUEST`                               | The request itself is malformed, e.g. invalid JSON or a body that is too large           |
-| 401    | `TOKEN_MISSING`                             | No access token was sent                                                                 |
-| 401    | `TOKEN_INVALID`                             | The access token is invalid or expired                                                   |
-| 401    | `REFRESH_TOKEN_MISSING`                     | No refresh token cookie was sent                                                         |
-| 401    | `REFRESH_TOKEN_INVALID`                     | The refresh token is invalid, unknown (revoked), or belongs to another user              |
-| 401    | `REFRESH_TOKEN_REUSED`                      | The refresh token was already used                                                       |
-| 401    | `REFRESH_TOKEN_EXPIRED`                     | The refresh token has expired                                                            |
-| 401    | `INVALID_CREDENTIALS`                       | Wrong username or password at login                                                      |
-| 403    | `REGISTRATION_CLOSED`                       | Registration is turned off                                                               |
-| 403    | `INCORRECT_PASSWORD`                        | Wrong password when deleting your account                                                |
-| 403    | `SETTINGS_ADMIN_ONLY`                       | Only global `ADMIN`s may change the system settings                                      |
-| 403    | `TOKENS_ADMIN_ONLY`                         | Only global `ADMIN`s may revoke expired tokens                                           |
-| 403    | `ROLES_ADMIN_ONLY`                          | Only global `ADMIN`s may list or change global roles                                     |
-| 403    | `CATALOG_MOD_ONLY`                          | Only global `MOD`s and `ADMIN`s may change the shopping categories and `SYSTEM` products |
-| 403    | `MEMO_NO_ACCESS`                            | The memo doesn't exist, or you have no access to it                                      |
-| 403    | `MEMO_EDIT_FORBIDDEN`                       | Your role doesn't allow editing the memo                                                 |
-| 403    | `MEMO_DELETE_FORBIDDEN`                     | Your role doesn't allow deleting the memo                                                |
-| 403    | `MEMO_ASSIGN_FORBIDDEN`                     | Your role doesn't allow assigning the memo                                               |
-| 403    | `ROLE_NOT_ASSIGNABLE`                       | Your role doesn't allow assigning that role                                              |
-| 403    | `AUTHOR_NOT_REMOVABLE`                      | The author's assignment can't be removed                                                 |
-| 403    | `ASSIGNMENT_REMOVE_FORBIDDEN`               | Your role doesn't allow removing that assignment                                         |
-| 403    | `SHOPPING_LIST_NO_ACCESS`                   | The shopping list doesn't exist, or you have no access to it                             |
-| 403    | `SHOPPING_LIST_EDIT_FORBIDDEN`              | Your role doesn't allow editing the shopping list                                        |
-| 403    | `SHOPPING_LIST_DELETE_FORBIDDEN`            | Your role doesn't allow deleting the shopping list                                       |
-| 403    | `SHOPPING_LIST_ASSIGN_FORBIDDEN`            | Your role doesn't allow assigning the shopping list                                      |
-| 403    | `SHOPPING_LIST_ROLE_NOT_ASSIGNABLE`         | Your role on the shopping list doesn't allow assigning that role                         |
-| 403    | `SHOPPING_LIST_AUTHOR_NOT_REMOVABLE`        | The shopping list's author's assignment can't be removed                                 |
-| 403    | `SHOPPING_LIST_ASSIGNMENT_REMOVE_FORBIDDEN` | Your role doesn't allow removing that assignment to the shopping list                    |
-| 404    | `ROUTE_NOT_FOUND`                           | No such endpoint                                                                         |
-| 404    | `USER_NOT_FOUND`                            | The user doesn't exist                                                                   |
-| 404    | `NOT_ASSIGNED`                              | The user isn't assigned to the memo                                                      |
-| 404    | `SHOPPING_LIST_NOT_ASSIGNED`                | The user isn't assigned to the shopping list                                             |
-| 404    | `SHOPPING_LIST_ITEM_NOT_FOUND`              | The shopping list has no such item                                                       |
-| 404    | `CATEGORY_NOT_FOUND`                        | The shopping category doesn't exist                                                      |
-| 404    | `PRODUCT_NOT_FOUND`                         | The product doesn't exist, or is another user's own                                      |
-| 404    | `RESOURCE_NOT_FOUND`                        | Something the request needs was deleted meanwhile                                        |
-| 409    | `USERNAME_TAKEN`                            | The username is already taken                                                            |
-| 409    | `DUPLICATE_VALUE`                           | A value that must be unique is already used, such as a registered email address          |
-| 409    | `MEMO_CHANGED`                              | The memo changed since the `expectedVersion` the edit was made to                        |
-| 409    | `ALREADY_ASSIGNED`                          | The user is already assigned to the memo                                                 |
-| 409    | `SHOPPING_LIST_CHANGED`                     | The shopping list changed since the `expectedVersion` the edit was made to               |
-| 409    | `SHOPPING_LIST_ALREADY_ASSIGNED`            | The user is already assigned to the shopping list                                        |
-| 409    | `SHOPPING_LIST_FULL`                        | The shopping list already has 200 items                                                  |
-| 409    | `SHOPPING_LIST_CURRENCY_LOCKED`             | The shopping list's currency can't change once its items have prices                     |
-| 409    | `LAST_ADMIN`                                | The last global `ADMIN` can't be given another role                                      |
-| 409    | `CATEGORY_NAME_TAKEN`                       | A shopping category with this name already exists                                        |
-| 409    | `PRODUCT_NAME_TAKEN`                        | A product with this name already exists (among the `SYSTEM` products, or among yours)    |
-| 409    | `CATEGORY_ORDER_CHANGED`                    | A shopping category was added or deleted since the order was loaded                      |
-| 422    | `VALIDATION_FAILED`                         | Invalid body or query parameters; see `details`                                          |
-| 429    | `TOO_MANY_REQUESTS`                         | Over the rate limit                                                                      |
-| 500    | `INTERNAL_ERROR`                            | Anything unexpected; the details are only logged                                         |
+| Status | Code                                        | When                                                                                         |
+| ------ | ------------------------------------------- | -------------------------------------------------------------------------------------------- |
+| 400    | `VALUE_TOO_LONG`                            | A value is too long for the database                                                         |
+| 400    | `REFERENCE_MISSING`                         | Something the request refers to was deleted meanwhile                                        |
+| 4xx    | `BAD_REQUEST`                               | The request itself is malformed, e.g. invalid JSON or a body that is too large               |
+| 401    | `TOKEN_MISSING`                             | No access token was sent                                                                     |
+| 401    | `TOKEN_INVALID`                             | The access token is invalid or expired                                                       |
+| 401    | `REFRESH_TOKEN_MISSING`                     | No refresh token cookie was sent                                                             |
+| 401    | `REFRESH_TOKEN_INVALID`                     | The refresh token is invalid, unknown (revoked), or belongs to another user                  |
+| 401    | `REFRESH_TOKEN_REUSED`                      | The refresh token was already used                                                           |
+| 401    | `REFRESH_TOKEN_EXPIRED`                     | The refresh token has expired                                                                |
+| 401    | `INVALID_CREDENTIALS`                       | Wrong username or password at login                                                          |
+| 403    | `REGISTRATION_CLOSED`                       | Registration is turned off                                                                   |
+| 403    | `EMAIL_NOT_VERIFIED`                        | Right password at login, but the account's email address isn't confirmed yet                 |
+| 403    | `VERIFICATION_CODE_INVALID`                 | Wrong code when confirming an email address                                                  |
+| 403    | `VERIFICATION_CODE_EXPIRED`                 | The code that confirms an email address has expired, its tries are used up, or there is none |
+| 403    | `INCORRECT_PASSWORD`                        | Wrong password when deleting your account                                                    |
+| 403    | `SETTINGS_ADMIN_ONLY`                       | Only global `ADMIN`s may change the system settings                                          |
+| 403    | `TOKENS_ADMIN_ONLY`                         | Only global `ADMIN`s may revoke expired tokens                                               |
+| 403    | `ROLES_ADMIN_ONLY`                          | Only global `ADMIN`s may list or change global roles                                         |
+| 403    | `CATALOG_MOD_ONLY`                          | Only global `MOD`s and `ADMIN`s may change the shopping categories and `SYSTEM` products     |
+| 403    | `MEMO_NO_ACCESS`                            | The memo doesn't exist, or you have no access to it                                          |
+| 403    | `MEMO_EDIT_FORBIDDEN`                       | Your role doesn't allow editing the memo                                                     |
+| 403    | `MEMO_DELETE_FORBIDDEN`                     | Your role doesn't allow deleting the memo                                                    |
+| 403    | `MEMO_ASSIGN_FORBIDDEN`                     | Your role doesn't allow assigning the memo                                                   |
+| 403    | `ROLE_NOT_ASSIGNABLE`                       | Your role doesn't allow assigning that role                                                  |
+| 403    | `AUTHOR_NOT_REMOVABLE`                      | The author's assignment can't be removed                                                     |
+| 403    | `ASSIGNMENT_REMOVE_FORBIDDEN`               | Your role doesn't allow removing that assignment                                             |
+| 403    | `SHOPPING_LIST_NO_ACCESS`                   | The shopping list doesn't exist, or you have no access to it                                 |
+| 403    | `SHOPPING_LIST_EDIT_FORBIDDEN`              | Your role doesn't allow editing the shopping list                                            |
+| 403    | `SHOPPING_LIST_DELETE_FORBIDDEN`            | Your role doesn't allow deleting the shopping list                                           |
+| 403    | `SHOPPING_LIST_ASSIGN_FORBIDDEN`            | Your role doesn't allow assigning the shopping list                                          |
+| 403    | `SHOPPING_LIST_ROLE_NOT_ASSIGNABLE`         | Your role on the shopping list doesn't allow assigning that role                             |
+| 403    | `SHOPPING_LIST_AUTHOR_NOT_REMOVABLE`        | The shopping list's author's assignment can't be removed                                     |
+| 403    | `SHOPPING_LIST_ASSIGNMENT_REMOVE_FORBIDDEN` | Your role doesn't allow removing that assignment to the shopping list                        |
+| 404    | `ROUTE_NOT_FOUND`                           | No such endpoint                                                                             |
+| 404    | `USER_NOT_FOUND`                            | The user doesn't exist                                                                       |
+| 404    | `NOT_ASSIGNED`                              | The user isn't assigned to the memo                                                          |
+| 404    | `SHOPPING_LIST_NOT_ASSIGNED`                | The user isn't assigned to the shopping list                                                 |
+| 404    | `SHOPPING_LIST_ITEM_NOT_FOUND`              | The shopping list has no such item                                                           |
+| 404    | `CATEGORY_NOT_FOUND`                        | The shopping category doesn't exist                                                          |
+| 404    | `PRODUCT_NOT_FOUND`                         | The product doesn't exist, or is another user's own                                          |
+| 404    | `RESOURCE_NOT_FOUND`                        | Something the request needs was deleted meanwhile                                            |
+| 409    | `USERNAME_TAKEN`                            | The username is already taken                                                                |
+| 409    | `DUPLICATE_VALUE`                           | A value that must be unique is already used, such as a registered email address              |
+| 409    | `MEMO_CHANGED`                              | The memo changed since the `expectedVersion` the edit was made to                            |
+| 409    | `ALREADY_ASSIGNED`                          | The user is already assigned to the memo                                                     |
+| 409    | `SHOPPING_LIST_CHANGED`                     | The shopping list changed since the `expectedVersion` the edit was made to                   |
+| 409    | `SHOPPING_LIST_ALREADY_ASSIGNED`            | The user is already assigned to the shopping list                                            |
+| 409    | `SHOPPING_LIST_FULL`                        | The shopping list already has 200 items                                                      |
+| 409    | `SHOPPING_LIST_CURRENCY_LOCKED`             | The shopping list's currency can't change once its items have prices                         |
+| 409    | `LAST_ADMIN`                                | The last global `ADMIN` can't be given another role                                          |
+| 409    | `CATEGORY_NAME_TAKEN`                       | A shopping category with this name already exists                                            |
+| 409    | `PRODUCT_NAME_TAKEN`                        | A product with this name already exists (among the `SYSTEM` products, or among yours)        |
+| 409    | `CATEGORY_ORDER_CHANGED`                    | A shopping category was added or deleted since the order was loaded                          |
+| 422    | `VALIDATION_FAILED`                         | Invalid body or query parameters; see `details`                                              |
+| 429    | `TOO_MANY_REQUESTS`                         | Over the rate limit                                                                          |
+| 500    | `INTERNAL_ERROR`                            | Anything unexpected; the details are only logged                                             |
+| 503    | `EMAIL_SEND_FAILED`                         | The mail server didn't take the email with a code; a registration then creates nothing       |
 
 ## How codes are defined
 
 `src/errors.ts` holds the codes as string unions, one per status class, and the error classes that carry them:
 
-| Union                | Status | Thrown as                                                                                                          |
-| -------------------- | ------ | ------------------------------------------------------------------------------------------------------------------ |
-| `AuthErrorCode`      | 401    | `AuthError`                                                                                                        |
-| `ForbiddenErrorCode` | 403    | `ForbiddenError`                                                                                                   |
-| `NotFoundErrorCode`  | 404    | `NotFoundError`                                                                                                    |
-| `ConflictErrorCode`  | 409    | `ConflictError`                                                                                                    |
-| `HandlerErrorCode`   | varies | Not thrown: `errorHandler` and the rate limiter send these for validation, Prisma, malformed and unexpected errors |
+| Union                         | Status | Thrown as                                                                                                          |
+| ----------------------------- | ------ | ------------------------------------------------------------------------------------------------------------------ |
+| `AuthErrorCode`               | 401    | `AuthError`                                                                                                        |
+| `ForbiddenErrorCode`          | 403    | `ForbiddenError`                                                                                                   |
+| `NotFoundErrorCode`           | 404    | `NotFoundError`                                                                                                    |
+| `ConflictErrorCode`           | 409    | `ConflictError`                                                                                                    |
+| `ServiceUnavailableErrorCode` | 503    | `ServiceUnavailableError`                                                                                          |
+| `HandlerErrorCode`            | varies | Not thrown: `errorHandler` and the rate limiter send these for validation, Prisma, malformed and unexpected errors |
 
-`ErrorCode` is the union of all five.
+`ErrorCode` is the union of all six.
 
 Each class takes `(code, message)`, and its `code` parameter only accepts its own union, so a 403 can't be thrown with a 404's code:
 

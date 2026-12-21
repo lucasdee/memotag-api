@@ -49,6 +49,15 @@ type UserSearch = {
 
 type UserCredentials = { id: number; password: string };
 
+/** What logging in checks: the credentials, and whether the email address is confirmed. */
+type LoginCredentials = UserCredentials & { email: string; emailVerifiedAt: Date | null };
+
+/** How a code that confirms an email address was received (see `useEmailCode`). */
+type EmailCodeResult = 'VERIFIED' | 'INVALID' | 'EXPIRED';
+
+/** Clears a pending code once the email address is confirmed. */
+const NO_EMAIL_CODE = { emailCodeHash: null, emailCodeExpiresAt: null, emailCodeAttempts: 0 };
+
 /** Users whose username or display name contains `text`, ignoring case and accents. */
 const nameContains = (text: string) =>
   Prisma.sql`(username COLLATE utf8mb4_unicode_ci LIKE ${likeContaining(text)}
@@ -75,7 +84,10 @@ class UserRepository {
   }
 
   /**
-   * Users other than `excludeId`, optionally filtered by `search`, ordered by username.
+   * Users other than `excludeId`, optionally filtered by `search`, ordered by username. Accounts
+   * whose email address isn't confirmed are left out: they can't log in, and nothing may refer to
+   * them, as a new registration takes over one left unconfirmed (`deleteStaleUnverified`). For
+   * the same reason `findIdByUuid` doesn't find them.
    *
    * The users table compares bytes (utf8mb4_bin), so usernames are case-sensitive, but
    * searching and ordering name utf8mb4_unicode_ci to ignore case and accents. Prisma can't
@@ -87,7 +99,7 @@ class UserRepository {
     return prisma.$queryRaw<UserSummaryRow[]>`
       SELECT uuid, username, displayName
       FROM users
-      WHERE id <> ${excludeId} ${matches}
+      WHERE id <> ${excludeId} AND emailVerifiedAt IS NOT NULL ${matches}
       ORDER BY username COLLATE utf8mb4_unicode_ci, username
       LIMIT ${limit} OFFSET ${offset}`;
   }
@@ -158,25 +170,105 @@ class UserRepository {
   }
 
   /**
-   * Resolves a public uuid to the internal id used for relations. The uuid may be in
-   * either case; the users table compares bytes and stores uuids lowercased.
+   * Resolves a public uuid to the internal id used for relations, such as an assignment's. The
+   * uuid may be in either case; the users table compares bytes and stores uuids lowercased.
+   *
+   * Accounts whose email address isn't confirmed aren't found: register hands their uuid to whoever
+   * registered them, and an assignment to one would make its foreign key keep the account, and
+   * the email address someone else gave it, from ever being taken over (`deleteStaleUnverified`).
    */
   async findIdByUuid(uuid: string): Promise<number | null> {
     const user = await prisma.user.findUnique({
-      where: { uuid: uuid.toLowerCase() },
+      where: { uuid: uuid.toLowerCase(), emailVerifiedAt: { not: null } },
       select: { id: true },
     });
     return user?.id ?? null;
   }
 
   /**
-   * For credential checks only (login). The result contains the password hash
-   * and must never be returned to a client.
+   * For credential checks only (login, and confirming the email address). The result contains
+   * the password hash and must never be returned to a client.
    */
-  async findCredentialsByUsername(username: string): Promise<UserCredentials | null> {
+  async findCredentialsByUsername(username: string): Promise<LoginCredentials | null> {
     return prisma.user.findUnique({
       where: { username },
-      select: { id: true, password: true },
+      select: { id: true, password: true, email: true, emailVerifiedAt: true },
+    });
+  }
+
+  /**
+   * Deletes the unconfirmed accounts created before `createdBefore` with this username or this
+   * email, so a new registration can take them. One statement per column, so each uses its
+   * unique index (see `deleteUserWithContent`). Unconfirmed accounts never logged in, and neither
+   * user search nor `findIdByUuid` finds them, so no memo, list or assignment refers to them.
+   */
+  async deleteStaleUnverified(username: string, email: string, createdBefore: Date): Promise<void> {
+    const stale = { emailVerifiedAt: null, createdAt: { lt: createdBefore } };
+    await prisma.user.deleteMany({ where: { username, ...stale } });
+    await prisma.user.deleteMany({ where: { email, ...stale } });
+  }
+
+  /** Deletes the account with this username if its email address isn't confirmed. */
+  async deleteUnverified(username: string): Promise<void> {
+    await prisma.user.deleteMany({ where: { username, emailVerifiedAt: null } });
+  }
+
+  /**
+   * Confirms the user's email address if `codeHash` is their pending code, it hasn't expired, and
+   * fewer than `maxAttempts` tries were spent on it. A try is reserved before the code is
+   * compared: compared first, guesses sent at the same moment would all pass the count before
+   * any of them raised it. A user confirmed meanwhile, say from another tab, counts as VERIFIED.
+   */
+  async useEmailCode(id: number, codeHash: string, maxAttempts: number): Promise<EmailCodeResult> {
+    const reserved = await prisma.user.updateMany({
+      where: {
+        id,
+        emailVerifiedAt: null,
+        emailCodeExpiresAt: { gt: new Date() },
+        emailCodeAttempts: { lt: maxAttempts },
+      },
+      data: { emailCodeAttempts: { increment: 1 } },
+    });
+    if (reserved.count === 0) {
+      const user = await prisma.user.findUnique({
+        where: { id },
+        select: { emailVerifiedAt: true },
+      });
+      return user?.emailVerifiedAt ? 'VERIFIED' : 'EXPIRED';
+    }
+    const { count } = await prisma.user.updateMany({
+      where: { id, emailVerifiedAt: null, emailCodeHash: codeHash },
+      data: { emailVerifiedAt: new Date(), ...NO_EMAIL_CODE },
+    });
+    return count === 1 ? 'VERIFIED' : 'INVALID';
+  }
+
+  /**
+   * Gives an unconfirmed user a new code, with no tries spent, unless their current one expires
+   * after `unlessExpiresAfter`, that is, it was sent too recently. Returns whether it did.
+   */
+  async replaceEmailCode(
+    id: number,
+    codeHash: string,
+    expiresAt: Date,
+    unlessExpiresAfter: Date,
+  ): Promise<boolean> {
+    const { count } = await prisma.user.updateMany({
+      where: {
+        id,
+        emailVerifiedAt: null,
+        OR: [{ emailCodeExpiresAt: null }, { emailCodeExpiresAt: { lte: unlessExpiresAfter } }],
+      },
+      data: { emailCodeHash: codeHash, emailCodeExpiresAt: expiresAt, emailCodeAttempts: 0 },
+    });
+    return count === 1;
+  }
+
+  /** Confirms every email address still waiting for its code: confirmation is no longer required. */
+  async confirmPendingEmails(): Promise<void> {
+    await prisma.user.updateMany({
+      where: { emailVerifiedAt: null },
+      data: { emailVerifiedAt: new Date(), ...NO_EMAIL_CODE },
     });
   }
 

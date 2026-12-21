@@ -41,7 +41,7 @@ describe('UserRepository', () => {
 
       expect(Object.keys(created).sort()).toEqual(PUBLIC_USER_KEYS);
       expect(created).toMatchObject({ username: 'bob', role: 'USER', displayName: null });
-      expect(await userRepository.findCredentialsByUsername('bob')).toEqual({
+      expect(await userRepository.findCredentialsByUsername('bob')).toMatchObject({
         id: expect.any(Number),
         password: 'bob-hash',
       });
@@ -66,11 +66,11 @@ describe('UserRepository', () => {
         });
 
         expect(created.username).toBe(username);
-        expect(await userRepository.findCredentialsByUsername(username)).toEqual({
+        expect(await userRepository.findCredentialsByUsername(username)).toMatchObject({
           id: expect.any(Number),
           password: 'hash',
         });
-        expect(await userRepository.findCredentialsByUsername('alice')).toEqual({
+        expect(await userRepository.findCredentialsByUsername('alice')).toMatchObject({
           id: alice.id,
           password: 'alice-hash',
         });
@@ -126,11 +126,20 @@ describe('UserRepository', () => {
     expect(await userRepository.findIdByUuid('00000000-0000-4000-8000-000000000000')).toBeNull();
   });
 
-  it('findCredentialsByUsername returns only the id and password hash, or null', async () => {
+  it('findIdByUuid finds no account whose email address is not confirmed', async () => {
+    const pending = await seedUser({ emailVerifiedAt: null });
+
+    expect(await userRepository.findIdByUuid(pending.uuid)).toBeNull();
+  });
+
+  it('findCredentialsByUsername returns the id, password hash, email and confirmation, or null', async () => {
     expect(await userRepository.findCredentialsByUsername('alice')).toEqual({
       id: alice.id,
       password: 'alice-hash',
+      email: 'alice@example.com',
+      emailVerifiedAt: alice.emailVerifiedAt,
     });
+    expect(alice.emailVerifiedAt).toEqual(expect.any(Date));
     expect(await userRepository.findCredentialsByUsername('bob')).toBeNull();
   });
 
@@ -350,6 +359,169 @@ describe('UserRepository', () => {
       // One transaction each: none was rolled back and run again.
       expect(runs).toBe(users.length);
       expect(await prisma.memoOnUser.count()).toBe(0);
+    });
+  });
+
+  describe('confirming email addresses', () => {
+    const RIGHT = 'r'.repeat(128);
+    const WRONG = 'w'.repeat(128);
+    const MINUTE = 60 * 1000;
+
+    /** An account waiting for the code RIGHT, which expires in `minutes`. */
+    const seedPending = (minutes = 10, overrides: Partial<User> = {}) =>
+      seedUser({
+        emailVerifiedAt: null,
+        emailCodeHash: RIGHT,
+        emailCodeExpiresAt: new Date(Date.now() + minutes * MINUTE),
+        ...overrides,
+      });
+
+    const reload = (user: User) => prisma.user.findUniqueOrThrow({ where: { id: user.id } });
+
+    it('useEmailCode confirms the address with the right code and clears it', async () => {
+      const bob = await seedPending();
+
+      expect(await userRepository.useEmailCode(bob.id, RIGHT, 5)).toBe('VERIFIED');
+      expect(await reload(bob)).toMatchObject({
+        emailVerifiedAt: expect.any(Date),
+        emailCodeHash: null,
+        emailCodeExpiresAt: null,
+        emailCodeAttempts: 0,
+      });
+      // Again, say from another tab: still confirmed.
+      expect(await userRepository.useEmailCode(bob.id, WRONG, 5)).toBe('VERIFIED');
+    });
+
+    it('useEmailCode counts wrong codes, and after the last try refuses even the right one', async () => {
+      const bob = await seedPending();
+
+      for (let i = 0; i < 5; i++) {
+        expect(await userRepository.useEmailCode(bob.id, WRONG, 5)).toBe('INVALID');
+      }
+      expect(await userRepository.useEmailCode(bob.id, RIGHT, 5)).toBe('EXPIRED');
+      expect(await reload(bob)).toMatchObject({ emailVerifiedAt: null, emailCodeAttempts: 5 });
+    });
+
+    it('useEmailCode refuses an expired code, and an account without one', async () => {
+      const expired = await seedPending(-1);
+      const none = await seedPending(10, { emailCodeHash: null, emailCodeExpiresAt: null });
+
+      expect(await userRepository.useEmailCode(expired.id, RIGHT, 5)).toBe('EXPIRED');
+      expect(await userRepository.useEmailCode(none.id, RIGHT, 5)).toBe('EXPIRED');
+      expect(await reload(expired)).toMatchObject({ emailVerifiedAt: null, emailCodeAttempts: 0 });
+    });
+
+    it('useEmailCode spends no more tries than allowed on guesses sent at once', async () => {
+      const bob = await seedPending();
+
+      const results = await Promise.all(
+        Array.from({ length: 10 }, () => userRepository.useEmailCode(bob.id, WRONG, 5)),
+      );
+
+      expect(results.filter((r) => r === 'INVALID')).toHaveLength(5);
+      expect(results.filter((r) => r === 'EXPIRED')).toHaveLength(5);
+      expect((await reload(bob)).emailCodeAttempts).toBe(5);
+    });
+
+    it('replaceEmailCode replaces a code sent long enough ago, with no tries spent', async () => {
+      const bob = await seedPending(10, { emailCodeAttempts: 3 });
+      const expiresAt = new Date(Date.now() + 15 * MINUTE);
+
+      // The current code expires in 10 minutes: sent 5 minutes ago, before the 14-minute mark.
+      expect(
+        await userRepository.replaceEmailCode(
+          bob.id,
+          WRONG,
+          expiresAt,
+          new Date(Date.now() + 14 * MINUTE),
+        ),
+      ).toBe(true);
+      expect(await reload(bob)).toMatchObject({
+        emailCodeHash: WRONG,
+        emailCodeExpiresAt: expiresAt,
+        emailCodeAttempts: 0,
+      });
+    });
+
+    it('replaceEmailCode keeps a code sent too recently, and never touches a confirmed account', async () => {
+      const recent = await seedPending(14.5);
+      const confirmed = await seedUser();
+      const cutoff = new Date(Date.now() + 14 * MINUTE);
+      const expiresAt = new Date(Date.now() + 15 * MINUTE);
+
+      expect(await userRepository.replaceEmailCode(recent.id, WRONG, expiresAt, cutoff)).toBe(
+        false,
+      );
+      expect(await userRepository.replaceEmailCode(confirmed.id, WRONG, expiresAt, cutoff)).toBe(
+        false,
+      );
+      expect((await reload(recent)).emailCodeHash).toBe(RIGHT);
+      expect((await reload(confirmed)).emailCodeHash).toBeNull();
+    });
+
+    it('replaceEmailCode gives a code to an account that has none', async () => {
+      const bob = await seedPending(10, { emailCodeHash: null, emailCodeExpiresAt: null });
+      const expiresAt = new Date(Date.now() + 15 * MINUTE);
+
+      expect(
+        await userRepository.replaceEmailCode(
+          bob.id,
+          RIGHT,
+          expiresAt,
+          new Date(Date.now() + 14 * MINUTE),
+        ),
+      ).toBe(true);
+    });
+
+    it('deleteStaleUnverified deletes only unconfirmed accounts older than the cutoff', async () => {
+      const dayAgo = new Date(Date.now() - 25 * 60 * MINUTE);
+      await seedPending(10, { username: 'stale', email: 'stale@example.com', createdAt: dayAgo });
+      await seedPending(10, { username: 'other', email: 'taken@example.com', createdAt: dayAgo });
+      await seedPending(10, { username: 'fresh', email: 'fresh@example.com' });
+      await seedUser({ username: 'kept', email: 'kept@example.com', createdAt: dayAgo });
+      const cutoff = new Date(Date.now() - 24 * 60 * MINUTE);
+
+      await userRepository.deleteStaleUnverified('stale', 'taken@example.com', cutoff);
+      await userRepository.deleteStaleUnverified('fresh', 'kept@example.com', cutoff);
+
+      const left = await prisma.user.findMany({
+        select: { username: true },
+        orderBy: { username: 'asc' },
+      });
+      expect(left.map((u) => u.username)).toEqual(['alice', 'fresh', 'kept']);
+    });
+
+    it('deleteUnverified deletes the account only while it is unconfirmed', async () => {
+      await seedPending(10, { username: 'bob' });
+
+      await userRepository.deleteUnverified('bob');
+      await userRepository.deleteUnverified('alice');
+
+      expect(await userRepository.existsByUsername('bob')).toBe(false);
+      expect(await userRepository.existsByUsername('alice')).toBe(true);
+    });
+
+    it('confirmPendingEmails confirms every account waiting for its code', async () => {
+      const bob = await seedPending();
+      const before = (await reload(alice)).emailVerifiedAt;
+
+      await userRepository.confirmPendingEmails();
+
+      expect(await reload(bob)).toMatchObject({
+        emailVerifiedAt: expect.any(Date),
+        emailCodeHash: null,
+        emailCodeExpiresAt: null,
+      });
+      expect((await reload(alice)).emailVerifiedAt).toEqual(before);
+    });
+
+    it('searchUsers leaves out accounts that are not confirmed', async () => {
+      await seedPending(10, { username: 'pending' });
+      await seedUser({ username: 'confirmed' });
+
+      const found = await userRepository.searchUsers({ excludeId: alice.id, limit: 20, offset: 0 });
+
+      expect(found.map((u) => u.username)).toEqual(['confirmed']);
     });
   });
 });

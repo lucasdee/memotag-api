@@ -1,5 +1,6 @@
 import path from 'path';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { SMTP_ENV, stubSmtpEnv } from '../helpers/smtp';
 
 const REQUIRED = [
   'CORS_ORIGIN',
@@ -21,6 +22,8 @@ const loadEnv = async () => (await import('../../config/env')).env;
 
 beforeEach(() => {
   vi.resetModules();
+  // Production requires them; the tests of other settings run in production too.
+  stubSmtpEnv();
 });
 
 afterEach(() => {
@@ -259,6 +262,53 @@ describe('env', () => {
       vi.stubEnv('ACCESS_LOG_DIR', 'var/log/api');
 
       expect((await loadEnv()).accessLog.dir).toBe(path.resolve(process.cwd(), 'var/log/api'));
+    });
+  });
+
+  describe('EMAIL_SUPPORT_*', () => {
+    const EMAIL_NAMES = Object.keys(SMTP_ENV);
+    const unsetAll = () => EMAIL_NAMES.forEach((name) => vi.stubEnv(name, ''));
+
+    it('reads all four', async () => {
+      expect((await loadEnv()).email).toEqual({
+        host: 'smtp.example.com',
+        port: 465,
+        user: 'support@example.com',
+        pass: 'mail-password',
+      });
+    });
+
+    it.each(['development', 'test'])('may be left out when NODE_ENV=%s', async (nodeEnv) => {
+      vi.stubEnv('NODE_ENV', nodeEnv);
+      unsetAll();
+
+      expect((await loadEnv()).email).toBeNull();
+    });
+
+    it('are required in production', async () => {
+      vi.stubEnv('NODE_ENV', 'production');
+      unsetAll();
+
+      await expect(loadEnv()).rejects.toThrow(
+        `${EMAIL_NAMES.join(', ')} are not defined in environment variables: set all of ` +
+          `${EMAIL_NAMES.join(', ')} (required when NODE_ENV=production)`,
+      );
+    });
+
+    it.each(EMAIL_NAMES)('refuses some without %s', async (name) => {
+      vi.stubEnv(name, '');
+
+      await expect(loadEnv()).rejects.toThrow(
+        `${name} is not defined in environment variables: set all of ${EMAIL_NAMES.join(', ')}, or none`,
+      );
+    });
+
+    it('rejects a port that is not one', async () => {
+      vi.stubEnv('EMAIL_SUPPORT_SMTP_PORT', 'smtp');
+
+      await expect(loadEnv()).rejects.toThrow(
+        'EMAIL_SUPPORT_SMTP_PORT must be a port number (1-65535), got "smtp"',
+      );
     });
   });
 

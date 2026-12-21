@@ -60,7 +60,7 @@ const models: TsoaRoute.Models = {
     // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
     "ForbiddenErrorCode": {
         "dataType": "refAlias",
-        "type": {"dataType":"union","subSchemas":[{"dataType":"enum","enums":["REGISTRATION_CLOSED"]},{"dataType":"enum","enums":["INCORRECT_PASSWORD"]},{"dataType":"enum","enums":["SETTINGS_ADMIN_ONLY"]},{"dataType":"enum","enums":["TOKENS_ADMIN_ONLY"]},{"dataType":"enum","enums":["ROLES_ADMIN_ONLY"]},{"dataType":"enum","enums":["CATALOG_MOD_ONLY"]},{"dataType":"enum","enums":["MEMO_NO_ACCESS"]},{"dataType":"enum","enums":["MEMO_EDIT_FORBIDDEN"]},{"dataType":"enum","enums":["MEMO_DELETE_FORBIDDEN"]},{"dataType":"enum","enums":["MEMO_ASSIGN_FORBIDDEN"]},{"dataType":"enum","enums":["ROLE_NOT_ASSIGNABLE"]},{"dataType":"enum","enums":["AUTHOR_NOT_REMOVABLE"]},{"dataType":"enum","enums":["ASSIGNMENT_REMOVE_FORBIDDEN"]},{"dataType":"enum","enums":["SHOPPING_LIST_NO_ACCESS"]},{"dataType":"enum","enums":["SHOPPING_LIST_EDIT_FORBIDDEN"]},{"dataType":"enum","enums":["SHOPPING_LIST_DELETE_FORBIDDEN"]},{"dataType":"enum","enums":["SHOPPING_LIST_ASSIGN_FORBIDDEN"]},{"dataType":"enum","enums":["SHOPPING_LIST_ROLE_NOT_ASSIGNABLE"]},{"dataType":"enum","enums":["SHOPPING_LIST_AUTHOR_NOT_REMOVABLE"]},{"dataType":"enum","enums":["SHOPPING_LIST_ASSIGNMENT_REMOVE_FORBIDDEN"]}],"validators":{}},
+        "type": {"dataType":"union","subSchemas":[{"dataType":"enum","enums":["REGISTRATION_CLOSED"]},{"dataType":"enum","enums":["EMAIL_NOT_VERIFIED"]},{"dataType":"enum","enums":["VERIFICATION_CODE_INVALID"]},{"dataType":"enum","enums":["VERIFICATION_CODE_EXPIRED"]},{"dataType":"enum","enums":["INCORRECT_PASSWORD"]},{"dataType":"enum","enums":["SETTINGS_ADMIN_ONLY"]},{"dataType":"enum","enums":["TOKENS_ADMIN_ONLY"]},{"dataType":"enum","enums":["ROLES_ADMIN_ONLY"]},{"dataType":"enum","enums":["CATALOG_MOD_ONLY"]},{"dataType":"enum","enums":["MEMO_NO_ACCESS"]},{"dataType":"enum","enums":["MEMO_EDIT_FORBIDDEN"]},{"dataType":"enum","enums":["MEMO_DELETE_FORBIDDEN"]},{"dataType":"enum","enums":["MEMO_ASSIGN_FORBIDDEN"]},{"dataType":"enum","enums":["ROLE_NOT_ASSIGNABLE"]},{"dataType":"enum","enums":["AUTHOR_NOT_REMOVABLE"]},{"dataType":"enum","enums":["ASSIGNMENT_REMOVE_FORBIDDEN"]},{"dataType":"enum","enums":["SHOPPING_LIST_NO_ACCESS"]},{"dataType":"enum","enums":["SHOPPING_LIST_EDIT_FORBIDDEN"]},{"dataType":"enum","enums":["SHOPPING_LIST_DELETE_FORBIDDEN"]},{"dataType":"enum","enums":["SHOPPING_LIST_ASSIGN_FORBIDDEN"]},{"dataType":"enum","enums":["SHOPPING_LIST_ROLE_NOT_ASSIGNABLE"]},{"dataType":"enum","enums":["SHOPPING_LIST_AUTHOR_NOT_REMOVABLE"]},{"dataType":"enum","enums":["SHOPPING_LIST_ASSIGNMENT_REMOVE_FORBIDDEN"]}],"validators":{}},
     },
     // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
     "NotFoundErrorCode": {
@@ -73,6 +73,11 @@ const models: TsoaRoute.Models = {
         "type": {"dataType":"union","subSchemas":[{"dataType":"enum","enums":["USERNAME_TAKEN"]},{"dataType":"enum","enums":["MEMO_CHANGED"]},{"dataType":"enum","enums":["ALREADY_ASSIGNED"]},{"dataType":"enum","enums":["LAST_ADMIN"]},{"dataType":"enum","enums":["CATEGORY_NAME_TAKEN"]},{"dataType":"enum","enums":["PRODUCT_NAME_TAKEN"]},{"dataType":"enum","enums":["CATEGORY_ORDER_CHANGED"]},{"dataType":"enum","enums":["SHOPPING_LIST_CHANGED"]},{"dataType":"enum","enums":["SHOPPING_LIST_ALREADY_ASSIGNED"]},{"dataType":"enum","enums":["SHOPPING_LIST_FULL"]},{"dataType":"enum","enums":["SHOPPING_LIST_CURRENCY_LOCKED"]}],"validators":{}},
     },
     // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+    "ServiceUnavailableErrorCode": {
+        "dataType": "refAlias",
+        "type": {"dataType":"enum","enums":["EMAIL_SEND_FAILED"],"validators":{}},
+    },
+    // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
     "HandlerErrorCode": {
         "dataType": "refAlias",
         "type": {"dataType":"union","subSchemas":[{"dataType":"enum","enums":["VALIDATION_FAILED"]},{"dataType":"enum","enums":["VALUE_TOO_LONG"]},{"dataType":"enum","enums":["DUPLICATE_VALUE"]},{"dataType":"enum","enums":["REFERENCE_MISSING"]},{"dataType":"enum","enums":["RESOURCE_NOT_FOUND"]},{"dataType":"enum","enums":["BAD_REQUEST"]},{"dataType":"enum","enums":["TOO_MANY_REQUESTS"]},{"dataType":"enum","enums":["INTERNAL_ERROR"]}],"validators":{}},
@@ -80,7 +85,7 @@ const models: TsoaRoute.Models = {
     // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
     "ErrorCode": {
         "dataType": "refAlias",
-        "type": {"dataType":"union","subSchemas":[{"ref":"AuthErrorCode"},{"ref":"ForbiddenErrorCode"},{"ref":"NotFoundErrorCode"},{"ref":"ConflictErrorCode"},{"ref":"HandlerErrorCode"}],"validators":{}},
+        "type": {"dataType":"union","subSchemas":[{"ref":"AuthErrorCode"},{"ref":"ForbiddenErrorCode"},{"ref":"NotFoundErrorCode"},{"ref":"ConflictErrorCode"},{"ref":"ServiceUnavailableErrorCode"},{"ref":"HandlerErrorCode"}],"validators":{}},
     },
     // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
     "FieldError": {
@@ -380,6 +385,7 @@ const models: TsoaRoute.Models = {
         "dataType": "refObject",
         "properties": {
             "registrationEnabled": {"dataType":"boolean","required":true},
+            "emailVerificationRequired": {"dataType":"boolean","required":true},
         },
         "additionalProperties": false,
     },
@@ -388,6 +394,7 @@ const models: TsoaRoute.Models = {
         "dataType": "refObject",
         "properties": {
             "registrationEnabled": {"dataType":"boolean","validators":{"isBoolean":{"errorMsg":"Please provide true or false for whether registration is enabled"}}},
+            "emailVerificationRequired": {"dataType":"boolean","validators":{"isBoolean":{"errorMsg":"Please provide true or false for whether email addresses must be confirmed"}}},
         },
         "additionalProperties": false,
     },
@@ -524,6 +531,11 @@ const models: TsoaRoute.Models = {
         "additionalProperties": false,
     },
     // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+    "EmailLanguage": {
+        "dataType": "refAlias",
+        "type": {"dataType":"union","subSchemas":[{"dataType":"enum","enums":["en"]},{"dataType":"enum","enums":["pl"]}],"validators":{}},
+    },
+    // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
     "RegisterRequest": {
         "dataType": "refObject",
         "properties": {
@@ -531,6 +543,7 @@ const models: TsoaRoute.Models = {
             "password": {"dataType":"string","required":true,"validators":{"isString":{"errorMsg":"Please provide a valid password"},"minLength":{"errorMsg":"Please provide a password that is at least 6 characters long","value":6},"maxLength":{"errorMsg":"Please provide a password that is at most 72 characters long","value":72}}},
             "email": {"dataType":"string","required":true,"validators":{"isString":{"errorMsg":"Please provide a valid email address"},"maxLength":{"errorMsg":"Please provide an email address that is at most 128 characters long","value":128},"pattern":{"value":"^(.+)@(.+)\\.(.+)$","errorMsg":"Please provide a valid email address"}}},
             "displayName": {"dataType":"union","subSchemas":[{"dataType":"string"},{"dataType":"enum","enums":[null]}],"validators":{"isString":{"errorMsg":"Please provide a valid display name"},"maxLength":{"errorMsg":"Please provide a display name that is at most 64 characters long","value":64}}},
+            "language": {"ref":"EmailLanguage"},
         },
         "additionalProperties": false,
     },
@@ -550,6 +563,26 @@ const models: TsoaRoute.Models = {
         "properties": {
             "username": {"dataType":"string","required":true,"validators":{"isString":{"errorMsg":"Please provide a valid username"},"minLength":{"errorMsg":"Please provide a username that is at least 1 character long","value":1},"maxLength":{"errorMsg":"Please provide a username that is at most 64 characters long","value":64}}},
             "password": {"dataType":"string","required":true,"validators":{"isString":{"errorMsg":"Please provide a valid password"},"minLength":{"errorMsg":"Please provide a password that is at least 1 character long","value":1},"maxLength":{"errorMsg":"Please provide a password that is at most 72 characters long","value":72}}},
+        },
+        "additionalProperties": false,
+    },
+    // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+    "VerifyEmailRequest": {
+        "dataType": "refObject",
+        "properties": {
+            "username": {"dataType":"string","required":true,"validators":{"isString":{"errorMsg":"Please provide a valid username"},"minLength":{"errorMsg":"Please provide a username that is at least 1 character long","value":1},"maxLength":{"errorMsg":"Please provide a username that is at most 64 characters long","value":64}}},
+            "password": {"dataType":"string","required":true,"validators":{"isString":{"errorMsg":"Please provide a valid password"},"minLength":{"errorMsg":"Please provide a password that is at least 1 character long","value":1},"maxLength":{"errorMsg":"Please provide a password that is at most 72 characters long","value":72}}},
+            "code": {"dataType":"string","required":true,"validators":{"isString":{"errorMsg":"Please provide the 8-digit code"},"pattern":{"value":"^\\d{8}$","errorMsg":"Please provide the 8-digit code"}}},
+        },
+        "additionalProperties": false,
+    },
+    // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+    "ResendVerificationRequest": {
+        "dataType": "refObject",
+        "properties": {
+            "username": {"dataType":"string","required":true,"validators":{"isString":{"errorMsg":"Please provide a valid username"},"minLength":{"errorMsg":"Please provide a username that is at least 1 character long","value":1},"maxLength":{"errorMsg":"Please provide a username that is at most 64 characters long","value":64}}},
+            "password": {"dataType":"string","required":true,"validators":{"isString":{"errorMsg":"Please provide a valid password"},"minLength":{"errorMsg":"Please provide a password that is at least 1 character long","value":1},"maxLength":{"errorMsg":"Please provide a password that is at most 72 characters long","value":72}}},
+            "language": {"ref":"EmailLanguage"},
         },
         "additionalProperties": false,
     },
@@ -1953,6 +1986,66 @@ export function RegisterRoutes(app: Router) {
 
               await templateService.apiHandler({
                 methodName: 'login',
+                controller,
+                response,
+                next,
+                validatedArgs,
+                successStatus: undefined,
+              });
+            } catch (err) {
+                return next(err);
+            }
+        });
+        // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+        const argsAuthController_verifyEmail: Record<string, TsoaRoute.ParameterSchema> = {
+                body: {"in":"body","name":"body","required":true,"ref":"VerifyEmailRequest"},
+        };
+        app.post('/auth/verify-email',
+            ...(fetchMiddlewares<RequestHandler>(AuthController)),
+            ...(fetchMiddlewares<RequestHandler>(AuthController.prototype.verifyEmail)),
+
+            async function AuthController_verifyEmail(request: ExRequest, response: ExResponse, next: any) {
+
+            // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+
+            let validatedArgs: any[] = [];
+            try {
+                validatedArgs = templateService.getValidatedArgs({ args: argsAuthController_verifyEmail, request, response, next });
+
+                const controller = new AuthController();
+
+              await templateService.apiHandler({
+                methodName: 'verifyEmail',
+                controller,
+                response,
+                next,
+                validatedArgs,
+                successStatus: undefined,
+              });
+            } catch (err) {
+                return next(err);
+            }
+        });
+        // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+        const argsAuthController_resendVerificationCode: Record<string, TsoaRoute.ParameterSchema> = {
+                body: {"in":"body","name":"body","required":true,"ref":"ResendVerificationRequest"},
+        };
+        app.post('/auth/verify-email/resend',
+            ...(fetchMiddlewares<RequestHandler>(AuthController)),
+            ...(fetchMiddlewares<RequestHandler>(AuthController.prototype.resendVerificationCode)),
+
+            async function AuthController_resendVerificationCode(request: ExRequest, response: ExResponse, next: any) {
+
+            // WARNING: This file was auto-generated with tsoa. Please do not modify it. Re-run tsoa to re-generate this file: https://github.com/lukeautry/tsoa
+
+            let validatedArgs: any[] = [];
+            try {
+                validatedArgs = templateService.getValidatedArgs({ args: argsAuthController_resendVerificationCode, request, response, next });
+
+                const controller = new AuthController();
+
+              await templateService.apiHandler({
+                methodName: 'resendVerificationCode',
                 controller,
                 response,
                 next,

@@ -10,6 +10,11 @@ vi.hoisted(() => {
   vi.stubEnv('DOCS_ENABLED', '');
   // Production would otherwise write this test's requests to ./logs.
   vi.stubEnv('ACCESS_LOG_ENABLED', 'false');
+  // Production requires a mailbox; nothing connects to it.
+  vi.stubEnv('EMAIL_SUPPORT_SMTP_HOST', 'smtp.example.com');
+  vi.stubEnv('EMAIL_SUPPORT_SMTP_PORT', '465');
+  vi.stubEnv('EMAIL_SUPPORT_USER', 'support@example.com');
+  vi.stubEnv('EMAIL_SUPPORT_PASS', 'mail-password');
 });
 
 vi.mock('../../config/db', () => ({ prisma: {} }));

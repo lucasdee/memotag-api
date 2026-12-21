@@ -21,6 +21,12 @@ The generated spec is available at `src/docs/swagger.json`, and the running app 
 npm run types:generate
 ```
 
+## Emails
+
+Without the `EMAIL_SUPPORT_*` settings (see [configuration.md](configuration.md#environment)), the API prints each email to its console instead of sending it. To try confirming an email address, turn on `emailVerificationRequired` as a global `ADMIN` (`PATCH /settings`, or System settings in memotag-pwa), register, and read the code from the console line `Email to …: Your Memotag code: 12345678`.
+
+To see the emails as a mail client would, point the four settings at a local mail catcher such as [Mailpit](https://mailpit.axllent.org/): port `1025`, and any user and password once it accepts any login (`MP_SMTP_AUTH_ACCEPT_ANY=1`, `MP_SMTP_AUTH_ALLOW_INSECURE=1`).
+
 ## Testing
 
 The tests need no `.env`: their settings are in `vitest.config.mts`. They form two Vitest projects:
@@ -28,7 +34,7 @@ The tests need no `.env`: their settings are in `vitest.config.mts`. They form t
 - `unit`: mocks Prisma or the repositories, and needs no database.
 - `db`: files named `*.db.test.ts`. They run against a throwaway MySQL 8.0 in Docker, the version the hosted databases run, defined in `compose.test.yml`. Before these tests, the database is started on `127.0.0.1:3308` (set `TEST_DB_PORT` to change the port) and the migrations are applied. Every test starts with an empty database. The container keeps running for the next run. Its data lives in memory, so removing it resets it.
 
-The database in `.env` is never touched by the tests.
+The database in `.env` is never touched by the tests, and neither is a mailbox: `vitest.config.mts` sets the `EMAIL_SUPPORT_*` settings empty, and the tests that send emails mock `config/mailer.ts`.
 
 Run all tests in watch mode (needs Docker):
 

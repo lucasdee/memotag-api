@@ -73,6 +73,15 @@ model User {
   // The ISO 4217 code of the currency the user's new shopping lists are in.
   currency      String    @default("USD") @db.Char(3)
   createdAt     DateTime  @default(now())
+  // When the email address was confirmed; null while the user still has to enter the code
+  // emailed at registration, and can't log in. The default confirms accounts registered while
+  // confirmation isn't required, those that existed before it, and those the previous release
+  // creates while a deployment migrates; registration sets null explicitly when it sends a code.
+  emailVerifiedAt    DateTime? @default(now())
+  // The pending code, as an HMAC (see user.service), when it expires, and the wrong tries at it.
+  emailCodeHash      String?   @db.Char(128)
+  emailCodeExpiresAt DateTime?
+  emailCodeAttempts  Int       @default(0) @db.UnsignedTinyInt
   refreshTokens RefreshToken[]
   memos         MemoOnUser[]
   memosAuthored Memo[] @relation("author")
@@ -173,6 +182,9 @@ model SystemSettings {
   id                  Int      @id @db.UnsignedTinyInt
   // Whether POST /auth/register creates accounts. When it is off, only existing users can log in.
   registrationEnabled Boolean  @default(true)
+  // Whether new accounts must confirm their email address with a code before they can log in.
+  // Turning it off confirms the accounts still waiting for theirs.
+  emailVerificationRequired Boolean @default(false)
   updatedAt           DateTime @updatedAt
 }
 

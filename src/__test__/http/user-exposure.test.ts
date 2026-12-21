@@ -15,7 +15,19 @@ type UserRow = {
   currency: string;
   role: 'USER' | 'MOD' | 'ADMIN';
   createdAt: Date;
+  emailVerifiedAt: Date | null;
+  emailCodeHash: string | null;
+  emailCodeExpiresAt: Date | null;
+  emailCodeAttempts: number;
 };
+
+/** The columns of a confirmed account's email address, as the database defaults them. */
+const confirmedEmail = () => ({
+  emailVerifiedAt: new Date(),
+  emailCodeHash: null,
+  emailCodeExpiresAt: null,
+  emailCodeAttempts: 0,
+});
 
 type Select = Record<string, boolean> | undefined;
 
@@ -54,6 +66,7 @@ const { fakePrisma, users } = vi.hoisted(() => {
           role: 'USER',
           currency: 'USD',
           createdAt: new Date(),
+          ...confirmedEmail(),
           ...data,
         };
         users.push(row);
@@ -94,6 +107,7 @@ const seedUser = async (overrides: Partial<UserRow> = {}): Promise<UserRow> => {
     role: 'USER',
     currency: 'USD',
     createdAt: new Date(),
+    ...confirmedEmail(),
     ...overrides,
   };
   users.push(row);

@@ -33,6 +33,8 @@ describe('rate limits on the auth endpoints', () => {
     ['/auth/login', 3, '10.0.0.1'],
     ['/auth/register', 2, '10.0.0.2'],
     ['/auth/refresh', 2, '10.0.0.3'],
+    ['/auth/verify-email', 3, '10.0.0.4'],
+    ['/auth/verify-email/resend', 2, '10.0.0.5'],
   ])('allows %s %i times per client IP, then answers 429', async (path, limit, ip) => {
     for (let i = 0; i < limit; i++) {
       expect((await post(path, ip)).status).not.toBe(429);
@@ -62,6 +64,8 @@ describe('rate limits on the auth endpoints', () => {
 
     expect((await post('/auth/login', '10.0.2.1')).status).toBe(429);
     expect((await post('/auth/register', '10.0.2.1')).status).toBe(422);
+    // Confirming an email address has the login limit, but its own count.
+    expect((await post('/auth/verify-email', '10.0.2.1')).status).toBe(422);
   });
 
   it('does not limit other endpoints', async () => {

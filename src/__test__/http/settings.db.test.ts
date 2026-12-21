@@ -20,6 +20,7 @@ describe('registration switch', () => {
 
     expect((await request(app).get('/settings')).body).toEqual({
       registrationEnabled: true,
+      emailVerificationRequired: false,
     });
 
     const off = await request(app)
@@ -27,9 +28,10 @@ describe('registration switch', () => {
       .set('Authorization', bearer(admin.id))
       .send({ registrationEnabled: false });
     expect(off.status).toBe(200);
-    expect(off.body).toEqual({ registrationEnabled: false });
+    expect(off.body).toEqual({ registrationEnabled: false, emailVerificationRequired: false });
     expect((await request(app).get('/settings')).body).toEqual({
       registrationEnabled: false,
+      emailVerificationRequired: false,
     });
 
     const refused = await register('alice');

@@ -5,8 +5,20 @@ import crypto from 'crypto';
 import { userRepository } from '../repositories/user.repository';
 import { tokenRepository } from '../repositories/token.repository';
 import { settingsRepository } from '../repositories/settings.repository';
-import { LoginRequest, RegisterRequest } from '../dtos/auth.dto';
-import { AuthError, ConflictError, ForbiddenError, NotFoundError } from '../errors';
+import {
+  LoginRequest,
+  RegisterRequest,
+  ResendVerificationRequest,
+  VerifyEmailRequest,
+} from '../dtos/auth.dto';
+import {
+  AuthError,
+  ConflictError,
+  ForbiddenError,
+  NotFoundError,
+  ServiceUnavailableError,
+} from '../errors';
+import { sendMail } from '../config/mailer';
 import { AuthTokens } from './types';
 import { User, UserSummary, UserUpdateRequest, UserWithRole } from '../dtos/user.dto';
 import { Role } from '../generated/prisma/enums';
@@ -15,6 +27,11 @@ import { requireKnownCurrency } from '../utils/currency';
 import { assertPasswordFitsBcrypt } from '../utils/password';
 import { normalizeNewEmail } from '../utils/email';
 import { normalizeNewUsername, normalizeUsername } from '../utils/username';
+import {
+  EMAIL_CODE_TTL_MINUTES,
+  verificationEmail,
+  type EmailLanguage,
+} from '../utils/verificationEmail';
 import { requireGlobalAdmin } from './globalAdmin';
 
 const {
@@ -58,6 +75,52 @@ const createRefreshTokenHash = (refreshToken: string): string => {
   return crypto.createHmac('sha512', refreshHashSecret).update(refreshToken).digest('hex');
 };
 
+/** Wrong tries a code that confirms an email address allows before a new one is needed. */
+export const EMAIL_CODE_MAX_ATTEMPTS = 5;
+
+/** How long after a code is sent before another can be: each one is an email. */
+const EMAIL_CODE_RESEND_SECONDS = 60;
+
+/** How long an unconfirmed account holds its username and email before a registration takes them. */
+const UNVERIFIED_ACCOUNT_HOURS = 24;
+
+/** A new 8-digit code, every one of the 10^8 equally likely. */
+const newEmailCode = (): string => crypto.randomInt(100_000_000).toString().padStart(8, '0');
+
+/**
+ * Codes are stored as an HMAC keyed like refresh tokens: all 10^8 codes are hashed in moments, so
+ * a plain hash would give the codes of a leaked database away. The prefix keeps them apart from
+ * refresh tokens.
+ */
+const hashEmailCode = (code: string): string => createRefreshTokenHash(`email-code:${code}`);
+
+const emailCodeExpiry = (): Date => new Date(Date.now() + EMAIL_CODE_TTL_MINUTES * 60 * 1000);
+
+/** Emails the code, or throws a ServiceUnavailableError (503) if the mail server refuses it. */
+const sendEmailCode = async (to: string, code: string, language?: EmailLanguage) => {
+  try {
+    await sendMail({ to, ...verificationEmail(code, language) });
+  } catch (err) {
+    console.error('Could not send a verification email:', err);
+    throw new ServiceUnavailableError(
+      'EMAIL_SEND_FAILED',
+      'The email with the code could not be sent, please try again later',
+    );
+  }
+};
+
+/**
+ * The account the username and password belong to, or an AuthError (401). bcrypt runs even for
+ * an unknown username (see DUMMY_PASSWORD_HASH).
+ */
+const checkCredentials = async ({ username, password }: LoginRequest) => {
+  assertPasswordFitsBcrypt(password);
+  const user = await userRepository.findCredentialsByUsername(normalizeUsername(username));
+  const match = await bcrypt.compare(password, user?.password ?? DUMMY_PASSWORD_HASH);
+  if (!user || !match) throw new AuthError('INVALID_CREDENTIALS', 'Invalid credentials');
+  return user;
+};
+
 /**
  * Verifies a refresh token's signature and expiry and returns the user id in it.
  * Any failure is reported as an AuthError (401), never as a raw jsonwebtoken error.
@@ -96,36 +159,130 @@ class UserService {
   /**
    * Creates an account, unless an admin has turned registration off (ForbiddenError, 403).
    * Invalid input is still reported as such, but a closed registration costs no password hash.
+   *
+   * While an admin requires email addresses to be confirmed, the account starts unconfirmed and
+   * the code is emailed to it. If the email can't be sent, the account is removed again and a
+   * ServiceUnavailableError (503) thrown: nobody could confirm it, and it would hold its username
+   * and email for a day.
    */
   async register(request: RegisterRequest): Promise<User> {
-    const { password, displayName } = request;
+    const { password, displayName, language } = request;
     const username = normalizeNewUsername(request.username);
     const email = normalizeNewEmail(request.email);
     assertPasswordFitsBcrypt(password);
 
-    const { registrationEnabled } = await settingsRepository.getSettings();
+    const { registrationEnabled, emailVerificationRequired } =
+      await settingsRepository.getSettings();
     if (!registrationEnabled)
       throw new ForbiddenError('REGISTRATION_CLOSED', 'Registration is turned off');
+
+    // An account nobody confirmed for a day gives its username and email up, so a mistyped
+    // address, or someone else's, doesn't hold them for good. While confirmation isn't required
+    // there are none: turning it off confirms them all.
+    if (emailVerificationRequired) {
+      const cutoff = new Date(Date.now() - UNVERIFIED_ACCOUNT_HOURS * 60 * 60 * 1000);
+      await userRepository.deleteStaleUnverified(username, email, cutoff);
+    }
 
     if (await userRepository.existsByUsername(username)) {
       throw new ConflictError('USERNAME_TAKEN', 'Username is already taken');
     }
 
     const hashed = await bcrypt.hash(password, BCRYPT_COST);
-    return userRepository.createUser({ username, password: hashed, email, displayName });
+    if (!emailVerificationRequired) {
+      return userRepository.createUser({ username, password: hashed, email, displayName });
+    }
+
+    const code = newEmailCode();
+    const user = await userRepository.createUser({
+      username,
+      password: hashed,
+      email,
+      displayName,
+      emailVerifiedAt: null,
+      emailCodeHash: hashEmailCode(code),
+      emailCodeExpiresAt: emailCodeExpiry(),
+    });
+    try {
+      await sendEmailCode(email, code, language);
+    } catch (err) {
+      await userRepository.deleteUnverified(username);
+      throw err;
+    }
+    return user;
   }
 
-  async login({ username, password }: LoginRequest): Promise<AuthTokens> {
-    assertPasswordFitsBcrypt(password);
+  async login(credentials: LoginRequest): Promise<AuthTokens> {
+    const user = await checkCredentials(credentials);
 
-    const user = await userRepository.findCredentialsByUsername(normalizeUsername(username));
-
-    // Run bcrypt even for an unknown username (see DUMMY_PASSWORD_HASH).
-    const match = await bcrypt.compare(password, user?.password ?? DUMMY_PASSWORD_HASH);
-    if (!user || !match) throw new AuthError('INVALID_CREDENTIALS', 'Invalid credentials');
+    // Only after the password is right: whether an account still waits for its code is nobody
+    // else's business.
+    if (!user.emailVerifiedAt) {
+      throw new ForbiddenError(
+        'EMAIL_NOT_VERIFIED',
+        'Please confirm your email address with the code sent to it',
+      );
+    }
 
     // Every login starts a new family: one per device or session.
     return createTokens(user.id, crypto.randomUUID());
+  }
+
+  /**
+   * Confirms the user's email address with the code emailed to it, and logs them in. The password
+   * is checked first, so only the account's owner can spend its tries at the code. An account
+   * already confirmed, say from another tab, is just logged in.
+   */
+  async verifyEmail({ code, ...credentials }: VerifyEmailRequest): Promise<AuthTokens> {
+    const user = await checkCredentials(credentials);
+
+    if (!user.emailVerifiedAt) {
+      const result = await userRepository.useEmailCode(
+        user.id,
+        hashEmailCode(code),
+        EMAIL_CODE_MAX_ATTEMPTS,
+      );
+      if (result === 'INVALID') {
+        throw new ForbiddenError('VERIFICATION_CODE_INVALID', 'The code is incorrect');
+      }
+      if (result === 'EXPIRED') {
+        throw new ForbiddenError(
+          'VERIFICATION_CODE_EXPIRED',
+          'The code is no longer valid, please request a new one',
+        );
+      }
+    }
+
+    return createTokens(user.id, crypto.randomUUID());
+  }
+
+  /**
+   * Emails a new code to the user, whose email address isn't confirmed yet, replacing the one
+   * they had. Nothing happens if it is confirmed, or if a code was sent less than a minute ago:
+   * that email is still on its way, and a double click, or anyone with the password, can't flood
+   * the mailbox.
+   */
+  async resendVerificationCode({
+    language,
+    ...credentials
+  }: ResendVerificationRequest): Promise<void> {
+    const user = await checkCredentials(credentials);
+    if (user.emailVerifiedAt) return;
+
+    const code = newEmailCode();
+    const expiresAt = emailCodeExpiry();
+    // A code that expires after this one minus the pause was sent within the pause.
+    const sentTooRecently = new Date(expiresAt.getTime() - EMAIL_CODE_RESEND_SECONDS * 1000);
+    if (
+      await userRepository.replaceEmailCode(
+        user.id,
+        hashEmailCode(code),
+        expiresAt,
+        sentTooRecently,
+      )
+    ) {
+      await sendEmailCode(user.email, code, language);
+    }
   }
 
   async refreshAccessToken(currentRefreshToken: string): Promise<AuthTokens> {

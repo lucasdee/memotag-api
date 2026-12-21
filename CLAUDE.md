@@ -37,6 +37,7 @@ src/
   config/env.ts      reads and validates every env var once, on import. Everything else uses `env`, never process.env
   config/db.ts       the one PrismaClient (`PrismaMariaDb` adapter, `omit: { user: { password: true } }`)
   config/jwt.ts      signToken and verifiedUserId: every token is signed and checked there, with JWT_ALGORITHM only
+  config/mailer.ts   sendMail over the EMAIL_SUPPORT_* mailbox, or to the console without it (never in production)
   config/databaseUrl.ts   the connection URL prisma.config.ts gives the Prisma CLI
   controllers/       tsoa controllers: decorators, request/response wiring only
   dtos/              request/response classes; validation lives in their JSDoc tags
@@ -101,6 +102,7 @@ Requests flow **controller → service → repository → Prisma**. Keep each la
 - The refresh cookie is `HttpOnly; SameSite=Strict; Path=/auth`, plus `Secure` in production (`utils/cookie.ts`).
 - Login and account deletion run bcrypt even for unknown users (`DUMMY_PASSWORD_HASH`), so response times don't reveal which accounts exist. Passwords over 72 bytes are rejected, since bcrypt would ignore the rest.
 - A wrong password on `DELETE /users/me` is 403, not 401: a 401 would make clients refresh and retry.
+- An account whose `emailVerifiedAt` is null can't log in, and is never one that did: turning `emailVerificationRequired` off confirms them all (`confirmPendingEmails`). That is why a registration may delete one left unconfirmed for a day, and why `searchUsers` and `findIdByUuid` don't find them, so nothing refers to them (an assignment's foreign key would block the delete). Login answers `EMAIL_NOT_VERIFIED` only after the password matches, and verify/resend check the password before the code. A code's tries are spent by a conditional update before it is compared (`useEmailCode`), so guesses sent at once can't pass the limit. See `docs/auth.md`.
 
 **Database writes**
 
