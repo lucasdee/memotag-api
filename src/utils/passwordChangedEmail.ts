@@ -29,8 +29,7 @@ export const passwordChangedEmail = (
         text:
           `Hasło do Twojego konta Memotag @${username} zostało zmienione ${date} o ${time}.\n\n` +
           (signedOutOthers
-            ? 'Twoje pozostałe urządzenia zostały wylogowane; to, na którym je zmieniono, ' +
-              'pozostaje zalogowane.\n\n'
+            ? 'Twoje pozostałe urządzenia zostały wylogowane.\n\n'
             : 'Twoje pozostałe urządzenia pozostają zalogowane.\n\n') +
           'Jeśli to nie była Twoja zmiana, ktoś inny zna Twoje hasło: odpowiedz na tę ' +
           'wiadomość, a pomożemy Ci odzyskać konto.\n',
@@ -40,7 +39,7 @@ export const passwordChangedEmail = (
         text:
           `The password of your Memotag account @${username} was changed on ${date} at ${time}.\n\n` +
           (signedOutOthers
-            ? 'Your other devices were signed out; the one it was changed on stays signed in.\n\n'
+            ? 'Your other devices were signed out.\n\n'
             : 'Your other devices stay signed in.\n\n') +
           "If you didn't change it, someone else knows your password: reply to this email, and " +
           'we will help you get your account back.\n',

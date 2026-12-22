@@ -936,7 +936,7 @@ describe('UserService.changePassword', () => {
       subject: 'Your Memotag password was changed',
       text:
         'The password of your Memotag account @alice was changed on 2026-01-01 at 12:00 UTC.\n\n' +
-        'Your other devices were signed out; the one it was changed on stays signed in.\n\n' +
+        'Your other devices were signed out.\n\n' +
         "If you didn't change it, someone else knows your password: reply to this email, and " +
         'we will help you get your account back.\n',
     });
