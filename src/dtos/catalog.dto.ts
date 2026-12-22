@@ -27,7 +27,8 @@ export type CategoryIcon =
   | 'COSMETICS_HYGIENE'
   | 'PAPER_PRODUCTS'
   | 'BABY'
-  | 'PETS';
+  | 'PETS'
+  | 'ELECTRONICS';
 
 /** A category that products and shopping list items are grouped by, such as Dairy. */
 export class ShoppingCategory {

@@ -55,6 +55,7 @@ enum CategoryIcon {
   PAPER_PRODUCTS
   BABY
   PETS
+  ELECTRONICS
 }
 
 // The table compares bytes (utf8mb4_bin, set in the migration 20261202120000_users_table_binary,

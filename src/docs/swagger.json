@@ -1135,7 +1135,8 @@
 					"COSMETICS_HYGIENE",
 					"PAPER_PRODUCTS",
 					"BABY",
-					"PETS"
+					"PETS",
+					"ELECTRONICS"
 				],
 				"description": "The icon a category shows: one of the drawings the PWA has."
 			},
