@@ -76,22 +76,21 @@ describe('rate limits on the auth endpoints', () => {
   });
 });
 
-describe('rate limit on account deletion', () => {
-  // Signed in, so the limiter is reached; the empty body is then rejected with 422.
-  const deleteAccount = (ip: string) =>
-    request(app)
-      .delete('/users/me')
-      .set('X-Forwarded-For', ip)
-      .set('Authorization', bearer(1))
-      .send({});
+// Signed in, so the limiter is reached; the empty body is then rejected with 422.
+describe.each([
+  ['account deletion', 'delete', '/users/me', '10.0.4.1'],
+  ['password changes', 'put', '/auth/password', '10.0.5.1'],
+] as const)('rate limit on %s', (_label, method, path, ip) => {
+  const send = () =>
+    request(app)[method](path).set('X-Forwarded-For', ip).set('Authorization', bearer(1)).send({});
 
   it('allows it as often as login per client IP, counted separately from login', async () => {
-    for (let i = 0; i < 3; i++) await post('/auth/login', '10.0.4.1');
-    expect((await post('/auth/login', '10.0.4.1')).status).toBe(429);
+    for (let i = 0; i < 3; i++) await post('/auth/login', ip);
+    expect((await post('/auth/login', ip)).status).toBe(429);
 
     for (let i = 0; i < 3; i++) {
-      expect((await deleteAccount('10.0.4.1')).status).toBe(422);
+      expect((await send()).status).toBe(422);
     }
-    expect((await deleteAccount('10.0.4.1')).status).toBe(429);
+    expect((await send()).status).toBe(429);
   });
 });

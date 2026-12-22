@@ -27,6 +27,10 @@ Without the `EMAIL_SUPPORT_*` settings (see [configuration.md](configuration.md#
 
 To see the emails as a mail client would, point the four settings at a local mail catcher such as [Mailpit](https://mailpit.axllent.org/): port `1025`, and any user and password once it accepts any login (`MP_SMTP_AUTH_ACCEPT_ANY=1`, `MP_SMTP_AUTH_ALLOW_INSECURE=1`).
 
+## Password breach check
+
+In development, registering and changing a password ask Have I Been Pwned whether the new password appeared in a breach (see [Password policy](auth.md#password-policy)). Offline, the check logs `Could not check a password against Pwned Passwords, allowing it` and lets the password through; `PASSWORD_BREACH_CHECK=false` in `.env` skips it.
+
 ## Testing
 
 The tests need no `.env`: their settings are in `vitest.config.mts`. They form two Vitest projects:

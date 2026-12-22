@@ -24,7 +24,7 @@ describe('POST /auth/register', () => {
 
     const res = await request(app).post('/auth/register').send({
       username: 'alice',
-      password: 'secret123',
+      password: 'Correct-Horse-7',
       email: 'alice@example.com',
     });
 
@@ -38,7 +38,7 @@ describe('POST /auth/register', () => {
 
     const res = await request(app).post('/auth/register').send({
       username: 'alice',
-      password: 'secret123',
+      password: 'Correct-Horse-7',
       email: 'alice@example.com',
     });
 

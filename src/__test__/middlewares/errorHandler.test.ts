@@ -2,7 +2,13 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { ValidateError } from '@tsoa/runtime';
 import type { NextFunction, Request, Response } from 'express';
 import { errorHandler } from '../../middlewares/errorHandler';
-import { AuthError, ConflictError, ForbiddenError, NotFoundError } from '../../errors';
+import {
+  AuthError,
+  ConflictError,
+  ForbiddenError,
+  NotFoundError,
+  UnprocessableError,
+} from '../../errors';
 import { Prisma } from '../../generated/prisma/client';
 import { prismaError } from '../helpers/errors';
 
@@ -59,6 +65,14 @@ describe('errorHandler', () => {
     expect(run(new ConflictError('USERNAME_TAKEN', 'Username is already taken'))).toEqual({
       status: 409,
       body: { code: 'USERNAME_TAKEN', message: 'Username is already taken' },
+    });
+  });
+
+  it('maps UnprocessableError to 422 with its code and no details', () => {
+    const err = new UnprocessableError('PASSWORD_TOO_COMMON', 'This password is too common');
+    expect(run(err)).toEqual({
+      status: 422,
+      body: { code: 'PASSWORD_TOO_COMMON', message: 'This password is too common' },
     });
   });
 

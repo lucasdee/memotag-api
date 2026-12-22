@@ -49,6 +49,9 @@ type UserSearch = {
 
 type UserCredentials = { id: number; password: string };
 
+/** What re-checking a signed-in user's password needs: the hash, and the names a new one may not contain. */
+type AccountCredentials = UserCredentials & { username: string; email: string };
+
 /** What logging in checks: the credentials, and whether the email address is confirmed. */
 type LoginCredentials = UserCredentials & {
   uuid: string;
@@ -295,14 +298,46 @@ class UserRepository {
   }
 
   /**
-   * For re-checking the password of a signed-in user. The result contains the
-   * password hash and must never be returned to a client.
+   * For re-checking the password of a signed-in user, with the username and email address a new
+   * password may not contain. The result contains the password hash and must never be returned to
+   * a client.
    */
-  async findCredentialsById(id: number): Promise<UserCredentials | null> {
+  async findCredentialsById(id: number): Promise<AccountCredentials | null> {
     return prisma.user.findUnique({
       where: { id },
-      select: { id: true, password: true },
+      select: { id: true, password: true, username: true, email: true },
     });
+  }
+
+  /**
+   * Stores a new password hash; false if the user is gone. With `signOut`, it also deletes the
+   * user's refresh tokens, except those of the login `keepFamilyId` (the caller's own, or none),
+   * in the same transaction, so the password never changes without the other devices being
+   * signed out. A new hash always differs from the stored one (bcrypt salts every hash), so the
+   * update's count tells whether the user was there.
+   *
+   * A refresh that rotated a token just before this deletes it still saves the new token after,
+   * and so keeps that device signed in, as with `revokeTokenFamily` on logout.
+   */
+  async updatePassword(
+    id: number,
+    passwordHash: string,
+    signOut?: { keepFamilyId: string | null },
+  ): Promise<boolean> {
+    const update = () =>
+      prisma.user.updateMany({ where: { id }, data: { password: passwordHash } });
+    if (!signOut) return (await update()).count === 1;
+    const { keepFamilyId } = signOut;
+    // A refresh saving a token of this user at the same moment can deadlock with the delete.
+    const [{ count }] = await retryOnWriteConflict(() =>
+      prisma.$transaction([
+        update(),
+        prisma.refreshToken.deleteMany({
+          where: { userId: id, ...(keepFamilyId ? { familyId: { not: keepFamilyId } } : {}) },
+        }),
+      ]),
+    );
+    return count === 1;
   }
 
   /**

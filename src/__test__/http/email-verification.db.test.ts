@@ -12,7 +12,7 @@ vi.mock('../../config/mailer', () => ({ sendMail: vi.fn() }));
 
 const mail = vi.mocked(sendMail);
 
-const ALICE = { username: 'alice', password: 'secret123' };
+const ALICE = { username: 'alice', password: 'Correct-Horse-7' };
 
 let admin: User;
 
@@ -149,7 +149,7 @@ describe('email confirmation', () => {
     await register();
 
     // Within the day, both the username and the email stay taken for anyone else.
-    const other = await register({ email: 'other@example.com', password: 'other-secret' });
+    const other = await register({ email: 'other@example.com', password: 'Second-Secret-9' });
     expect(other.status).toBe(409);
     expect(other.body.code).toBe('USERNAME_TAKEN');
     expect((await alice()).email).toBe('alice@example.com');
@@ -159,7 +159,7 @@ describe('email confirmation', () => {
       where: { username: 'alice' },
       data: { createdAt: new Date(Date.now() - 25 * 60 * 60 * 1000) },
     });
-    const again = await register({ email: 'alice2@example.com', password: 'other-secret' });
+    const again = await register({ email: 'alice2@example.com', password: 'Second-Secret-9' });
     expect(again.status).toBe(201);
     expect(await prisma.user.count({ where: { username: 'alice' } })).toBe(1);
     expect((await alice()).email).toBe('alice2@example.com');
@@ -321,12 +321,12 @@ describe('email confirmation', () => {
     expect(mail).not.toHaveBeenCalled();
 
     await requireConfirmation(true);
-    await seedUser({ username: 'bob', password: await bcrypt.hash('secret123', 4) });
+    await seedUser({ username: 'bob', password: await bcrypt.hash('Correct-Horse-7', 4) });
 
     expect((await login()).status).toBe(200);
     const bob = await request(app)
       .post('/auth/login')
-      .send({ username: 'bob', password: 'secret123' });
+      .send({ username: 'bob', password: 'Correct-Horse-7' });
     expect(bob.status).toBe(200);
   });
 });

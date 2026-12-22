@@ -1,6 +1,6 @@
 # Endpoints
 
-What each endpoint does, who may call it, and the rules behind it. Signing in, refreshing and logging out are in [auth.md](auth.md), the error codes in [error-codes.md](error-codes.md), and the health checks in [deployment.md](deployment.md#health-checks-and-shutdown). The running app serves the OpenAPI spec as Swagger UI at `/docs` (outside production), and `generated/api.ts` has its types.
+What each endpoint does, who may call it, and the rules behind it. Signing in, refreshing, logging out, changing your password and the password policy are in [auth.md](auth.md), the error codes in [error-codes.md](error-codes.md), and the health checks in [deployment.md](deployment.md#health-checks-and-shutdown). The running app serves the OpenAPI spec as Swagger UI at `/docs` (outside production), and `generated/api.ts` has its types.
 
 ## Conventions
 

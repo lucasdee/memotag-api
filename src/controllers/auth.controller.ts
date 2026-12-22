@@ -3,6 +3,7 @@ import {
   Controller,
   Middlewares,
   Post,
+  Put,
   Route,
   Tags,
   Security,
@@ -14,6 +15,7 @@ import type { Request as ExpressRequest } from 'express';
 import { buildRefreshCookie, clearRefreshCookie } from '../utils/cookie';
 import { userService } from '../services/user.service';
 import {
+  ChangePasswordRequest,
   LoginRequest,
   RegisterRequest,
   AuthResponse,
@@ -24,6 +26,7 @@ import { User } from '../dtos/user.dto';
 import { AuthenticatedRequest } from './types';
 import { AuthError } from '../errors';
 import {
+  changePasswordRateLimit,
   loginRateLimit,
   refreshRateLimit,
   registerRateLimit,
@@ -33,9 +36,18 @@ import {
 import type { ErrorResponse } from '../dtos/error.dto';
 import type { AuthTokens } from '../services/types';
 
+/**
+ * The refresh token cookie the browser sent, if any. cookie-parser turns a value that starts with
+ * "j:" into an object, which isn't a token: anything but a string counts as no cookie.
+ */
+const refreshCookieOf = (req: ExpressRequest): string | undefined => {
+  const value: unknown = req.cookies?.refreshToken;
+  return typeof value === 'string' ? value : undefined;
+};
+
 /** The refresh token the browser sent in its cookie, or a 401 without one. */
 const refreshTokenOf = (req: ExpressRequest): string => {
-  const refreshToken = req.cookies?.refreshToken as string | undefined;
+  const refreshToken = refreshCookieOf(req);
   if (!refreshToken) throw new AuthError('REFRESH_TOKEN_MISSING', 'No refresh token in cookie');
   return refreshToken;
 };
@@ -122,6 +134,29 @@ export class AuthController extends Controller {
     // also cleared when logout fails: a rejected cookie is of no use to the client.
     req.res?.setHeader('Set-Cookie', clearRefreshCookie());
     await userService.logout(refreshTokenOf(req));
+  }
+
+  /**
+   * Changes your password, after checking the current one. The new one follows the same rules as
+   * at registration. Unless `signOutOtherDevices` is false, every other device is signed out:
+   * the login whose refresh token cookie comes with the request stays, and without the cookie
+   * every login ends. Access tokens already issued stay valid until they expire.
+   */
+  @Put('password')
+  @Security('jwt')
+  @Middlewares(changePasswordRateLimit)
+  @Response(204, 'No Content')
+  @Response<ErrorResponse>(403, 'Incorrect password')
+  @Response<ErrorResponse>(404, 'User not found')
+  @Response<ErrorResponse>(422, 'The new password is invalid, too common, or found in a breach')
+  @Response<ErrorResponse>(429, 'Too many requests, please try again later')
+  public async changePassword(
+    @Request() req: AuthenticatedRequest,
+    @Body() body: ChangePasswordRequest,
+  ): Promise<void> {
+    // The cookie reaches this endpoint because it is under /auth, the cookie's path; it tells
+    // which login is the caller's own, to keep.
+    await userService.changePassword(req.user!.userId, body, refreshCookieOf(req));
   }
 
   @Post('revoke-expired-tokens')

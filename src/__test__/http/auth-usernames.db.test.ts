@@ -6,10 +6,10 @@ import { prisma } from '../helpers/test-db';
 // Usernames are case-sensitive and stored in Unicode NFC. Emails are stored lowercased in NFC,
 // so they stay unique regardless of case although the users table compares bytes.
 
-const register = (username: string, email: string, password = 'secret123') =>
+const register = (username: string, email: string, password = 'Correct-Horse-7') =>
   request(app).post('/auth/register').send({ username, password, email });
 
-const login = (username: string, password = 'secret123') =>
+const login = (username: string, password = 'Correct-Horse-7') =>
   request(app).post('/auth/login').send({ username, password });
 
 /** 'René' with the accent as one code point (NFC) and as 'e' plus a combining accent. */
@@ -18,15 +18,15 @@ const RENE_NFD = 'René';
 
 describe('usernames', () => {
   it('registers usernames that differ only in case as different users', async () => {
-    expect((await register('alice', 'alice@example.com', 'alice-pass')).status).toBe(201);
+    expect((await register('alice', 'alice@example.com', 'First-Pass-1')).status).toBe(201);
 
-    const res = await register('Alice', 'other@example.com', 'other-pass');
+    const res = await register('Alice', 'other@example.com', 'Second-Pass-2');
 
     expect(res.status).toBe(201);
     expect(res.body.username).toBe('Alice');
-    expect((await login('alice', 'alice-pass')).status).toBe(200);
-    expect((await login('Alice', 'other-pass')).status).toBe(200);
-    expect((await login('Alice', 'alice-pass')).status).toBe(401);
+    expect((await login('alice', 'First-Pass-1')).status).toBe(200);
+    expect((await login('Alice', 'Second-Pass-2')).status).toBe(200);
+    expect((await login('Alice', 'First-Pass-1')).status).toBe(401);
   });
 
   it('does not log in with the username in another case', async () => {

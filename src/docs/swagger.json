@@ -137,6 +137,14 @@
 				],
 				"description": "409 codes: the request clashes with what is already there."
 			},
+			"UnprocessableErrorCode": {
+				"type": "string",
+				"enum": [
+					"PASSWORD_TOO_COMMON",
+					"PASSWORD_BREACHED"
+				],
+				"description": "422 codes: the request is valid, but a rule that needs more than the field itself refuses it.\nThey have codes of their own, unlike the field checks' VALIDATION_FAILED, so that clients can\nword them in their own language."
+			},
 			"ServiceUnavailableErrorCode": {
 				"type": "string",
 				"enum": [
@@ -157,7 +165,7 @@
 					"TOO_MANY_REQUESTS",
 					"INTERNAL_ERROR"
 				],
-				"description": "Codes for errors that aren't thrown as an AuthError, ForbiddenError, NotFoundError,\nConflictError or ServiceUnavailableError: validation, database errors caused by the request's data, malformed\nrequests, rate limits and unexpected errors."
+				"description": "Codes for errors that aren't thrown as an AuthError, ForbiddenError, NotFoundError,\nConflictError, UnprocessableError or ServiceUnavailableError: validation, database errors\ncaused by the request's data, malformed requests, rate limits and unexpected errors."
 			},
 			"ErrorCode": {
 				"anyOf": [
@@ -172,6 +180,9 @@
 					},
 					{
 						"$ref": "#/components/schemas/ConflictErrorCode"
+					},
+					{
+						"$ref": "#/components/schemas/UnprocessableErrorCode"
 					},
 					{
 						"$ref": "#/components/schemas/ServiceUnavailableErrorCode"
@@ -1784,8 +1795,9 @@
 					},
 					"password": {
 						"type": "string",
-						"example": "secret123",
-						"minLength": 6,
+						"description": "At most 72 bytes, with a lowercase and an uppercase letter, a digit and a symbol, and\nneither the username nor the email address's local part in it. A common password with digits\nand symbols added (422 `PASSWORD_TOO_COMMON`), or one found in a known data breach (422\n`PASSWORD_BREACHED`), is refused.",
+						"example": "Correct-Horse-7",
+						"minLength": 12,
 						"maxLength": 72
 					},
 					"email": {
@@ -1916,6 +1928,36 @@
 				"required": [
 					"username",
 					"password"
+				],
+				"type": "object",
+				"additionalProperties": false
+			},
+			"ChangePasswordRequest": {
+				"description": "Changes your password.",
+				"properties": {
+					"currentPassword": {
+						"type": "string",
+						"description": "Your current password.",
+						"example": "Correct-Horse-7",
+						"minLength": 1,
+						"maxLength": 72
+					},
+					"newPassword": {
+						"type": "string",
+						"description": "The new password, with the same rules as at registration.",
+						"example": "Battery-Staple-9",
+						"minLength": 12,
+						"maxLength": 72
+					},
+					"signOutOtherDevices": {
+						"type": "boolean",
+						"description": "Whether every other device is signed out: true unless given. The login whose refresh token\ncookie comes with the request stays signed in.",
+						"example": true
+					}
+				},
+				"required": [
+					"currentPassword",
+					"newPassword"
 				],
 				"type": "object",
 				"additionalProperties": false
@@ -4573,6 +4615,76 @@
 				],
 				"security": [],
 				"parameters": []
+			}
+		},
+		"/auth/password": {
+			"put": {
+				"operationId": "ChangePassword",
+				"responses": {
+					"204": {
+						"description": "No content"
+					},
+					"403": {
+						"description": "Incorrect password",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorResponse"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "User not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorResponse"
+								}
+							}
+						}
+					},
+					"422": {
+						"description": "The new password is invalid, too common, or found in a breach",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorResponse"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many requests, please try again later",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorResponse"
+								}
+							}
+						}
+					}
+				},
+				"description": "Changes your password, after checking the current one. The new one follows the same rules as\nat registration. Unless `signOutOtherDevices` is false, every other device is signed out:\nthe login whose refresh token cookie comes with the request stays, and without the cookie\nevery login ends. Access tokens already issued stay valid until they expire.",
+				"tags": [
+					"Auth"
+				],
+				"security": [
+					{
+						"jwt": []
+					}
+				],
+				"parameters": [],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/ChangePasswordRequest"
+							}
+						}
+					}
+				}
 			}
 		},
 		"/auth/revoke-expired-tokens": {

@@ -11,11 +11,15 @@ export class RegisterRequest {
   username!: string;
 
   /**
+   * At most 72 bytes, with a lowercase and an uppercase letter, a digit and a symbol, and
+   * neither the username nor the email address's local part in it. A common password with digits
+   * and symbols added (422 `PASSWORD_TOO_COMMON`), or one found in a known data breach (422
+   * `PASSWORD_BREACHED`), is refused.
    * @isString Please provide a valid password
-   * @minLength 6 Please provide a password that is at least 6 characters long
+   * @minLength 12 Please provide a password that is at least 12 characters long
    * @maxLength 72 Please provide a password that is at most 72 characters long
    */
-  @Example('secret123')
+  @Example('Correct-Horse-7')
   password!: string;
 
   /**
@@ -76,6 +80,35 @@ export class ResendVerificationRequest extends LoginRequest {
   /** The language of the email; English unless given. */
   @Example('pl')
   language?: EmailLanguage;
+}
+
+/** Changes your password. */
+export class ChangePasswordRequest {
+  /**
+   * Your current password.
+   * @isString Please provide a valid password
+   * @minLength 1 Please provide a password that is at least 1 character long
+   * @maxLength 72 Please provide a password that is at most 72 characters long
+   */
+  @Example('Correct-Horse-7')
+  currentPassword!: string;
+
+  /**
+   * The new password, with the same rules as at registration.
+   * @isString Please provide a valid password
+   * @minLength 12 Please provide a password that is at least 12 characters long
+   * @maxLength 72 Please provide a password that is at most 72 characters long
+   */
+  @Example('Battery-Staple-9')
+  newPassword!: string;
+
+  /**
+   * Whether every other device is signed out: true unless given. The login whose refresh token
+   * cookie comes with the request stays signed in.
+   * @isBoolean Please provide true or false for whether other devices are signed out
+   */
+  @Example(true)
+  signOutOtherDevices?: boolean;
 }
 
 export class AuthResponse {
