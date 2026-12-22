@@ -1,10 +1,15 @@
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
 import request from 'supertest';
 import bcrypt from 'bcryptjs';
 import app from '../../app';
+import { sendMail } from '../../config/mailer';
 import type { User } from '../../generated/prisma/client';
 import { prisma, seedRefreshToken, seedUser, snapshotDb } from '../helpers/test-db';
 import { bearer, hashRefreshToken, refreshCookieOf } from '../helpers/tokens';
+
+vi.mock('../../config/mailer', () => ({ sendMail: vi.fn() }));
+
+const mail = vi.mocked(sendMail);
 
 const OLD = 'Correct-Horse-7';
 const NEW = 'Battery-Staple-9';
@@ -16,6 +21,7 @@ let alice: User;
 let bob: User;
 
 beforeEach(async () => {
+  mail.mockReset();
   alice = await seedUser({ username: 'alice', email: 'a.smith@example.com', password: oldHash });
   bob = await seedUser({ username: 'bob' });
 });
@@ -70,6 +76,26 @@ describe('PUT /auth/password', () => {
     expect((await refresh(laptop)).status).toBe(200);
     expect((await login(OLD)).status).toBe(401);
     expect((await login(NEW)).status).toBe(200);
+    expect(mail).toHaveBeenCalledOnce();
+    expect(mail.mock.calls[0][0]).toMatchObject({
+      to: 'a.smith@example.com',
+      subject: 'Your Memotag password was changed',
+    });
+  });
+
+  it('still answers 204 with the new password stored when the email cannot be sent', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    mail.mockRejectedValueOnce(new Error('550 Mailbox unavailable'));
+
+    try {
+      const res = await changePassword({ currentPassword: OLD, newPassword: NEW });
+
+      expect(res.status).toBe(204);
+      expect(error).toHaveBeenCalled();
+      expect((await login(NEW)).status).toBe(200);
+    } finally {
+      error.mockRestore();
+    }
   });
 
   it('keeps every device signed in when asked to', async () => {

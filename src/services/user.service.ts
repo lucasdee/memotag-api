@@ -30,6 +30,7 @@ import { assertPasswordFitsBcrypt, assertPasswordPolicy } from '../utils/passwor
 import { assertNotBreached } from '../utils/pwnedPasswords';
 import { normalizeNewEmail } from '../utils/email';
 import { normalizeNewUsername, normalizeUsername } from '../utils/username';
+import { passwordChangedEmail } from '../utils/passwordChangedEmail';
 import {
   EMAIL_CODE_TTL_MINUTES,
   verificationEmail,
@@ -428,10 +429,13 @@ class UserService {
    * caller's refresh cookie, which reaches this endpoint as it is under /auth; its login, the
    * caller's own device, stays signed in. Without one, or with one that isn't the user's, every
    * login ends. Access tokens already issued stay valid until they expire.
+   *
+   * Then it emails the account about the change, in `language`, so that the owner of an account
+   * someone else took over hears of it. Only confirmed accounts can log in, so the address is one.
    */
   async changePassword(
     userId: number,
-    { currentPassword, newPassword, signOutOtherDevices = true }: ChangePasswordRequest,
+    { currentPassword, newPassword, signOutOtherDevices = true, language }: ChangePasswordRequest,
     refreshToken?: string,
   ): Promise<void> {
     assertPasswordFitsBcrypt(currentPassword, 'currentPassword');
@@ -451,6 +455,19 @@ class UserService {
       : undefined;
     if (!(await userRepository.updatePassword(userId, hashed, signOut))) {
       throw new NotFoundError('USER_NOT_FOUND', 'User not found');
+    }
+
+    const change = {
+      username: user.username,
+      at: new Date(),
+      signedOutOthers: signOutOtherDevices,
+    };
+    try {
+      await sendMail({ to: user.email, ...passwordChangedEmail(change, language) });
+    } catch (err) {
+      // The password has changed by now, so a mail server that refuses the email mustn't turn
+      // the change into an error, unlike the codes' 503: the client would think it failed.
+      console.error('Could not send a password change email:', err);
     }
   }
 

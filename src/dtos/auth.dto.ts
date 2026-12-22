@@ -109,6 +109,10 @@ export class ChangePasswordRequest {
    */
   @Example(true)
   signOutOtherDevices?: boolean;
+
+  /** The language of the email that tells the account about the change; English unless given. */
+  @Example('pl')
+  language?: EmailLanguage;
 }
 
 export class AuthResponse {

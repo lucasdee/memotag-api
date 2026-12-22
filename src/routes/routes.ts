@@ -631,6 +631,7 @@ const models: TsoaRoute.Models = {
             "currentPassword": {"dataType":"string","required":true,"validators":{"isString":{"errorMsg":"Please provide a valid password"},"minLength":{"errorMsg":"Please provide a password that is at least 1 character long","value":1},"maxLength":{"errorMsg":"Please provide a password that is at most 72 characters long","value":72}}},
             "newPassword": {"dataType":"string","required":true,"validators":{"isString":{"errorMsg":"Please provide a valid password"},"minLength":{"errorMsg":"Please provide a password that is at least 12 characters long","value":12},"maxLength":{"errorMsg":"Please provide a password that is at most 72 characters long","value":72}}},
             "signOutOtherDevices": {"dataType":"boolean","validators":{"isBoolean":{"errorMsg":"Please provide true or false for whether other devices are signed out"}}},
+            "language": {"ref":"EmailLanguage"},
         },
         "additionalProperties": false,
     },
