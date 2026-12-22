@@ -2,13 +2,13 @@
 
 Suggested next steps for the API, from what the code, its `shortcut:` comments and these docs leave open. None is planned yet; each says why it matters and what it would touch. [memotag-pwa](https://github.com/lucasdee/memotag-pwa) keeps its own, in its `docs/`.
 
-## Change your password
+## Reset a forgotten password
 
-Nobody can change their password: besides registering and logging in, the only endpoint that takes one is `DELETE /users/me`. A password that leaked stays valid until the account is deleted.
+Users can change their password (`PUT /auth/password`, see [auth.md](auth.md#authentication)), but only with the current one: whoever forgot it has no way back in. The API can send email (`config/mailer.ts`, for the codes that confirm addresses, see [auth.md](auth.md#confirming-email-addresses)), so a reset could email a code the same way, but only to addresses that were confirmed, and the new password would follow the [password policy](auth.md#password-policy). Until then, the smallest way back in is an `ADMIN` setting a temporary password (`PUT /users/{userUuid}/password`, like `PUT /users/{userUuid}/role`), which the user then changes.
 
-- `PUT /users/me/password` with `currentPassword` and `newPassword`, the new one checked as at registration (6–72 characters, at most 72 bytes). A wrong current password is 403, as for `DELETE /users/me`, so the PWA doesn't refresh and retry it, and the endpoint is rate-limited like account deletion, which also takes a password (see [auth.md](auth.md#rate-limiting)).
-- It logs out every other device. The refresh cookie is `Path=/auth` (`utils/cookie.ts`), so it never reaches this endpoint, which therefore can't tell which login is the caller's. Instead it revokes all of the user's refresh tokens and answers with a new login, tokens and refresh cookie, as `POST /auth/login` does, so the device that changed the password stays signed in.
-- A forgotten password needs more. The API can send email now (`config/mailer.ts`, for the codes that confirm addresses, see [auth.md](auth.md#confirming-email-addresses)), so a reset could email a code the same way, but only to addresses that were confirmed. Until then, the smallest way back in is an `ADMIN` setting a temporary password (`PUT /users/{userUuid}/password`, like `PUT /users/{userUuid}/role`), which the user then changes.
+## Tell users when their password changes
+
+An email to the account's address after `PUT /auth/password` ("Your password was changed"), through the same mailer, would warn the owner of an account that someone else took over. Only for confirmed addresses, and in the language the client asks for, as the codes are.
 
 ## Delete expired refresh tokens on their own
 

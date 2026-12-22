@@ -265,6 +265,26 @@ describe('env', () => {
     });
   });
 
+  describe('PASSWORD_BREACH_CHECK', () => {
+    it.each([
+      ['development', true],
+      ['production', true],
+      ['test', false],
+    ])('is on by default unless in tests (NODE_ENV=%s)', async (nodeEnv, expected) => {
+      vi.stubEnv('NODE_ENV', nodeEnv);
+      vi.stubEnv('PASSWORD_BREACH_CHECK', '');
+
+      expect((await loadEnv()).passwordBreachCheck).toBe(expected);
+    });
+
+    it('can be turned off', async () => {
+      vi.stubEnv('NODE_ENV', 'production');
+      vi.stubEnv('PASSWORD_BREACH_CHECK', 'false');
+
+      expect((await loadEnv()).passwordBreachCheck).toBe(false);
+    });
+  });
+
   describe('EMAIL_SUPPORT_*', () => {
     const EMAIL_NAMES = Object.keys(SMTP_ENV);
     const unsetAll = () => EMAIL_NAMES.forEach((name) => vi.stubEnv(name, ''));

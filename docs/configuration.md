@@ -33,19 +33,20 @@ Use three different long random values for the JWT secrets, for example from `op
 
 **Optional**
 
-| Variable                  | Default                    | Description                                                                                                    |
-| ------------------------- | -------------------------- | -------------------------------------------------------------------------------------------------------------- |
-| `NODE_ENV`                | `development`              | `development`, `production` or `test` (see below).                                                             |
-| `DOCS_ENABLED`            | `true`, except production  | Serve Swagger UI at `/docs`.                                                                                   |
-| `ACCESS_LOG_ENABLED`      | `true`, except tests       | Write the access log file (see [Logging](deployment.md#logging)).                                              |
-| `ACCESS_LOG_DIR`          | `logs`                     | Folder for `access.log`. A relative path is resolved against the working directory.                            |
-| `TRUST_PROXY`             | unset: no proxy is trusted | Behind a reverse proxy: the number of proxy hops (e.g. `1`), or trusted addresses or subnets, comma-separated. |
-| `RATE_LIMIT_ENABLED`      | `true`                     | Turn the rate limits on or off.                                                                                |
-| `RATE_LIMIT_LOGIN_MAX`    | `10`                       | Login requests, and separately account deletions and email confirmations, per client IP per 15 minutes.        |
-| `RATE_LIMIT_REGISTER_MAX` | `5`                        | Register requests, and separately requests for a new email code, per client IP per hour.                       |
-| `RATE_LIMIT_REFRESH_MAX`  | `60`                       | Refresh requests per client IP per 15 minutes.                                                                 |
-| `BCRYPT_COST`             | `12`                       | bcrypt cost of new password hashes, 4–14, and at least 10 in production (see below).                           |
-| `SHADOW_DATABASE_NAME`    | unset: a temporary one     | Shadow database for `prisma migrate dev` (see [Migrations](database.md#migrations)).                           |
+| Variable                  | Default                    | Description                                                                                                                                                                            |
+| ------------------------- | -------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `NODE_ENV`                | `development`              | `development`, `production` or `test` (see below).                                                                                                                                     |
+| `DOCS_ENABLED`            | `true`, except production  | Serve Swagger UI at `/docs`.                                                                                                                                                           |
+| `ACCESS_LOG_ENABLED`      | `true`, except tests       | Write the access log file (see [Logging](deployment.md#logging)).                                                                                                                      |
+| `ACCESS_LOG_DIR`          | `logs`                     | Folder for `access.log`. A relative path is resolved against the working directory.                                                                                                    |
+| `TRUST_PROXY`             | unset: no proxy is trusted | Behind a reverse proxy: the number of proxy hops (e.g. `1`), or trusted addresses or subnets, comma-separated.                                                                         |
+| `RATE_LIMIT_ENABLED`      | `true`                     | Turn the rate limits on or off.                                                                                                                                                        |
+| `RATE_LIMIT_LOGIN_MAX`    | `10`                       | Login requests, and separately account deletions, password changes and email confirmations, per client IP per 15 minutes.                                                              |
+| `RATE_LIMIT_REGISTER_MAX` | `5`                        | Register requests, and separately requests for a new email code, per client IP per hour.                                                                                               |
+| `RATE_LIMIT_REFRESH_MAX`  | `60`                       | Refresh requests per client IP per 15 minutes.                                                                                                                                         |
+| `BCRYPT_COST`             | `12`                       | bcrypt cost of new password hashes, 4–14, and at least 10 in production (see below).                                                                                                   |
+| `PASSWORD_BREACH_CHECK`   | `true`, except tests       | Ask Have I Been Pwned whether a new password appeared in a data breach (see [Password policy](auth.md#password-policy)). Only the first 5 characters of the password's SHA-1 are sent. |
+| `SHADOW_DATABASE_NAME`    | unset: a temporary one     | Shadow database for `prisma migrate dev` (see [Migrations](database.md#migrations)).                                                                                                   |
 
 The `*_ENABLED` settings accept exactly `true` or `false`.
 
@@ -60,9 +61,9 @@ The `*_ENABLED` settings accept exactly `true` or `false`.
 
 Set all four or none. Production requires them: they send the codes that confirm new users' email addresses (see [Confirming email addresses](auth.md#confirming-email-addresses)). Elsewhere, without them, the API prints each email to the console, code included, so development needs no mailbox. The tests set them empty, so a mailbox in a local `.env` never gets their emails.
 
-Each step of `BCRYPT_COST` doubles the work of a hash, for an attacker and for every register, login and account deletion alike. A cost below 10 is for test runs only: memotag-pwa's end-to-end tests run the API at 4, as they register hundreds of users. The top is 14, not bcrypt's 31, so that a typo such as 21 for 12 can't make every login take minutes.
+Each step of `BCRYPT_COST` doubles the work of a hash, for an attacker and for every register, login, password change and account deletion alike. A cost below 10 is for test runs only: memotag-pwa's end-to-end tests run the API at 4, as they register hundreds of users. The top is 14, not bcrypt's 31, so that a typo such as 21 for 12 can't make every login take minutes.
 
-Choose it before the first user registers, and don't change it on a server that has users. Each hash keeps the cost it was made with, and the API has no way to set a password again, so existing passwords keep the old cost for good. Logins with an unknown username are checked against a dummy hash at the new cost (see [auth.md](auth.md)), so after a change, response times would tell which usernames exist. Existing passwords still work after a change; only that protection is lost.
+Choose it before the first user registers, and don't change it on a server that has users. Each hash keeps the cost it was made with, so existing passwords keep the old cost until their owners change them. Logins with an unknown username are checked against a dummy hash at the new cost (see [auth.md](auth.md)), so after a change, response times would tell which usernames exist. Existing passwords still work after a change; only that protection is lost.
 
 `NODE_ENV` changes the following:
 

@@ -158,6 +158,13 @@ describe('POST /auth/refresh', () => {
     expect(res.status).toBe(401);
   });
 
+  it('returns 401 for a cookie that cookie-parser reads as JSON, not as a token', async () => {
+    const res = await refresh('j:{}');
+
+    expect(res.status).toBe(401);
+    expect(res.body.code).toBe('REFRESH_TOKEN_MISSING');
+  });
+
   it('rotates a valid refresh token within its family, keeping the old one as revoked', async () => {
     const token = issueRefreshToken(1, 'family-a');
 

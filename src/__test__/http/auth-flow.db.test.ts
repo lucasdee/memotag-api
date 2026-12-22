@@ -12,7 +12,7 @@ describe('auth flow', () => {
     // Register
     const registered = await request(app).post('/auth/register').send({
       username: 'alice',
-      password: 'secret123',
+      password: 'Correct-Horse-7',
       email: 'alice@example.com',
       displayName: 'Alice',
     });
@@ -22,7 +22,7 @@ describe('auth flow', () => {
     // Registering the same username again conflicts
     const duplicate = await request(app).post('/auth/register').send({
       username: 'alice',
-      password: 'secret123',
+      password: 'Correct-Horse-7',
       email: 'other@example.com',
     });
     expect(duplicate.status).toBe(409);
@@ -30,7 +30,7 @@ describe('auth flow', () => {
     // Log in
     const loggedIn = await request(app)
       .post('/auth/login')
-      .send({ username: 'alice', password: 'secret123' });
+      .send({ username: 'alice', password: 'Correct-Horse-7' });
     expect(loggedIn.status).toBe(200);
     const firstCookie = refreshCookieOf(loggedIn);
     expect(await refreshTokens()).toHaveLength(1);
@@ -74,9 +74,9 @@ describe('auth flow', () => {
   it('ends only the affected session when a rotated refresh token is reused', async () => {
     await request(app)
       .post('/auth/register')
-      .send({ username: 'alice', password: 'secret123', email: 'alice@example.com' });
+      .send({ username: 'alice', password: 'Correct-Horse-7', email: 'alice@example.com' });
     const login = () =>
-      request(app).post('/auth/login').send({ username: 'alice', password: 'secret123' });
+      request(app).post('/auth/login').send({ username: 'alice', password: 'Correct-Horse-7' });
     const laptop = await login();
     const phone = await login();
 
@@ -104,10 +104,10 @@ describe('auth flow', () => {
   it('keeps sessions on different devices independent', async () => {
     await request(app)
       .post('/auth/register')
-      .send({ username: 'alice', password: 'secret123', email: 'alice@example.com' });
+      .send({ username: 'alice', password: 'Correct-Horse-7', email: 'alice@example.com' });
 
     const login = () =>
-      request(app).post('/auth/login').send({ username: 'alice', password: 'secret123' });
+      request(app).post('/auth/login').send({ username: 'alice', password: 'Correct-Horse-7' });
     const laptop = await login();
     const phone = await login();
     const tokens = await refreshTokens();

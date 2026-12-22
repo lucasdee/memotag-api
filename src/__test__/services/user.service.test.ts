@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import crypto from 'crypto';
 import bcrypt from 'bcryptjs';
 import { ValidateError } from '@tsoa/runtime';
 import jwt, { type JwtPayload } from 'jsonwebtoken';
@@ -13,12 +14,14 @@ import { userRepository } from '../../repositories/user.repository';
 import { tokenRepository } from '../../repositories/token.repository';
 import { settingsRepository } from '../../repositories/settings.repository';
 import { sendMail } from '../../config/mailer';
+import { env } from '../../config/env';
 import {
   AuthError,
   ConflictError,
   ForbiddenError,
   NotFoundError,
   ServiceUnavailableError,
+  UnprocessableError,
 } from '../../errors';
 import { hashRefreshToken, refreshTokenFor } from '../helpers/tokens';
 
@@ -29,6 +32,7 @@ vi.mock('../../repositories/user.repository', () => ({
     updateUser: vi.fn(),
     findCredentialsByUsername: vi.fn(),
     findCredentialsById: vi.fn(),
+    updatePassword: vi.fn(),
     deleteStaleUnverified: vi.fn(),
     deleteUnverified: vi.fn(),
     useEmailCode: vi.fn(),
@@ -89,7 +93,7 @@ const loginCredentials = async ({
 }: { emailVerifiedAt?: Date | null } = {}) => ({
   id: 7,
   uuid: 'u-7',
-  password: await bcrypt.hash('secret123', 4),
+  password: await bcrypt.hash('Correct-Horse-7', 4),
   email: 'alice@example.com',
   emailVerifiedAt,
 });
@@ -126,7 +130,7 @@ afterEach(() => {
 describe('UserService.register', () => {
   const input = {
     username: 'alice',
-    password: 'secret123',
+    password: 'Correct-Horse-7',
     email: 'alice@example.com',
     displayName: 'Alice',
   };
@@ -139,7 +143,7 @@ describe('UserService.register', () => {
       await expect(userService.register(input)).rejects.toThrow(
         new ConflictError('USERNAME_TAKEN', 'Username is already taken'),
       );
-      expect(compare).toHaveBeenCalledWith('secret123', DUMMY_PASSWORD_HASH);
+      expect(compare).toHaveBeenCalledWith('Correct-Horse-7', DUMMY_PASSWORD_HASH);
       expect(users.replaceUnverified).not.toHaveBeenCalled();
       expect(users.createUser).not.toHaveBeenCalled();
     } finally {
@@ -169,8 +173,8 @@ describe('UserService.register', () => {
       email: 'alice@example.com',
       displayName: 'Alice',
     });
-    expect(data.password).not.toBe('secret123');
-    expect(await bcrypt.compare('secret123', data.password)).toBe(true);
+    expect(data.password).not.toBe('Correct-Horse-7');
+    expect(await bcrypt.compare('Correct-Horse-7', data.password)).toBe(true);
     expect(bcrypt.getRounds(data.password)).toBe(BCRYPT_COST);
   });
 
@@ -330,7 +334,7 @@ describe('UserService.register', () => {
         await loginCredentials({ emailVerifiedAt: null }),
       );
 
-      await expect(userService.register({ ...input, password: 'wrong-secret' })).rejects.toThrow(
+      await expect(userService.register({ ...input, password: 'Wrong-Secret-9' })).rejects.toThrow(
         new ConflictError('USERNAME_TAKEN', 'Username is already taken'),
       );
       expect(users.replaceUnverified).not.toHaveBeenCalled();
@@ -363,6 +367,56 @@ describe('UserService.register', () => {
     await expect(userService.register({ ...input, password: '\u0142'.repeat(37) })).rejects.toThrow(
       ValidateError,
     );
+  });
+
+  it.each([
+    ['without a digit', 'Correct-Horse-Seven', ValidateError],
+    ['with the username in it', 'Hi-Alice-2024', ValidateError],
+    ['that is a common one', 'Password123!', UnprocessableError],
+  ])('rejects a password %s before touching the repository', async (_label, password, error) => {
+    await expect(userService.register({ ...input, password })).rejects.toThrow(error);
+    expect(users.findCredentialsByUsername).not.toHaveBeenCalled();
+  });
+
+  describe('while the breach check is on', () => {
+    const fetchMock = vi.fn<typeof fetch>();
+    const sha1 = crypto.createHash('sha1').update('Correct-Horse-7').digest('hex').toUpperCase();
+
+    beforeEach(() => {
+      env.passwordBreachCheck = true;
+      vi.stubGlobal('fetch', fetchMock);
+      fetchMock.mockImplementation(async () => new Response(`${sha1.slice(5)}:12\r\n`));
+    });
+
+    afterEach(() => {
+      env.passwordBreachCheck = false;
+      vi.unstubAllGlobals();
+    });
+
+    it('refuses a breached password and creates nothing', async () => {
+      users.findCredentialsByUsername.mockResolvedValue(null);
+
+      await expect(userService.register(input)).rejects.toThrow(
+        new UnprocessableError(
+          'PASSWORD_BREACHED',
+          'This password has appeared in a data breach, please choose another one',
+        ),
+      );
+      expect(users.createUser).not.toHaveBeenCalled();
+    });
+
+    it('asks nobody when registration is turned off or the username is taken', async () => {
+      users.findCredentialsByUsername.mockResolvedValue(await loginCredentials());
+      await expect(userService.register(input)).rejects.toThrow(ConflictError);
+
+      settings.getSettings.mockResolvedValue({
+        registrationEnabled: false,
+        emailVerificationRequired: false,
+      });
+      await expect(userService.register(input)).rejects.toThrow(ForbiddenError);
+
+      expect(fetchMock).not.toHaveBeenCalled();
+    });
   });
 });
 
@@ -420,7 +474,7 @@ describe('UserService.login', () => {
     users.findCredentialsByUsername.mockResolvedValue(null);
 
     await expect(
-      userService.login({ username: 'Rene\u0301', password: 'secret123' }),
+      userService.login({ username: 'Rene\u0301', password: 'Correct-Horse-7' }),
     ).rejects.toThrow(AuthError);
     expect(users.findCredentialsByUsername).toHaveBeenCalledWith('Ren\u00e9');
   });
@@ -437,7 +491,7 @@ describe('UserService.login', () => {
   it('issues tokens and stores only the refresh token hash', async () => {
     users.findCredentialsByUsername.mockResolvedValue(await credentials());
 
-    const result = await userService.login({ username: 'alice', password: 'secret123' });
+    const result = await userService.login({ username: 'alice', password: 'Correct-Horse-7' });
 
     const access = jwt.verify(result.accessToken, process.env.JWT_SECRET!) as JwtPayload;
     const refresh = jwt.verify(result.refreshToken, process.env.JWT_REFRESH_SECRET!) as JwtPayload;
@@ -462,8 +516,8 @@ describe('UserService.login', () => {
   it('starts a new token family for every login', async () => {
     users.findCredentialsByUsername.mockResolvedValue(await credentials());
 
-    await userService.login({ username: 'alice', password: 'secret123' });
-    await userService.login({ username: 'alice', password: 'secret123' });
+    await userService.login({ username: 'alice', password: 'Correct-Horse-7' });
+    await userService.login({ username: 'alice', password: 'Correct-Horse-7' });
 
     const [first, second] = tokens.saveRefreshToken.mock.calls.map((call) => call[3]);
     expect(first).not.toBe(second);
@@ -472,7 +526,9 @@ describe('UserService.login', () => {
   it('refuses an unconfirmed account with the right password, issuing no tokens', async () => {
     users.findCredentialsByUsername.mockResolvedValue(await credentials({ emailVerifiedAt: null }));
 
-    await expect(userService.login({ username: 'alice', password: 'secret123' })).rejects.toThrow(
+    await expect(
+      userService.login({ username: 'alice', password: 'Correct-Horse-7' }),
+    ).rejects.toThrow(
       new ForbiddenError(
         'EMAIL_NOT_VERIFIED',
         'Please confirm your email address with the code sent to it',
@@ -491,7 +547,7 @@ describe('UserService.login', () => {
 });
 
 describe('UserService.verifyEmail', () => {
-  const request = { username: 'alice', password: 'secret123', code: '01234567' };
+  const request = { username: 'alice', password: 'Correct-Horse-7', code: '01234567' };
 
   it('rejects wrong credentials before looking at the code', async () => {
     users.findCredentialsByUsername.mockResolvedValue(
@@ -552,7 +608,7 @@ describe('UserService.verifyEmail', () => {
 });
 
 describe('UserService.resendVerificationCode', () => {
-  const request = { username: 'alice', password: 'secret123' };
+  const request = { username: 'alice', password: 'Correct-Horse-7' };
 
   it('rejects wrong credentials without sending anything', async () => {
     users.findCredentialsByUsername.mockResolvedValue(
@@ -759,14 +815,20 @@ describe('UserService.revokeExpiredTokens', () => {
   });
 });
 
-describe('UserService.deleteAccount', () => {
-  const credentials = async () => ({ id: 7, password: await bcrypt.hash('secret123', 4) });
+/** Alice's credentials as `findCredentialsById` returns them. */
+const credentials = async () => ({
+  id: 7,
+  password: await bcrypt.hash('Correct-Horse-7', 4),
+  username: 'alice',
+  email: 'alice@example.com',
+});
 
+describe('UserService.deleteAccount', () => {
   it('deletes the account when the password matches', async () => {
     users.findCredentialsById.mockResolvedValue(await credentials());
     users.deleteUserWithContent.mockResolvedValue(true);
 
-    await expect(userService.deleteAccount(7, 'secret123')).resolves.toBeUndefined();
+    await expect(userService.deleteAccount(7, 'Correct-Horse-7')).resolves.toBeUndefined();
     expect(users.findCredentialsById).toHaveBeenCalledWith(7);
     expect(users.deleteUserWithContent).toHaveBeenCalledWith(7);
   });
@@ -790,10 +852,10 @@ describe('UserService.deleteAccount', () => {
     const compare = vi.spyOn(bcrypt, 'compare');
 
     try {
-      await expect(userService.deleteAccount(7, 'secret123')).rejects.toThrow(
+      await expect(userService.deleteAccount(7, 'Correct-Horse-7')).rejects.toThrow(
         new NotFoundError('USER_NOT_FOUND', 'User not found'),
       );
-      expect(compare).toHaveBeenCalledWith('secret123', DUMMY_PASSWORD_HASH);
+      expect(compare).toHaveBeenCalledWith('Correct-Horse-7', DUMMY_PASSWORD_HASH);
       expect(users.deleteUserWithContent).not.toHaveBeenCalled();
     } finally {
       compare.mockRestore();
@@ -804,7 +866,135 @@ describe('UserService.deleteAccount', () => {
     users.findCredentialsById.mockResolvedValue(await credentials());
     users.deleteUserWithContent.mockResolvedValue(false);
 
-    await expect(userService.deleteAccount(7, 'secret123')).rejects.toThrow(
+    await expect(userService.deleteAccount(7, 'Correct-Horse-7')).rejects.toThrow(
+      new NotFoundError('USER_NOT_FOUND', 'User not found'),
+    );
+  });
+});
+
+describe('UserService.changePassword', () => {
+  const request = { currentPassword: 'Correct-Horse-7', newPassword: 'Battery-Staple-9' };
+
+  beforeEach(async () => {
+    users.findCredentialsById.mockResolvedValue(await credentials());
+    users.updatePassword.mockResolvedValue(true);
+  });
+
+  /** The hash and sign-out the password was stored with. */
+  const stored = () => {
+    const [id, hash, signOut] = users.updatePassword.mock.calls[0];
+    return { id, hash, signOut };
+  };
+
+  it('stores a bcrypt hash of the new password and keeps only the login of the cookie', async () => {
+    const token = refreshTokenFor(7);
+    tokens.findRefreshToken.mockResolvedValue(storedToken(token, 7));
+
+    await expect(userService.changePassword(7, request, token)).resolves.toBeUndefined();
+
+    expect(tokens.findRefreshToken).toHaveBeenCalledWith(hashRefreshToken(token));
+    const { id, hash, signOut } = stored();
+    expect(id).toBe(7);
+    expect(await bcrypt.compare('Battery-Staple-9', hash)).toBe(true);
+    expect(bcrypt.getRounds(hash)).toBe(BCRYPT_COST);
+    expect(signOut).toEqual({ keepFamilyId: 'family-a' });
+  });
+
+  it('keeps the login of a rotated token: another tab may have refreshed meanwhile', async () => {
+    const token = refreshTokenFor(7);
+    tokens.findRefreshToken.mockResolvedValue(storedToken(token, 7, { revoked: true }));
+
+    await userService.changePassword(7, request, token);
+
+    expect(stored().signOut).toEqual({ keepFamilyId: 'family-a' });
+  });
+
+  it.each([
+    ['without a cookie', undefined, null],
+    ['with a cookie the API never stored', refreshTokenFor(7), null],
+    ['with another user’s cookie', refreshTokenFor(8), storedToken('t', 8)],
+  ])('ends every login %s', async (_label, token, found) => {
+    tokens.findRefreshToken.mockResolvedValue(found);
+
+    await userService.changePassword(7, request, token);
+
+    expect(stored().signOut).toEqual({ keepFamilyId: null });
+  });
+
+  it('keeps every login when asked not to sign out other devices', async () => {
+    await userService.changePassword(7, { ...request, signOutOtherDevices: false }, 'cookie');
+
+    expect(stored().signOut).toBeUndefined();
+    expect(tokens.findRefreshToken).not.toHaveBeenCalled();
+  });
+
+  it('rejects a wrong current password with a ForbiddenError and changes nothing', async () => {
+    await expect(
+      userService.changePassword(7, { ...request, currentPassword: 'wrong' }),
+    ).rejects.toThrow(new ForbiddenError('INCORRECT_PASSWORD', 'Incorrect password'));
+    expect(users.updatePassword).not.toHaveBeenCalled();
+  });
+
+  it('checks the new password as at registration, before the current one', async () => {
+    await expect(
+      userService.changePassword(7, { currentPassword: 'wrong', newPassword: 'Hi-alice-2024' }),
+    ).rejects.toThrow(ValidateError);
+    await expect(
+      userService.changePassword(7, { ...request, newPassword: 'Password123!' }),
+    ).rejects.toThrow(UnprocessableError);
+    expect(users.updatePassword).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['currentPassword', { ...request, currentPassword: 'ł'.repeat(37) }],
+    ['newPassword', { ...request, newPassword: `Aa1-${'ł'.repeat(35)}` }],
+  ])('rejects a %s longer than 72 bytes before looking up the user', async (field, body) => {
+    const error = await userService.changePassword(7, body).catch((err: unknown) => err);
+
+    expect(error).toBeInstanceOf(ValidateError);
+    expect(Object.keys((error as ValidateError).fields)).toEqual([`body.${field}`]);
+    expect(users.findCredentialsById).not.toHaveBeenCalled();
+  });
+
+  it('refuses a breached new password while the check is on', async () => {
+    env.passwordBreachCheck = true;
+    const fetchMock = vi.fn<typeof fetch>();
+    vi.stubGlobal('fetch', fetchMock);
+    const sha1 = crypto.createHash('sha1').update('Battery-Staple-9').digest('hex').toUpperCase();
+    fetchMock.mockResolvedValue(new Response(`${sha1.slice(5)}:12\r\n`));
+
+    try {
+      await expect(userService.changePassword(7, request)).rejects.toThrow(
+        new UnprocessableError(
+          'PASSWORD_BREACHED',
+          'This password has appeared in a data breach, please choose another one',
+        ),
+      );
+      expect(users.updatePassword).not.toHaveBeenCalled();
+    } finally {
+      env.passwordBreachCheck = false;
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('answers NotFoundError for a user that is gone, after still running bcrypt', async () => {
+    users.findCredentialsById.mockResolvedValue(null);
+    const compare = vi.spyOn(bcrypt, 'compare');
+
+    try {
+      await expect(userService.changePassword(7, request)).rejects.toThrow(
+        new NotFoundError('USER_NOT_FOUND', 'User not found'),
+      );
+      expect(compare).toHaveBeenCalledWith('Correct-Horse-7', DUMMY_PASSWORD_HASH);
+    } finally {
+      compare.mockRestore();
+    }
+  });
+
+  it('answers NotFoundError when a concurrent request deleted the user first', async () => {
+    users.updatePassword.mockResolvedValue(false);
+
+    await expect(userService.changePassword(7, request)).rejects.toThrow(
       new NotFoundError('USER_NOT_FOUND', 'User not found'),
     );
   });

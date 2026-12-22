@@ -8,14 +8,14 @@ import { prisma, seedUser, snapshotDb } from '../helpers/test-db';
 const register = (username: string) =>
   request(app)
     .post('/auth/register')
-    .send({ username, password: 'secret123', email: `${username}@example.com` });
+    .send({ username, password: 'Correct-Horse-7', email: `${username}@example.com` });
 
 describe('registration switch', () => {
   it('an admin turns registration off and on again', async () => {
     const admin = await seedUser({
       username: 'admin',
       role: 'ADMIN',
-      password: await bcrypt.hash('secret123', 4),
+      password: await bcrypt.hash('Correct-Horse-7', 4),
     });
 
     expect((await request(app).get('/settings')).body).toEqual({
@@ -45,7 +45,7 @@ describe('registration switch', () => {
     // Existing users still log in while registration is off.
     const login = await request(app)
       .post('/auth/login')
-      .send({ username: 'admin', password: 'secret123' });
+      .send({ username: 'admin', password: 'Correct-Horse-7' });
     expect(login.status).toBe(200);
 
     await request(app)

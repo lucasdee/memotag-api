@@ -101,7 +101,7 @@ const seedUser = async (overrides: Partial<UserRow> = {}): Promise<UserRow> => {
     id: users.length + 1,
     uuid: randomUUID(),
     username: 'alice',
-    password: await bcrypt.hash('secret123', 4),
+    password: await bcrypt.hash('Correct-Horse-7', 4),
     email: 'alice@example.com',
     displayName: 'Alice',
     role: 'USER',
@@ -123,7 +123,7 @@ describe('user data exposure', () => {
     it('returns only public user fields', async () => {
       const res = await request(app).post('/auth/register').send({
         username: 'newuser',
-        password: 'secret123',
+        password: 'Correct-Horse-7',
         email: 'new@example.com',
         displayName: 'New User',
       });
@@ -138,13 +138,13 @@ describe('user data exposure', () => {
     it('stores a bcrypt hash, not the plaintext password', async () => {
       await request(app).post('/auth/register').send({
         username: 'newuser',
-        password: 'secret123',
+        password: 'Correct-Horse-7',
         email: 'new@example.com',
       });
 
       expect(users).toHaveLength(1);
-      expect(users[0].password).not.toBe('secret123');
-      expect(await bcrypt.compare('secret123', users[0].password)).toBe(true);
+      expect(users[0].password).not.toBe('Correct-Horse-7');
+      expect(await bcrypt.compare('Correct-Horse-7', users[0].password)).toBe(true);
     });
   });
 
@@ -170,7 +170,7 @@ describe('user data exposure', () => {
 
       const res = await request(app)
         .post('/auth/login')
-        .send({ username: 'alice', password: 'secret123' });
+        .send({ username: 'alice', password: 'Correct-Horse-7' });
 
       expect(res.status).toBe(200);
       expect(Object.keys(res.body).sort()).toEqual([

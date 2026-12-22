@@ -42,7 +42,7 @@ describe('Prisma errors are not leaked to clients', () => {
 
     const res = await request(app).post('/auth/register').send({
       username: 'newuser',
-      password: 'secret123',
+      password: 'Correct-Horse-7',
       email: 'taken@example.com',
     });
 

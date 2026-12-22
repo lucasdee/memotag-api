@@ -6,6 +6,7 @@ import { userRepository } from '../repositories/user.repository';
 import { tokenRepository } from '../repositories/token.repository';
 import { settingsRepository } from '../repositories/settings.repository';
 import {
+  ChangePasswordRequest,
   LoginRequest,
   RegisterRequest,
   ResendVerificationRequest,
@@ -25,7 +26,8 @@ import { Role } from '../generated/prisma/enums';
 import type { UserCreateInput } from '../generated/prisma/models';
 import { bodyValidationError } from '../utils/bodyValidationError';
 import { requireKnownCurrency } from '../utils/currency';
-import { assertPasswordFitsBcrypt } from '../utils/password';
+import { assertPasswordFitsBcrypt, assertPasswordPolicy } from '../utils/password';
+import { assertNotBreached } from '../utils/pwnedPasswords';
 import { normalizeNewEmail } from '../utils/email';
 import { normalizeNewUsername, normalizeUsername } from '../utils/username';
 import {
@@ -186,10 +188,22 @@ const createTokens = async (userId: number, familyId: string): Promise<AuthToken
   };
 };
 
+/**
+ * The login (token family) of a refresh token, if it is one of the user's stored tokens; null
+ * otherwise. A rotated token still names its login: another tab may have refreshed after the
+ * request left with the cookie it had.
+ */
+const familyOf = async (userId: number, refreshToken?: string): Promise<string | null> => {
+  if (!refreshToken) return null;
+  const stored = await tokenRepository.findRefreshToken(createRefreshTokenHash(refreshToken));
+  return stored?.userId === userId ? stored.familyId : null;
+};
+
 class UserService {
   /**
    * Creates an account, unless an admin has turned registration off (ForbiddenError, 403).
    * Invalid input is still reported as such, but a closed registration costs no password hash.
+   * The password must meet `assertPasswordPolicy` and not appear in a known breach.
    *
    * While an admin requires email addresses to be confirmed, the account starts unconfirmed and
    * the code is emailed to it. If the email can't be sent, the account is removed again and a
@@ -206,6 +220,7 @@ class UserService {
     const username = normalizeNewUsername(request.username);
     const email = normalizeNewEmail(request.email);
     assertPasswordFitsBcrypt(password);
+    assertPasswordPolicy(password, { username, email });
 
     const { registrationEnabled, emailVerificationRequired } =
       await settingsRepository.getSettings();
@@ -244,6 +259,9 @@ class UserService {
         ? userRepository.replaceUnverified(existing.uuid, data)
         : userRepository.createUser(data);
 
+    // Only now, when an account will be created, so that a closed registration or a taken
+    // username costs no request to Have I Been Pwned.
+    await assertNotBreached(password);
     const hashed = await bcrypt.hash(password, BCRYPT_COST);
     if (!emailVerificationRequired) {
       return createUser({ username, password: hashed, email, displayName });
@@ -396,6 +414,42 @@ class UserService {
     if (!match) throw new ForbiddenError('INCORRECT_PASSWORD', 'Incorrect password');
 
     if (!(await userRepository.deleteUserWithContent(userId))) {
+      throw new NotFoundError('USER_NOT_FOUND', 'User not found');
+    }
+  }
+
+  /**
+   * Changes the user's password, after checking the current one: a wrong one is a ForbiddenError
+   * (403), not an AuthError, as for `deleteAccount`. The new one is checked as at registration
+   * first, as invalid input is reported as such.
+   *
+   * Unless `signOutOtherDevices` is false, every other login of the user ends, in the same
+   * transaction: a password that leaked mustn't leave a session behind. `refreshToken` is the
+   * caller's refresh cookie, which reaches this endpoint as it is under /auth; its login, the
+   * caller's own device, stays signed in. Without one, or with one that isn't the user's, every
+   * login ends. Access tokens already issued stay valid until they expire.
+   */
+  async changePassword(
+    userId: number,
+    { currentPassword, newPassword, signOutOtherDevices = true }: ChangePasswordRequest,
+    refreshToken?: string,
+  ): Promise<void> {
+    assertPasswordFitsBcrypt(currentPassword, 'currentPassword');
+    assertPasswordFitsBcrypt(newPassword, 'newPassword');
+
+    const user = await userRepository.findCredentialsById(userId);
+    // Run bcrypt even when the user is gone, like login does (see DUMMY_PASSWORD_HASH).
+    const match = await bcrypt.compare(currentPassword, user?.password ?? DUMMY_PASSWORD_HASH);
+    if (!user) throw new NotFoundError('USER_NOT_FOUND', 'User not found');
+    assertPasswordPolicy(newPassword, user, 'newPassword');
+    if (!match) throw new ForbiddenError('INCORRECT_PASSWORD', 'Incorrect password');
+    await assertNotBreached(newPassword);
+
+    const hashed = await bcrypt.hash(newPassword, BCRYPT_COST);
+    const signOut = signOutOtherDevices
+      ? { keepFamilyId: await familyOf(userId, refreshToken) }
+      : undefined;
+    if (!(await userRepository.updatePassword(userId, hashed, signOut))) {
       throw new NotFoundError('USER_NOT_FOUND', 'User not found');
     }
   }

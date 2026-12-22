@@ -40,6 +40,12 @@ export const refreshRateLimit = perIpLimit(15 * MINUTE, env.rateLimit.refreshMax
 export const deleteAccountRateLimit = perIpLimit(15 * MINUTE, env.rateLimit.loginMax);
 
 /**
+ * Slows down password guessing through password changes, which also check the current password
+ * with bcrypt. Counted separately from login, with the same limit.
+ */
+export const changePasswordRateLimit = perIpLimit(15 * MINUTE, env.rateLimit.loginMax);
+
+/**
  * Slows down guessing codes that confirm email addresses; every try also checks the password
  * with bcrypt. Counted separately from login, with the same limit.
  */

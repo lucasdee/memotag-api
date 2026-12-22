@@ -8,7 +8,11 @@ import { seedUser } from '../helpers/test-db';
 // Values at their limits pass validation and reach the database, whose columns must be wide
 // enough for them. validation.test.ts checks that values over the limits are rejected.
 
-const validRegister = { username: 'alice', password: 'secret123', email: 'alice@example.com' };
+const validRegister = {
+  username: 'alice',
+  password: 'Correct-Horse-7',
+  email: 'alice@example.com',
+};
 
 const post = (path: string, body: object) => request(app).post(path).send(body);
 
@@ -16,7 +20,8 @@ describe('values at their maximum lengths', () => {
   it('accepts a registration with every field at its limit', async () => {
     const res = await post('/auth/register', {
       username: 'u'.repeat(64),
-      password: 'p'.repeat(72),
+      // 72 characters with every kind the password rules require.
+      password: `Pp1-${'p'.repeat(68)}`,
       email: emailOfLength(128),
       displayName: 'd'.repeat(64),
     });
@@ -32,7 +37,8 @@ describe('values at their maximum lengths', () => {
   });
 
   it('registers and logs in with a multi-byte password of exactly 72 bytes', async () => {
-    const password = 'ł'.repeat(36);
+    // 2 + 1 + 1 + 34 × 2 bytes, with every kind the password rules require.
+    const password = `Ł1-${'ł'.repeat(34)}`;
 
     const registered = await post('/auth/register', { ...validRegister, password });
     const loggedIn = await post('/auth/login', { username: 'alice', password });

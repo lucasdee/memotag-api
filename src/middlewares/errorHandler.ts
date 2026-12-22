@@ -7,6 +7,7 @@ import {
   ForbiddenError,
   NotFoundError,
   ServiceUnavailableError,
+  UnprocessableError,
   type HandlerErrorCode,
 } from '../errors';
 import type { ErrorResponse } from '../dtos/error.dto';
@@ -75,6 +76,10 @@ export function errorHandler(
 
   if (err instanceof AuthError) {
     return send(res, 401, { code: err.code, message: err.message });
+  }
+
+  if (err instanceof UnprocessableError) {
+    return send(res, 422, { code: err.code, message: err.message });
   }
 
   if (err instanceof ServiceUnavailableError) {

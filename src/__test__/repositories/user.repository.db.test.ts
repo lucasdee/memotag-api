@@ -136,12 +136,62 @@ describe('UserRepository', () => {
     expect(await userRepository.findCredentialsByUsername('bob')).toBeNull();
   });
 
-  it('findCredentialsById returns only the id and password hash, or null', async () => {
+  it('findCredentialsById returns only the id, password hash, username and email, or null', async () => {
     expect(await userRepository.findCredentialsById(alice.id)).toEqual({
       id: alice.id,
       password: 'alice-hash',
+      username: alice.username,
+      email: alice.email,
     });
     expect(await userRepository.findCredentialsById(alice.id + 1000)).toBeNull();
+  });
+
+  describe('updatePassword', () => {
+    const familiesOf = async (userId: number) =>
+      (await prisma.refreshToken.findMany({ where: { userId }, orderBy: { id: 'asc' } })).map(
+        (t) => t.familyId,
+      );
+
+    it('stores the hash and deletes the user’s other logins, keeping the one named', async () => {
+      const bob = await seedUser({ username: 'bob' });
+      await seedRefreshToken(alice, { familyId: 'kept' });
+      await seedRefreshToken(alice, { familyId: 'kept' });
+      await seedRefreshToken(alice, { familyId: 'other' });
+      await seedRefreshToken(bob, { familyId: 'bobs' });
+
+      expect(
+        await userRepository.updatePassword(alice.id, 'new-hash', { keepFamilyId: 'kept' }),
+      ).toBe(true);
+
+      expect((await userRepository.findCredentialsById(alice.id))?.password).toBe('new-hash');
+      expect(await familiesOf(alice.id)).toEqual(['kept', 'kept']);
+      expect(await familiesOf(bob.id)).toEqual(['bobs']);
+    });
+
+    it('deletes every login of the user when none is kept', async () => {
+      await seedRefreshToken(alice);
+
+      await userRepository.updatePassword(alice.id, 'new-hash', { keepFamilyId: null });
+
+      expect(await familiesOf(alice.id)).toEqual([]);
+    });
+
+    it('keeps every login without a sign-out', async () => {
+      await seedRefreshToken(alice, { familyId: 'phone' });
+
+      await userRepository.updatePassword(alice.id, 'new-hash');
+
+      expect(await familiesOf(alice.id)).toEqual(['phone']);
+    });
+
+    it('returns false, and changes nothing, for a user that is gone', async () => {
+      await seedRefreshToken(alice);
+
+      expect(
+        await userRepository.updatePassword(alice.id + 1000, 'new-hash', { keepFamilyId: null }),
+      ).toBe(false);
+      expect(await familiesOf(alice.id)).toHaveLength(1);
+    });
   });
 
   describe('searchUsers', () => {

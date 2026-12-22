@@ -62,13 +62,20 @@ export type ConflictErrorCode =
   | 'SHOPPING_LIST_FULL'
   | 'SHOPPING_LIST_CURRENCY_LOCKED';
 
+/**
+ * 422 codes: the request is valid, but a rule that needs more than the field itself refuses it.
+ * They have codes of their own, unlike the field checks' VALIDATION_FAILED, so that clients can
+ * word them in their own language.
+ */
+export type UnprocessableErrorCode = 'PASSWORD_TOO_COMMON' | 'PASSWORD_BREACHED';
+
 /** 503 codes: a service the API depends on, such as the mail server, failed. */
 export type ServiceUnavailableErrorCode = 'EMAIL_SEND_FAILED';
 
 /**
  * Codes for errors that aren't thrown as an AuthError, ForbiddenError, NotFoundError,
- * ConflictError or ServiceUnavailableError: validation, database errors caused by the request's data, malformed
- * requests, rate limits and unexpected errors.
+ * ConflictError, UnprocessableError or ServiceUnavailableError: validation, database errors
+ * caused by the request's data, malformed requests, rate limits and unexpected errors.
  */
 export type HandlerErrorCode =
   | 'VALIDATION_FAILED'
@@ -86,6 +93,7 @@ export type ErrorCode =
   | ForbiddenErrorCode
   | NotFoundErrorCode
   | ConflictErrorCode
+  | UnprocessableErrorCode
   | ServiceUnavailableErrorCode
   | HandlerErrorCode;
 
@@ -125,6 +133,16 @@ export class ConflictError extends Error {
   constructor(code: ConflictErrorCode, message: string) {
     super(message);
     this.name = 'ConflictError';
+    this.code = code;
+  }
+}
+
+export class UnprocessableError extends Error {
+  readonly code: UnprocessableErrorCode;
+
+  constructor(code: UnprocessableErrorCode, message: string) {
+    super(message);
+    this.name = 'UnprocessableError';
     this.code = code;
   }
 }

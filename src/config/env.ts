@@ -145,6 +145,9 @@ export const env = {
   },
   trustProxy: parseTrustProxy(read('TRUST_PROXY')),
   bcryptCost: readBcryptCost(),
+  // Ask Have I Been Pwned whether a new password appeared in a breach (utils/pwnedPasswords).
+  // Off in tests, so they never call an outside service.
+  passwordBreachCheck: optionalBoolean('PASSWORD_BREACH_CHECK', nodeEnv !== 'test'),
   email: readEmailSettings(),
   // Access log file, rotated daily (see app.ts). A relative directory is resolved
   // against the working directory. Off in tests, so test requests don't end up in it.
