@@ -928,11 +928,56 @@ describe('UserService.changePassword', () => {
     expect(tokens.findRefreshToken).not.toHaveBeenCalled();
   });
 
+  it('emails the account once the new password is stored, in English unless asked', async () => {
+    await userService.changePassword(7, request);
+
+    expect(mail).toHaveBeenCalledExactlyOnceWith({
+      to: 'alice@example.com',
+      subject: 'Your Memotag password was changed',
+      text:
+        'The password of your Memotag account @alice was changed on 2026-01-01 at 12:00 UTC.\n\n' +
+        'Your other devices were signed out.\n\n' +
+        "If you didn't change it, someone else knows your password: reply to this email, and " +
+        'we will help you get your account back.\n',
+    });
+    expect(users.updatePassword.mock.invocationCallOrder[0]).toBeLessThan(
+      mail.mock.invocationCallOrder[0],
+    );
+  });
+
+  it('emails in Polish when asked, saying the other devices stay signed in', async () => {
+    await userService.changePassword(7, {
+      ...request,
+      signOutOtherDevices: false,
+      language: 'pl',
+    });
+
+    expect(mail).toHaveBeenCalledExactlyOnceWith({
+      to: 'alice@example.com',
+      subject: 'Hasło do Twojego konta Memotag zostało zmienione',
+      text:
+        'Hasło do Twojego konta Memotag @alice zostało zmienione 2026-01-01 o 12:00 UTC.\n\n' +
+        'Twoje pozostałe urządzenia pozostają zalogowane.\n\n' +
+        'Jeśli to nie była Twoja zmiana, ktoś inny zna Twoje hasło: odpowiedz na tę ' +
+        'wiadomość, a pomożemy Ci odzyskać konto.\n',
+    });
+  });
+
+  it('still changes the password when the email cannot be sent', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    mail.mockRejectedValue(new Error('connect ECONNREFUSED'));
+
+    await expect(userService.changePassword(7, request)).resolves.toBeUndefined();
+    expect(users.updatePassword).toHaveBeenCalledOnce();
+    expect(error).toHaveBeenCalled();
+  });
+
   it('rejects a wrong current password with a ForbiddenError and changes nothing', async () => {
     await expect(
       userService.changePassword(7, { ...request, currentPassword: 'wrong' }),
     ).rejects.toThrow(new ForbiddenError('INCORRECT_PASSWORD', 'Incorrect password'));
     expect(users.updatePassword).not.toHaveBeenCalled();
+    expect(mail).not.toHaveBeenCalled();
   });
 
   it('checks the new password as at registration, before the current one', async () => {
@@ -997,6 +1042,7 @@ describe('UserService.changePassword', () => {
     await expect(userService.changePassword(7, request)).rejects.toThrow(
       new NotFoundError('USER_NOT_FOUND', 'User not found'),
     );
+    expect(mail).not.toHaveBeenCalled();
   });
 });
 

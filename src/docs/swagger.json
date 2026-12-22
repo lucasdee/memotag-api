@@ -1953,6 +1953,11 @@
 						"type": "boolean",
 						"description": "Whether every other device is signed out: true unless given. The login whose refresh token\ncookie comes with the request stays signed in.",
 						"example": true
+					},
+					"language": {
+						"$ref": "#/components/schemas/EmailLanguage",
+						"description": "The language of the email that tells the account about the change; English unless given.",
+						"example": "pl"
 					}
 				},
 				"required": [

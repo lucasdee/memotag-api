@@ -6,10 +6,6 @@ Suggested next steps for the API, from what the code, its `shortcut:` comments a
 
 Users can change their password (`PUT /auth/password`, see [auth.md](auth.md#authentication)), but only with the current one: whoever forgot it has no way back in. The API can send email (`config/mailer.ts`, for the codes that confirm addresses, see [auth.md](auth.md#confirming-email-addresses)), so a reset could email a code the same way, but only to addresses that were confirmed, and the new password would follow the [password policy](auth.md#password-policy). Until then, the smallest way back in is an `ADMIN` setting a temporary password (`PUT /users/{userUuid}/password`, like `PUT /users/{userUuid}/role`), which the user then changes.
 
-## Tell users when their password changes
-
-An email to the account's address after `PUT /auth/password` ("Your password was changed"), through the same mailer, would warn the owner of an account that someone else took over. Only for confirmed addresses, and in the language the client asks for, as the codes are.
-
 ## Delete expired refresh tokens on their own
 
 Every refresh adds a row to `refresh_tokens`, and rows of logins that end without logging out stay after they expire, as only `POST /auth/revoke-expired-tokens` deletes them and nothing calls it (see [auth.md](auth.md#cleaning-up-expired-refresh-tokens)). An open app adds a row about every 5 minutes, so the table only grows.
